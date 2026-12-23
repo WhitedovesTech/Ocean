@@ -1,0 +1,29 @@
+{
+  "name": "@ocean/source-control-github",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./shared/definition": "./src/shared/definition.ts",
+    "./server/driver": "./src/server/driver.ts"
+  },
+  "scripts": {
+    "test": "vp test run --config ../../vite.config.ts --dir .",
+    "generate": "graphqlgen"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@ocean/contracts": "workspace:*",
+    "@ocean/provider-core": "workspace:*",
+    "@ocean/shared": "workspace:*",
+    "@ocean/source-control-core": "workspace:*",
+    "effect": "catalog:",
+    "yaml": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/graphql-generator": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@ocean/source-control-testing": "workspace:*",
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

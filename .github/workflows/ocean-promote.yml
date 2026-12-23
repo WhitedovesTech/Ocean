@@ -1,0 +1,37 @@
+name: Ocean Promote Release
+
+# Makes a tested prerelease the latest release, which installed apps update to.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Prerelease tag on Release_Harness, e.g. v0.1.150"
+        required: true
+        type: string
+
+concurrency:
+  group: ocean-promote
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  promote:
+    name: Promote to latest
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Promote
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+          SOURCE_GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: node .github/scripts/ocean-promote.cjs

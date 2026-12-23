@@ -1,0 +1,185 @@
+name: Ocean Windows Release
+
+# Pushes to main publish a prerelease once CI passes; installed apps do not see it
+# until ocean-promote.yml promotes it. A dispatch from any other ref only uploads
+# the installer as a private workflow artifact.
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+
+concurrency:
+  group: ocean-release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  build_and_publish:
+    name: Build & Publish Windows x64
+    needs: ci
+    # On main only a passing CI run gets here; elsewhere CI is skipped and nothing publishes.
+    if: ${{ !cancelled() && (needs.ci.result == 'success' || (github.ref != 'refs/heads/main' && needs.ci.result == 'skipped')) }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Resolve release version
+        id: version
+        shell: bash
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          # ocean-promote.cjs matches the patch number to this run.
+          major_minor="$(node -p "require('./apps/desktop/package.json').version.split('.').slice(0, 2).join('.')")"
+          version="${major_minor}.$((100 + RUN_NUMBER))"
+          if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid release version: ${version} (expected X.Y.Z)." >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Resolved Ocean version: ${version}"
+
+      # Restores the store the Windows test job saved.
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=. --filter=@ocean/desktop... --filter=@ocean/web... --filter=@ocean/server... --filter=@ocean/scripts...
+
+      - name: Cache resource monitor
+        id: resource_monitor_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native/resource-monitor/target/x86_64-pc-windows-msvc/release/ocean-resource-monitor.exe
+          key: resource-monitor-x86_64-pc-windows-msvc-${{ hashFiles('.cargo/config.toml', 'native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/build.rs', 'native/resource-monitor/src/**') }}
+
+      - name: Setup Rust
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build resource monitor
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-pc-windows-msvc
+
+      - name: Align package versions
+        shell: bash
+        run: node scripts/update-release-package-versions.ts "${{ steps.version.outputs.version }}"
+
+      - name: Build desktop, server, and web bundles
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: vp run build:desktop
+
+      - name: Package Windows x64 NSIS installer
+        shell: bash
+        env:
+          OCEAN_DESKTOP_UPDATE_REPOSITORY: WhitedovesTech/Release_Harness
+          OCEAN_DESKTOP_REUSE_RESOURCE_MONITOR: "true"
+        run: |
+          set -euo pipefail
+          vp run dist:desktop:artifact \
+            --platform win \
+            --target nsis \
+            --arch x64 \
+            --build-version "${{ steps.version.outputs.version }}" \
+            --skip-build \
+            --verbose
+
+      - name: Verify release artifacts
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for file in \
+            "release/Ocean-${VERSION}-x64.exe" \
+            "release/Ocean-${VERSION}-x64.exe.blockmap" \
+            "release/latest.yml"; do
+            if [[ ! -f "$file" ]]; then
+              echo "::error::Missing expected release artifact: $file" >&2
+              ls -la release || true
+              exit 1
+            fi
+          done
+          ls -lh release
+
+      - name: Install and launch the packaged app
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $app = Join-Path $env:RUNNER_TEMP "ocean-app"
+          $setup = Start-Process "release/Ocean-$env:VERSION-x64.exe" -ArgumentList "/S", "/D=$app" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer exited with code $($setup.ExitCode)." }
+          node scripts/smoke-desktop-app.ts --executable "$app\Ocean.exe" --artifacts-dir "$env:RUNNER_TEMP\desktop-launch-check"
+          if ($LASTEXITCODE -ne 0) { throw "The installed app did not open the seeded thread." }
+
+      - name: Upload launch check output
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-launch-check
+          path: ${{ runner.temp }}/desktop-launch-check
+          if-no-files-found: ignore
+          retention-days: 3
+
+      # A full artifact quota must not hide that the installer itself built.
+      - name: Upload installer (not published)
+        if: github.ref != 'refs/heads/main'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Ocean-${{ steps.version.outputs.version }}-x64
+          path: |
+            release/Ocean-${{ steps.version.outputs.version }}-x64.exe
+            release/Ocean-${{ steps.version.outputs.version }}-x64.exe.blockmap
+            release/latest.yml
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish prerelease to WhitedovesTech/Release_Harness
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "::error::Missing RELEASE_REPO_TOKEN secret. Add a fine-grained PAT with Contents: Read and write access to WhitedovesTech/Release_Harness as the RELEASE_REPO_TOKEN Actions secret on this repository." >&2
+            exit 1
+          fi
+          gh release create "v${VERSION}" \
+            "release/Ocean-${VERSION}-x64.exe" \
+            "release/Ocean-${VERSION}-x64.exe.blockmap" \
+            "release/latest.yml" \
+            --repo WhitedovesTech/Release_Harness \
+            --title "Ocean v${VERSION}" \
+            --notes "Automated Windows x64 build for Ocean v${VERSION} (commit ${GITHUB_SHA}, run ${GITHUB_RUN_ID})." \
+            --prerelease \
+            --latest=false

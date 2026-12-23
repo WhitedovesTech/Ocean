@@ -1,0 +1,33 @@
+{
+  "name": "@ocean/provider-acp-registry",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client": "./src/client.ts",
+    "./settings": "./src/settings.ts",
+    "./server": "./src/server.ts",
+    "./server/driver": "./src/server/driver.ts",
+    "./testing": "./src/testing.ts",
+    "./server/AcpRegistrySupport": "./src/server/AcpRegistrySupport.ts",
+    "./server/AcpRegistryRuntimeCoordinator": "./src/server/AcpRegistryRuntimeCoordinator.ts"
+  },
+  "scripts": {
+    "test": "vp test run --config ../../vite.config.ts --dir ."
+  },
+  "dependencies": {
+    "@noble/hashes": "catalog:",
+    "@ocean/contracts": "workspace:*",
+    "@ocean/provider-acp": "workspace:*",
+    "@ocean/provider-core": "workspace:*",
+    "@ocean/shared": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@ocean/provider-testing": "workspace:*",
+    "@types/node": "catalog:",
+    "effect-acp": "workspace:*",
+    "vite-plus": "catalog:"
+  }
+}
