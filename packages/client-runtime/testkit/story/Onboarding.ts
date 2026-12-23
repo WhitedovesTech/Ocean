@@ -22,7 +22,7 @@ import { createStoryStore, type ClientStoryState, type HostRef, type StoryStep }
 const SSH_TARGET: DesktopSshEnvironmentTarget = {
   alias: "devbox",
   hostname: "devbox.internal",
-  username: "julius",
+  username: "sam",
   port: 22,
 };
 

@@ -379,8 +379,8 @@ setInterval(() => {}, 1_000);
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "ocean-service-launcher-task-" });
       const unitPath = path.join(root, "ocean-task.xml");
       const unit = renderBootServiceTask(unitPlan(root, "1.1.0"), {
-        userId: "PC\\theo",
-        homeDir: "C:\\Users\\theo",
+        userId: "PC\\alex",
+        homeDir: "C:\\Users\\alex",
         conhostPath: "conhost.exe",
       });
       yield* fs.writeFileString(unitPath, unit);
@@ -391,12 +391,12 @@ setInterval(() => {}, 1_000);
         return { stdout: task };
       };
 
-      yield* Effect.promise(() => registerServiceTask(unitPath, "ocean-PC-theo", schtasks));
+      yield* Effect.promise(() => registerServiceTask(unitPath, "ocean-PC-alex", schtasks));
       assert.equal(task, disabledServiceTask(unit));
       assert.deepEqual(yield* fs.readDirectory(root), ["ocean-task.xml"]);
 
       task = unit.replace("1.1.0", "1.0.0");
-      yield* Effect.promise(() => registerServiceTask(unitPath, "ocean-PC-theo", schtasks));
+      yield* Effect.promise(() => registerServiceTask(unitPath, "ocean-PC-alex", schtasks));
       assert.equal(task, unit);
     }),
   );
@@ -961,7 +961,7 @@ if (context.update?.status === "pending") {
       render: (plan: Parameters<typeof renderBootServiceTask>[0]) =>
         renderBootServiceTask(
           { ...plan, program: [`${plan.program[0]}.exe`, "__service-launcher"] },
-          { userId: "PC\\theo", homeDir: "C:\\Users\\theo", conhostPath: "conhost.exe" },
+          { userId: "PC\\alex", homeDir: "C:\\Users\\alex", conhostPath: "conhost.exe" },
         ),
     },
   ])(

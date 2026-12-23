@@ -62,20 +62,16 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as AgentAwarenessRelay from "../relay/AgentAwarenessRelay.ts";
 import { makeRelayEnvironmentClient } from "../relay/relayEnvironmentClient.ts";
 import { loopbackUrlHostForAddress } from "../startupAccess.ts";
 import {
-  type CliDesiredLinkMode,
   dropRevokedCloudLink,
   readCliDesiredCloudLink,
-  readCliDesiredLinkMode,
   setCliDesiredCloudLink,
 } from "./CliState.ts";
 import * as CliTokenManager from "./CliTokenManager.ts";
 import * as CloudMintKeys from "./CloudMintKeys.ts";
 import {
-  AGENT_ACTIVITY_PENDING_REMOVALS_SECRET,
   CLOUD_ENDPOINT_CONFIRMED_ORIGIN,
   CLOUD_ENDPOINT_RUNTIME_CONFIG,
   CLOUD_LINK_REVOKED,
@@ -87,7 +83,6 @@ import {
   encodeConfirmedOriginJson,
   encodeEndpointRuntimeConfigJson,
   HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET,
-  PUBLISH_AGENT_ACTIVITY_SECRET,
   readRelayConnection,
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
   RELAY_ISSUER_SECRET,
@@ -258,7 +253,6 @@ const INTERNAL_OPERATION_MESSAGES = {
   "persist-recovered-tunnel": "Could not persist the recovered managed tunnel configuration.",
   "read-relay-config": "Could not read environment relay configuration.",
   "remove-relay-config": "Could not remove environment relay configuration.",
-  "update-live-activity-preference": "Could not update Ocean Connect Live Activity preferences.",
   "update-webhook-settings": "Could not update Ocean Connect webhook settings.",
   "read-preferences": "Could not read environment cloud preferences.",
   "persist-preferences": "Could not persist environment cloud preferences.",
@@ -461,12 +455,6 @@ export class CloudLink extends Context.Service<
       EnvironmentCloudLinkStateResult,
       CloudLinkNotLinkedError | CloudLinkInternalError | ManagedLimits.ManagedPolicyRefusedError
     >;
-    readonly updateLiveActivityPreference: (
-      enabled: boolean,
-    ) => Effect.Effect<
-      RelayOkResponse,
-      CloudLinkInternalError | ManagedLimits.ManagedPolicyRefusedError
-    >;
     readonly answerHealthRequest: (
       request: RelayCloudEnvironmentHealthRequest,
     ) => Effect.Effect<
@@ -492,7 +480,7 @@ export class CloudLink extends Context.Service<
     readonly reconcileDesiredLinkIfStillDesired: (
       localOrigin: string,
     ) => Effect.Effect<
-      CliDesiredLinkMode | null,
+      boolean,
       | CloudLinkBackgroundError
       | CloudLinkAccountMismatchError
       | CloudLinkAuthorizationMissingError
@@ -545,10 +533,7 @@ export class CloudLink extends Context.Service<
   }
 >()("@ocean/server/cloud/CloudLink") {}
 
-const make = Effect.fn("CloudLink.make")(function* (options?: {
-  readonly requestAwarenessCatchUp?: () => Effect.Effect<void>;
-  readonly forgetAwarenessLink?: Effect.Effect<void>;
-}) {
+const make = Effect.fn("CloudLink.make")(function* () {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const endpointRuntime = yield* ManagedEndpointRuntime.CloudManagedEndpointRuntime;
@@ -558,8 +543,6 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
   const cliTokenManager = yield* CliTokenManager.CloudCliTokenManager;
   const httpClient = yield* HttpClient.HttpClient;
   const httpServer = yield* HttpServer.HttpServer;
-  const requestAwarenessCatchUp = options?.requestAwarenessCatchUp ?? (() => Effect.void);
-  const forgetAwarenessLink = options?.forgetAwarenessLink ?? Effect.void;
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
   const mintKeys = yield* CloudMintKeys.CloudMintKeys;
@@ -835,12 +818,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
         ) {
           yield* setCliDesiredCloudLink(false).pipe(withSecrets);
         }
-        // Uninterruptible so a dropped link cannot leave its owed activity behind.
-        yield* dropRevokedCloudLink.pipe(
-          withSecrets,
-          Effect.tap((dropped) => (dropped ? forgetAwarenessLink : Effect.void)),
-          Effect.uninterruptible,
-        );
+        yield* dropRevokedCloudLink.pipe(withSecrets);
       }
       yield* validateLinkedCloudUser(payload.cloudUserId);
       const endpointRuntimeJson = payload.endpointRuntime
@@ -878,7 +856,6 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
       // The linked user goes last: it marks a complete link that startup can recover. After a
       // partial write the machine stays unlinked, recovery skips it, and `--for` can ask again.
       yield* secrets.set(CLOUD_LINKED_USER_ID, stringToBytes(payload.cloudUserId));
-      yield* requestAwarenessCatchUp();
       if (payload.endpointRuntime === null || options?.confirmedOrigin === undefined) {
         return {
           ok: true,
@@ -926,7 +903,6 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
     parsedOrigin: ReturnType<typeof parseManagedEndpointLocalOrigin>,
     relayUrl: string,
     challenge: string,
-    managedTunnelsEnabled: boolean,
   ) =>
     makeCloudLinkProof({
       challenge,
@@ -934,7 +910,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
       endpoint: {
         httpBaseUrl: parsedOrigin.httpBaseUrl,
         wsBaseUrl: parsedOrigin.wsBaseUrl,
-        providerKind: managedTunnelsEnabled ? "cloudflare_tunnel" : "manual",
+        providerKind: "cloudflare_tunnel",
       },
       origin: parsedOrigin.origin,
     });
@@ -974,40 +950,33 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
           }),
         ),
       );
-      const mode = yield* readCliDesiredLinkMode.pipe(withSecrets);
-      const managedTunnelsEnabled = mode !== "publish_only";
       const relayUrl = yield* requireRelayUrl;
       const challenge = yield* relayClientRequest({
         url: `${relayUrl}/v1/client/environment-link-challenges`,
         token: token.accessToken,
+        // The relay requires both notification fields; nothing receives them without a phone app.
         payload: {
-          notificationsEnabled: true,
-          liveActivitiesEnabled: true,
-          managedTunnelsEnabled,
+          notificationsEnabled: false,
+          liveActivitiesEnabled: false,
+          managedTunnelsEnabled: true,
         },
         schema: RelayEnvironmentLinkChallengeResponse,
       });
-      const proof = yield* makeLinkProof(
-        parsedOrigin,
-        relayUrl,
-        challenge.challenge,
-        managedTunnelsEnabled,
-      );
+      const proof = yield* makeLinkProof(parsedOrigin, relayUrl, challenge.challenge);
       const link = yield* relayClientRequest({
         url: `${relayUrl}/v1/client/environment-links`,
         token: token.accessToken,
         payload: {
           proof,
-          notificationsEnabled: true,
-          liveActivitiesEnabled: true,
-          managedTunnelsEnabled,
+          notificationsEnabled: false,
+          liveActivitiesEnabled: false,
+          managedTunnelsEnabled: true,
         },
         schema: RelayEnvironmentLinkResponse,
         timeout: MANAGED_ENDPOINT_PROVISION_REQUEST_TIMEOUT,
       });
-      yield* setCliDesiredCloudLink(true, mode).pipe(withSecrets);
+      yield* setCliDesiredCloudLink(true).pipe(withSecrets);
       yield* installLink(relayUrl, link, { confirmedOrigin: parsedOrigin.origin });
-      return mode;
     },
     Effect.catchIf(ServerSecretStore.isSecretStoreError, internalError("persist-desired-link")),
   );
@@ -1031,12 +1000,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
           if (!(yield* HostEnrollment.isCurrentHostRequest(request.requestId).pipe(withSecrets))) {
             return false;
           }
-          const proof = yield* makeLinkProof(
-            parsedOrigin,
-            request.relayUrl,
-            request.challenge,
-            true,
-          );
+          const proof = yield* makeLinkProof(parsedOrigin, request.relayUrl, request.challenge);
           const link = yield* relayClientRequest({
             url: `${request.relayUrl}/v1/host-requests/${encodeURIComponent(request.requestId)}/link`,
             payload: { proof },
@@ -1063,9 +1027,10 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
     return yield* endpointRuntime.withLinkStateLock(
       Effect.gen(function* () {
         if (!(yield* readCliDesiredCloudLink.pipe(withSecrets))) {
-          return null;
+          return false;
         }
-        return yield* reconcileDesiredCloudLinkWith(localOrigin);
+        yield* reconcileDesiredCloudLinkWith(localOrigin);
+        return true;
       }),
     );
   });
@@ -1392,11 +1357,8 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
     if (Option.isNone(runtimeConfig)) {
       return false;
     }
-    // CLI authorization releases only CLI-desired managed links; web/mobile links recover by credential and expire through the relay reaper.
-    if (
-      !(yield* readCliDesiredCloudLink.pipe(withSecrets)) ||
-      (yield* readCliDesiredLinkMode.pipe(withSecrets)) !== "managed"
-    ) {
+    // CLI authorization releases only CLI-desired links; web links recover by credential and expire through the relay reaper.
+    if (!(yield* readCliDesiredCloudLink.pipe(withSecrets))) {
       return false;
     }
     // Update handoffs reuse the tunnel: replacing it adds 1-2 minutes of hostname propagation.
@@ -1449,26 +1411,18 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
   });
 
   const readCloudLinkState = Effect.fn("environment.cloud.readLinkState")(function* () {
-    const [
-      cloudUserId,
-      relayUrl,
-      relayIssuer,
-      endpointRuntimeConfig,
-      publishAgentActivity,
-      holdWebhooks,
-      revoked,
-    ] = yield* Effect.all(
-      [
-        secrets.get(CLOUD_LINKED_USER_ID),
-        secrets.get(RELAY_URL_SECRET),
-        secrets.get(RELAY_ISSUER_SECRET),
-        secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG),
-        secrets.get(PUBLISH_AGENT_ACTIVITY_SECRET),
-        secrets.get(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET),
-        secrets.get(CLOUD_LINK_REVOKED),
-      ],
-      { concurrency: 8 },
-    );
+    const [cloudUserId, relayUrl, relayIssuer, endpointRuntimeConfig, holdWebhooks, revoked] =
+      yield* Effect.all(
+        [
+          secrets.get(CLOUD_LINKED_USER_ID),
+          secrets.get(RELAY_URL_SECRET),
+          secrets.get(RELAY_ISSUER_SECRET),
+          secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG),
+          secrets.get(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET),
+          secrets.get(CLOUD_LINK_REVOKED),
+        ],
+        { concurrency: 7 },
+      );
     // The hostname arrives once cloudflared connects, before any check passes.
     const connector = Option.isSome(endpointRuntimeConfig)
       ? yield* endpointRuntime.inspectConnector
@@ -1484,9 +1438,6 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
       relayUrl: Option.isSome(relayUrl) ? bytesToString(relayUrl.value) : null,
       relayIssuer: Option.isSome(relayIssuer) ? bytesToString(relayIssuer.value) : null,
       managedTunnelActive: Option.isSome(endpointRuntimeConfig),
-      publishAgentActivity: Option.isSome(publishAgentActivity)
-        ? bytesToString(publishAgentActivity.value) === "true"
-        : false,
       holdWebhooksWhileOffline:
         Option.isSome(holdWebhooks) && bytesToString(holdWebhooks.value) === "true",
       ...(Option.isSome(latestReachability) ? { reachability: latestReachability.value } : {}),
@@ -1524,14 +1475,11 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
               ),
               secrets.remove(CLOUD_ENDPOINT_RUNTIME_CONFIG),
               secrets.remove(CLOUD_ENDPOINT_CONFIRMED_ORIGIN),
-              secrets.remove(PUBLISH_AGENT_ACTIVITY_SECRET),
-              secrets.remove(AGENT_ACTIVITY_PENDING_REMOVALS_SECRET),
               secrets.remove(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET),
               secrets.remove(CLOUD_LINK_REVOKED),
             ],
             { concurrency: 10 },
-            // Also when the caller gives up: once the credential may be gone, its owed activity goes.
-          ).pipe(Effect.ensuring(forgetAwarenessLink));
+          );
           yield* setCliDesiredCloudLink(false).pipe(withSecrets);
           return {
             hostRequest,
@@ -1587,38 +1535,26 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
   const preferencesLock = yield* Semaphore.make(1);
 
   const savePreferences = Effect.fn("CloudPreferences.update")(
-    function* (input: EnvironmentCloudPreferencesRequest) {
-      // Read rollback targets before changing anything; failed reads must abort.
-      const readCurrent = (name: string) =>
-        secrets.get(name).pipe(Effect.catch(internalError("read-preferences")));
-      const previousActivity = yield* readCurrent(PUBLISH_AGENT_ACTIVITY_SECRET);
-      const previousHold = yield* readCurrent(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET);
-      yield* savePreference(PUBLISH_AGENT_ACTIVITY_SECRET, input.publishAgentActivity);
-      if (input.holdWebhooksWhileOffline !== undefined) {
-        const next = input.holdWebhooksWhileOffline;
-        const previous = Option.match(previousHold, {
-          onNone: () => false,
-          onSome: (bytes) => bytesToString(bytes) === "true",
-        });
-        yield* pushHoldWebhooksWhileOffline(next).pipe(
-          Effect.andThen(
-            savePreference(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET, next).pipe(
-              Effect.tapError(() =>
-                previous === next
-                  ? Effect.void
-                  : pushHoldWebhooksWhileOffline(previous).pipe(Effect.catch(rollbackFailed)),
-              ),
+    function* ({ holdWebhooksWhileOffline: next }: EnvironmentCloudPreferencesRequest) {
+      if (next === undefined) return;
+      // Read the rollback target before changing anything; a failed read must abort.
+      const previous = yield* secrets
+        .get(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET)
+        .pipe(
+          Effect.map(Option.exists((bytes) => bytesToString(bytes) === "true")),
+          Effect.catch(internalError("read-preferences")),
+        );
+      yield* pushHoldWebhooksWhileOffline(next).pipe(
+        Effect.andThen(
+          savePreference(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET, next).pipe(
+            Effect.tapError(() =>
+              previous === next
+                ? Effect.void
+                : pushHoldWebhooksWhileOffline(previous).pipe(Effect.catch(rollbackFailed)),
             ),
           ),
-          Effect.tapError(() =>
-            Option.match(previousActivity, {
-              onNone: () => secrets.remove(PUBLISH_AGENT_ACTIVITY_SECRET),
-              onSome: (bytes) => secrets.set(PUBLISH_AGENT_ACTIVITY_SECRET, bytes),
-            }).pipe(Effect.catch(rollbackFailed)),
-          ),
-        );
-      }
-      yield* requestAwarenessCatchUp();
+        ),
+      );
     },
     // Finish or roll back even if the client disconnects mid-update.
     Effect.uninterruptible,
@@ -1631,39 +1567,6 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
       return yield* readCloudLinkState();
     },
     Effect.catchIf(ServerSecretStore.isSecretStoreError, internalError("read-preferences")),
-  );
-
-  const updateLiveActivityPreference = Effect.fn("environment.cloud.updateLiveActivityPreference")(
-    function* (liveActivitiesEnabled: boolean) {
-      return yield* endpointRuntime.withLinkStateLock(
-        Effect.gen(function* () {
-          const connection = yield* readRelayConnection.pipe(withSecrets);
-          const cloudUserId = yield* secrets.get(CLOUD_LINKED_USER_ID);
-          const revoked = yield* secrets.get(CLOUD_LINK_REVOKED);
-          if (connection === null || Option.isNone(cloudUserId) || Option.isSome(revoked)) {
-            return { ok: false };
-          }
-          const environmentId = yield* environment.getEnvironmentId;
-          const client = yield* makeRelayEnvironmentClient(connection).pipe(
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-          );
-          return yield* client.server
-            .updateLiveActivityPreference({
-              params: { environmentId },
-              payload: { cloudUserId: bytesToString(cloudUserId.value), liveActivitiesEnabled },
-            })
-            .pipe(
-              Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
-              Effect.timeout("10 seconds"),
-              Effect.catch(internalError("update-live-activity-preference")),
-            );
-        }),
-      );
-    },
-    Effect.catchIf(
-      ServerSecretStore.isSecretStoreError,
-      internalError("update-live-activity-preference"),
-    ),
   );
 
   const answerHealthRequest = Effect.fn("environment.cloud.health")(
@@ -1875,7 +1778,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
     const notLinked = Effect.fn("CloudLink.notLinkedByPolicy")(() =>
       Effect.succeed({ status: "not_linked" as const }),
     );
-    const notDesired = Effect.fn("CloudLink.notDesiredByPolicy")(() => Effect.succeed(null));
+    const notDesired = Effect.fn("CloudLink.notDesiredByPolicy")(() => Effect.succeed(false));
     const notStarted = Effect.fn("CloudLink.notStartedByPolicy")(() => Effect.succeed(false));
     return CloudLink.of({
       linkProof: refused,
@@ -1883,7 +1786,6 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
       linkState,
       unlink,
       updatePreferences: refused,
-      updateLiveActivityPreference: refused,
       answerHealthRequest: refused,
       mintCredential: refused,
       reconcileDesiredLinkIfStillDesired: notDesired,
@@ -1901,7 +1803,6 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
     linkState,
     unlink,
     updatePreferences,
-    updateLiveActivityPreference,
     answerHealthRequest,
     mintCredential,
     reconcileDesiredLinkIfStillDesired,
@@ -1913,20 +1814,4 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
   });
 });
 
-export const layer = Layer.effect(
-  CloudLink,
-  Effect.flatMap(AgentAwarenessRelay.AgentAwarenessRelay, (awarenessRelay) =>
-    make({
-      requestAwarenessCatchUp: awarenessRelay.requestCatchUp,
-      forgetAwarenessLink: awarenessRelay.forgetLink,
-    }),
-  ),
-).pipe(Layer.provide(CloudMintKeys.layer));
-
-export const layerWithAwarenessCatchUp = (
-  requestAwarenessCatchUp: () => Effect.Effect<void> = () => Effect.void,
-  forgetAwarenessLink: Effect.Effect<void> = Effect.void,
-) =>
-  Layer.effect(CloudLink, make({ requestAwarenessCatchUp, forgetAwarenessLink })).pipe(
-    Layer.provide(CloudMintKeys.layer),
-  );
+export const layer = Layer.effect(CloudLink, make()).pipe(Layer.provide(CloudMintKeys.layer));

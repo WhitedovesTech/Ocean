@@ -32,7 +32,6 @@
     "./projectMonogram": "./src/projectMonogram.ts",
     "./model": "./src/model.ts",
     "./advertisedEndpoint": "./src/advertisedEndpoint.ts",
-    "./agentAwareness": "./src/agentAwareness.ts",
     "./git": "./src/git.ts",
     "./sourceControl": "./src/sourceControl.ts",
     "./logging": "./src/logging.ts",

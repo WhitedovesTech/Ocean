@@ -349,7 +349,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
         });
 
         yield* git(cwd, ["init"]);
-        yield* git(cwd, ["remote", "add", "origin", "git@github.com:julius/ocean.git"]);
+        yield* git(cwd, ["remote", "add", "origin", "git@github.com:sam/ocean.git"]);
         if (change === "replace") {
           yield* git(cwd, ["remote", "add", "upstream", "git@github.com:AcmeTools/previous.git"]);
         }
@@ -357,7 +357,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
         const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
         const initialIdentity = yield* resolver.resolve(cwd);
         expect(initialIdentity?.canonicalKey).toBe(
-          change === "add" ? "github.com/julius/ocean" : "github.com/acmetools/previous",
+          change === "add" ? "github.com/sam/ocean" : "github.com/acmetools/previous",
         );
 
         yield* git(cwd, [
@@ -385,7 +385,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       });
 
       yield* git(cwd, ["init"]);
-      yield* git(cwd, ["remote", "add", "origin", "git@github.com:julius/ocean-fork.git"]);
+      yield* git(cwd, ["remote", "add", "origin", "git@github.com:sam/ocean-fork.git"]);
       yield* git(cwd, ["remote", "add", "upstream", "git@github.com:AcmeTools/ocean.git"]);
 
       const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
@@ -394,9 +394,9 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       expect(identity?.canonicalKey).toBe("github.com/acmetools/ocean");
       expect(identity?.displayName).toBe("AcmeTools/ocean");
       expect(identity?.origin).toEqual({
-        canonicalKey: "github.com/julius/ocean-fork",
-        remoteUrl: "git@github.com:julius/ocean-fork.git",
-        displayName: "julius/ocean-fork",
+        canonicalKey: "github.com/sam/ocean-fork",
+        remoteUrl: "git@github.com:sam/ocean-fork.git",
+        displayName: "sam/ocean-fork",
       });
     }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
   );
@@ -409,14 +409,14 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       });
 
       yield* git(cwd, ["init"]);
-      yield* git(cwd, ["remote", "add", "origin", "git@github.com:julius/ocean-fork.git"]);
+      yield* git(cwd, ["remote", "add", "origin", "git@github.com:sam/ocean-fork.git"]);
       yield* git(cwd, ["remote", "add", "upstream", "git@github.com:AcmeTools/ocean.git"]);
       yield* git(cwd, ["config", "remote.origin.gh-resolved", "base"]);
 
       const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
       const identity = yield* resolver.resolve(cwd);
 
-      expect(identity?.canonicalKey).toBe("github.com/julius/ocean-fork");
+      expect(identity?.canonicalKey).toBe("github.com/sam/ocean-fork");
       expect(identity?.locator.remoteName).toBe("origin");
     }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
   );

@@ -53,7 +53,7 @@ export interface ManagedRelaySnapshotState<A> {
 }
 
 export interface ManagedRelayQueryEvent {
-  readonly operation: "environments" | "devices" | "host-requests";
+  readonly operation: "environments" | "host-requests";
   readonly stage: "clerk-token" | "relay-request";
   readonly phase: "start" | "success" | "failure";
   readonly accountId: string;
@@ -370,29 +370,6 @@ export function createManagedRelayQueryManager(
       ),
   );
 
-  const devicesAtom = Atom.family((accountId: string) =>
-    runtime
-      .atom((get) =>
-        Effect.gen(function* () {
-          const base = { operation: "devices" as const, accountId };
-          const clerkToken = yield* observe(
-            { ...base, stage: "clerk-token" },
-            requireClerkToken(get, accountId),
-          );
-          const relay = yield* ManagedRelay.ManagedRelayClient;
-          return yield* observe(
-            { ...base, stage: "relay-request" },
-            relay.listDevices({ clerkToken }),
-          );
-        }).pipe(logListingFailure("device")),
-      )
-      .pipe(
-        Atom.swr({ staleTime, revalidateOnMount: true }),
-        Atom.setIdleTTL(idleTtl),
-        Atom.withLabel(`managed-relay:devices:${accountId}`),
-      ),
-  );
-
   const rejectedRequests = new Set<string>();
   const hostRequestListAtom = Atom.family((accountId: string) => {
     let lastListed: ReadonlyArray<RelayHostRequest> = [];
@@ -475,7 +452,6 @@ export function createManagedRelayQueryManager(
 
   return {
     environmentsAtom,
-    devicesAtom,
     hostRequestListAtom,
     hostRequestsAtom: Atom.family((accountId: string) =>
       hostRequestListAtom(accountId).pipe(Atom.withRefresh(HOST_REQUESTS_POLL_MS)),
@@ -486,9 +462,6 @@ export function createManagedRelayQueryManager(
     },
     refreshEnvironments(registry: AtomRegistry.AtomRegistry, accountId: string): void {
       registry.refresh(environmentsAtom(accountId));
-    },
-    refreshDevices(registry: AtomRegistry.AtomRegistry, accountId: string): void {
-      registry.refresh(devicesAtom(accountId));
     },
   };
 }

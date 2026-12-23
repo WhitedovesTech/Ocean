@@ -26,13 +26,11 @@ import * as CloudLink from "./CloudLink.ts";
 import * as ConnectReachability from "./ConnectReachability.ts";
 import * as ManagedEndpointRuntime from "./ManagedEndpointRuntime.ts";
 import {
-  AGENT_ACTIVITY_PENDING_REMOVALS_SECRET,
   CLOUD_ENDPOINT_RUNTIME_CONFIG,
   CLOUD_HOST_REQUEST_SECRET,
   CLOUD_LINKED_USER_ID,
   CLOUD_MINT_PUBLIC_KEY,
   HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET,
-  PUBLISH_AGENT_ACTIVITY_SECRET,
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
   RELAY_URL_SECRET,
 } from "./config.ts";
@@ -111,7 +109,6 @@ const LINKED_SECRETS = [
   [RELAY_URL_SECRET, "https://relay.test"],
   [RELAY_ENVIRONMENT_CREDENTIAL_SECRET, "credential"],
   [HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET, "false"],
-  [PUBLISH_AGENT_ACTIVITY_SECRET, "false"],
   [CLOUD_MINT_PUBLIC_KEY, cloudMintKeys.publicKey],
   [CLOUD_LINKED_USER_ID, "cloud-user-1"],
 ] as const;
@@ -133,7 +130,6 @@ const withService = <A, E>(
     readonly secrets: ServerSecretStore.ServerSecretStore["Service"];
     readonly listSecretNames: () => Effect.Effect<ReadonlyArray<string>>;
     readonly relayCalls: Array<boolean>;
-    readonly awarenessLinkForgets: Array<true>;
     readonly appliedConfigs: Array<unknown>;
     readonly connectCredentialRequests: Array<
       Parameters<EnvironmentAuth.EnvironmentAuth["Service"]["issueConnectCredential"]>[0]
@@ -142,7 +138,6 @@ const withService = <A, E>(
 ) =>
   Effect.gen(function* () {
     const relayCalls: Array<boolean> = [];
-    const awarenessLinkForgets: Array<true> = [];
     const appliedConfigs: Array<unknown> = [];
     const connectCredentialRequests: Array<
       Parameters<EnvironmentAuth.EnvironmentAuth["Service"]["issueConnectCredential"]>[0]
@@ -261,18 +256,15 @@ const withService = <A, E>(
         secrets,
         listSecretNames,
         relayCalls,
-        awarenessLinkForgets,
         appliedConfigs,
         connectCredentialRequests,
       });
     }).pipe(
       Effect.provide(
-        CloudLink.layerWithAwarenessCatchUp(
-          undefined,
-          Effect.sync(() => {
-            awarenessLinkForgets.push(true);
-          }),
-        ).pipe(Layer.provideMerge(EnvironmentKeys.layer), Layer.provideMerge(layerDependencies)),
+        CloudLink.layer.pipe(
+          Layer.provideMerge(EnvironmentKeys.layer),
+          Layer.provideMerge(layerDependencies),
+        ),
       ),
     );
   });
@@ -287,20 +279,17 @@ const readSecretText = (secrets: ServerSecretStore.ServerSecretStore["Service"],
 it.effect("tells the relay before saving the hold setting locally", () =>
   withService({}, ({ link, secrets, relayCalls }) =>
     Effect.gen(function* () {
-      yield* link.updatePreferences({ publishAgentActivity: true, holdWebhooksWhileOffline: true });
+      yield* link.updatePreferences({ holdWebhooksWhileOffline: true });
       assert.deepEqual(relayCalls, [true]);
       assert.equal(yield* readSecretText(secrets, HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET), "true");
     }),
   ),
 );
 
-it.effect("keeps both settings unchanged when the relay refuses the hold change", () =>
+it.effect("keeps the hold setting unchanged when the relay refuses the change", () =>
   withService({ relayFails: true }, ({ link, secrets }) =>
     Effect.gen(function* () {
-      yield* link
-        .updatePreferences({ publishAgentActivity: true, holdWebhooksWhileOffline: true })
-        .pipe(Effect.flip);
-      assert.equal(yield* readSecretText(secrets, PUBLISH_AGENT_ACTIVITY_SECRET), "false");
+      yield* link.updatePreferences({ holdWebhooksWhileOffline: true }).pipe(Effect.flip);
       assert.equal(yield* readSecretText(secrets, HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET), "false");
     }),
   ),
@@ -404,7 +393,7 @@ it.effect("clears and cancels pending host enrollment on unlink and skips stale 
           });
         }),
     },
-    ({ link, secrets, awarenessLinkForgets }) =>
+    ({ link, secrets }) =>
       Effect.gen(function* () {
         const makeRecord = (requestId: string) =>
           encode(
@@ -419,11 +408,8 @@ it.effect("clears and cancels pending host enrollment on unlink and skips stale 
             }),
           );
         yield* secrets.set(CLOUD_HOST_REQUEST_SECRET, makeRecord("hr_pending_1"));
-        yield* secrets.set(AGENT_ACTIVITY_PENDING_REMOVALS_SECRET, encode('["thread-stale"]'));
         yield* link.unlink();
         assert.isTrue(Option.isNone(yield* secrets.get(CLOUD_HOST_REQUEST_SECRET)));
-        assert.isTrue(Option.isNone(yield* secrets.get(AGENT_ACTIVITY_PENDING_REMOVALS_SECRET)));
-        assert.equal(awarenessLinkForgets.length, 1);
         assert.deepEqual(seenUrls, ["https://relay.test/v1/host-requests/hr_pending_1/cancel"]);
 
         // An in-flight host enrollment step that lost the race to unlink must not contact the relay.

@@ -145,11 +145,9 @@ import * as PreviewBrowser from "./preview/PreviewBrowser.ts";
 import * as ProcessRunner from "./processRunner.ts";
 import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
-import * as HomeWidgets from "./homeWidgets.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
-import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import * as ManagedLimits from "./policy/managedLimits.ts";
@@ -800,7 +798,6 @@ const layerServerRestart = Layer.effect(
 );
 
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
-  AgentAwarenessRelay.layer,
   ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
   HeldHooksWaker.layer,
   layerThreadSettlementWorker,
@@ -889,7 +886,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   Layer.provideMerge(SecretCheck.layer),
   Layer.provideMerge(SecretResolver.layer),
   // Above the settings it writes when a theme is applied.
-  Layer.provideMerge(Layer.merge(EnvironmentTheme.layer, HomeWidgets.layer)),
+  Layer.provideMerge(EnvironmentTheme.layer),
   Layer.provideMerge(layerServerSettings),
   Layer.provideMerge(layerSourceControlProviderRegistry),
   Layer.provideMerge(layerGit),
@@ -1304,22 +1301,15 @@ const layerMakeServer = Layer.unwrap(
               readIngressOrigin: endpointRuntime.inspectConnector.pipe(
                 Effect.map((connector) => connector?.origin ?? null),
               ),
-              // Like startup, a publish-only link never routes the tunnel to this host.
-              register: CloudCliState.readCliDesiredLinkMode.pipe(
-                Effect.flatMap((mode) =>
-                  mode === "publish_only"
-                    ? Effect.void
-                    : cloudLink
-                        .registerManagedTunnelRecovery(localOrigin)
-                        .pipe(
-                          Effect.flatMap((registration) =>
-                            registration.status === "recovery_required"
-                              ? endpointRuntime.requestRecovery(registration.config)
-                              : Effect.void,
-                          ),
-                        ),
+              register: cloudLink
+                .registerManagedTunnelRecovery(localOrigin)
+                .pipe(
+                  Effect.flatMap((registration) =>
+                    registration.status === "recovery_required"
+                      ? endpointRuntime.requestRecovery(registration.config)
+                      : Effect.void,
+                  ),
                 ),
-              ),
             }).pipe(Effect.forkScoped);
             const wantsCliLink = hasCloudPublicConfig
               ? yield* CloudCliState.readCliDesiredCloudLink.pipe(
@@ -1330,16 +1320,6 @@ const layerMakeServer = Layer.unwrap(
                   ),
                 )
               : false;
-            // Recover reads so this fiber still registers and consumes recovery requests.
-            const desiredCliLinkMode = wantsCliLink
-              ? yield* CloudCliState.readCliDesiredLinkMode.pipe(
-                  Effect.catch((cause) =>
-                    Effect.logWarning("Failed to read the desired Ocean Connect link mode", {
-                      cause,
-                    }).pipe(Effect.as("managed" as const)),
-                  ),
-                )
-              : null;
             const startConfirmedManagedTunnel = cloudLink
               .startManagedTunnelIfOriginConfirmed(localOrigin)
               .pipe(
@@ -1349,9 +1329,7 @@ const layerMakeServer = Layer.unwrap(
                   }).pipe(Effect.as(false)),
                 ),
               );
-            // Publish-only links must not expose the host through old managed configs.
-            const startedConfirmed =
-              desiredCliLinkMode === "publish_only" ? false : yield* startConfirmedManagedTunnel;
+            const startedConfirmed = yield* startConfirmedManagedTunnel;
             const registerManagedTunnel = retryManagedTunnelRegistration(
               cloudLink.registerManagedTunnelRecovery(localOrigin, {
                 retryRuntimeFailures: true,
@@ -1405,17 +1383,14 @@ const layerMakeServer = Layer.unwrap(
               ).pipe(Effect.forkScoped);
             }
             // Jitter registrations so update waves do not hit the relay simultaneously.
-            if (!startedConfirmed && desiredCliLinkMode !== "publish_only") {
+            if (!startedConfirmed) {
               const jitter = yield* Random.nextIntBetween(
                 0,
                 Duration.toMillis(MANAGED_TUNNEL_FIRST_REGISTRATION_JITTER),
               );
               yield* Effect.sleep(Duration.millis(jitter));
             }
-            const registration =
-              desiredCliLinkMode === "publish_only"
-                ? { status: "not_linked" as const }
-                : yield* registerManagedTunnel;
+            const registration = yield* registerManagedTunnel;
             if (registration.status === "unavailable" && !startedConfirmed) {
               yield* startConfirmedManagedTunnel;
             }
@@ -1424,7 +1399,7 @@ const layerMakeServer = Layer.unwrap(
               yield* endpointRuntime.requestRecovery(startupAction.config);
             }
             if (startupAction.action === "reconcile_link") {
-              const reconciledMode = yield* cloudLink
+              const reconciled = yield* cloudLink
                 .reconcileDesiredLinkIfStillDesired(localOrigin)
                 .pipe(
                   (reconcile) =>
@@ -1434,18 +1409,18 @@ const layerMakeServer = Layer.unwrap(
                         { cause },
                       ),
                     ),
-                  Effect.tap((mode) =>
-                    mode === null
-                      ? Effect.void
-                      : Effect.logInfo("Ocean Connect desired link reconciled on startup"),
+                  Effect.tap((linked) =>
+                    linked
+                      ? Effect.logInfo("Ocean Connect desired link reconciled on startup")
+                      : Effect.void,
                   ),
                   Effect.catch((cause) =>
                     Effect.logWarning("Failed to reconcile Ocean Connect desired link on startup", {
                       cause,
-                    }).pipe(Effect.as(null)),
+                    }).pipe(Effect.as(false)),
                   ),
                 );
-              if (reconciledMode === "managed") {
+              if (reconciled) {
                 yield* registerAfterLink;
               }
             }

@@ -7,20 +7,14 @@ import { AGENT_FEEDBACK_INSTRUCTIONS } from "./runtimeInstructions.ts";
 const THEME_ROUTING = `- A user who asks by name to restyle Ocean itself means the app they run: \`ocean_theme_read\`, then \`ocean_theme_set\`. One who says they are working on Ocean's source, or on a project's own styles, wants a file edit.
 `;
 
-// Without it Haiku wrote WidgetKit code into an empty project. Only servers with the
-// `home_widgets` feature flag serve `ocean_widget_set`, so only they carry it.
-const WIDGET_ROUTING = `- A widget for the user's own phone Home Screen: \`ocean_widget_set\`, never widget code. Code only for a widget their project's app ships.
-`;
-
 export interface OceanOrchestrationOptions {
   readonly themeRouting?: boolean;
-  readonly widgetRouting?: boolean;
 }
 
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
 export const oceanOrchestrationSections = (
   nativeSubagents = true,
-  { themeRouting = false, widgetRouting = false }: OceanOrchestrationOptions = {},
+  { themeRouting = false }: OceanOrchestrationOptions = {},
 ): ReadonlyArray<string> => [
   `## Ocean orchestration
 
@@ -45,7 +39,7 @@ Ordinary coding tasks need no Ocean tools.
 - In your reply, mention a thread by its \`link\`, verbatim, never a plain title or bare id.
 - A login, token, PIN, pairing code or sudo password only the user can give: call \`request_secret\`, not a chat ask or a handoff. Not for access you have. If \`sudo -n\` needs a password, reuse this thread's valid sudo file (<24h, same user@host), else \`delivery: "file"\`. \`sudo -S -p '' <cmd> < "$file"\` (other input: file arg). Asked only to schedule: \`schedule_task\` without running its prompt.
 - Adding or changing an MCP server for Ocean's agents: \`ocean_mcp_server_update\`, never settings.json.
-${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
+${themeRouting ? THEME_ROUTING : ""}- ${
     // Leading with the tool makes a harness that reads its description peek at Ocean's theme before a project edit.
     themeRouting
       ? `Asked by name to change what Ocean's own sidebar thread rows show: \`ocean_theme_set\` does that too`

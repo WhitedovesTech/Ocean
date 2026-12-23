@@ -81,7 +81,7 @@ const layerLinkProofRoutes = HttpApiBuilder.layer(LinkProofTestApi).pipe(
   Layer.provide([AuthHttp.layer, ConnectHttp.layer]),
   Layer.provide(AuthHttp.layerAuthenticatedAuth),
   Layer.provide(ServerHttp.layerApiBodyLimit),
-  Layer.provide(CloudLink.layerWithAwarenessCatchUp()),
+  Layer.provide(CloudLink.layer),
   Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
   Layer.provide(EnvironmentKeys.layer),
   Layer.provide(ConnectReachability.layer),
@@ -267,8 +267,8 @@ describe("link proof over a non-loopback transport", () => {
   it.effect("allows relay writers to set preferences without creating a link", () =>
     Effect.gen(function* () {
       const { post, exchange } = yield* linkProofClient;
-      const path = "/api/connect/live-activity-preference";
-      const payload = { liveActivitiesEnabled: true };
+      const path = "/api/connect/preferences";
+      const payload = {};
       const readToken = yield* exchange(DESKTOP_BOOTSTRAP_TOKEN, "relay:read");
       const denied = yield* post(path, payload, { authorization: `Bearer ${readToken}` });
       expect(denied.status).toBe(403);
@@ -276,7 +276,7 @@ describe("link proof over a non-loopback transport", () => {
       const writeToken = yield* exchange(DESKTOP_BOOTSTRAP_TOKEN, "relay:write");
       const unlinked = yield* post(path, payload, { authorization: `Bearer ${writeToken}` });
       expect(unlinked.status).toBe(200);
-      expect(yield* responseJson(unlinked)).toEqual({ ok: false });
+      expect(yield* responseJson(unlinked)).toMatchObject({ linked: false });
     }),
   );
 

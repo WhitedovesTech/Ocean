@@ -69,7 +69,6 @@ it.each([
   {
     label: "a CLI managed link",
     cliDesired: true,
-    cliMode: "managed",
     managedTunnel: false,
     revoked: false,
     on: true,
@@ -77,23 +76,13 @@ it.each([
   {
     label: "a link the app made",
     cliDesired: false,
-    cliMode: "managed",
     managedTunnel: true,
     revoked: false,
     on: true,
   },
   {
-    label: "a publish-only link with an old tunnel config",
-    cliDesired: true,
-    cliMode: "publish_only",
-    managedTunnel: true,
-    revoked: false,
-    on: false,
-  },
-  {
     label: "a revoked link",
     cliDesired: true,
-    cliMode: "managed",
     managedTunnel: true,
     revoked: true,
     on: false,

@@ -85,7 +85,7 @@ function makeLayer(relay: ReturnType<typeof makeFakeRelay>) {
 
 const create = HostEnrollment.createHostRequest({
   relayUrl: RELAY,
-  address: "theo@example.com",
+  address: "alex@example.com",
   reported: { hostName: "build-box", platform: "linux", arch: "x64", version: "1.0.0" },
 });
 
@@ -104,7 +104,7 @@ it.effect("links once after a delayed approval using only the saved record", () 
   return Effect.gen(function* () {
     const record = yield* create;
     assert.strictEqual(record.status, "pending");
-    assert.strictEqual(record.maskedAddress, "t***@example.com");
+    assert.strictEqual(record.maskedAddress, "a***@example.com");
 
     assert.strictEqual(yield* HostEnrollment.stepHostEnrollment(link), REQUEST_ID);
     assert.deepEqual(challenges, []);

@@ -1,19 +1,12 @@
 import { useAuth, useClerk } from "@clerk/react";
-import { ServerIcon, SmartphoneIcon } from "lucide-react";
-import { msg, useMessages } from "gt-react";
+import { ServerIcon } from "lucide-react";
+import { useMessages } from "gt-react";
 import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { MobileClientsUserProfilePage } from "./MobileClientsUserProfilePage";
 import { OceanConnectUserProfilePage } from "./OceanConnectUserProfilePage";
 
 export const OCEAN_CONNECT_ACCOUNT_PAGES = [
-  {
-    label: msg("Mobile clients"),
-    url: "mobile-clients",
-    icon: <SmartphoneIcon className="size-4" />,
-    content: <MobileClientsUserProfilePage />,
-  },
   {
     label: "Ocean Connect",
     url: "ocean-connect",

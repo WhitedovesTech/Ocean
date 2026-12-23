@@ -142,7 +142,6 @@ describe("releaseManagedTunnelOnShutdown", () => {
       readonly onRequest?: () => Effect.Effect<void>;
       readonly respond?: () => Response;
       readonly address?: HttpServer.HttpServer["Service"]["address"];
-      readonly forgetAwarenessLink?: Effect.Effect<void>;
       readonly wrapStore?: (
         store: ServerSecretStore.ServerSecretStore["Service"],
       ) => ServerSecretStore.ServerSecretStore["Service"];
@@ -236,10 +235,7 @@ describe("releaseManagedTunnelOnShutdown", () => {
           }),
         ),
       );
-      const layerCloudLink = CloudLink.layerWithAwarenessCatchUp(
-        undefined,
-        options.forgetAwarenessLink,
-      ).pipe(
+      const layerCloudLink = CloudLink.layer.pipe(
         Layer.provide(EnvironmentKeys.layer),
         Layer.provide(layerManagedPolicy),
         Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
@@ -360,7 +356,7 @@ describe("releaseManagedTunnelOnShutdown", () => {
 
       values.delete(CLOUD_CLI_DESIRED_LINK_SECRET);
 
-      expect(yield* link.reconcileDesiredLinkIfStillDesired("http://127.0.0.1:3773")).toBeNull();
+      expect(yield* link.reconcileDesiredLinkIfStillDesired("http://127.0.0.1:3773")).toBe(false);
       expect(requests).toEqual([]);
       expect(applyConfigCalls).toEqual([]);
     }).pipe(run);
@@ -580,19 +576,15 @@ describe("releaseManagedTunnelOnShutdown", () => {
       cloudUserId: "user-456",
     },
   ])("$name", ({ revoked, startup, cloudUserId, partialDrop }) => {
-    let awarenessLinkForgets = 0;
     const { values, run } = makeReleaseHarness(
       [
         [RELAY_URL_SECRET, "https://relay.example.test"],
         ...(partialDrop ? [] : [[CLOUD_LINKED_USER_ID, "user-123"] as const]),
         [RELAY_ENVIRONMENT_CREDENTIAL_SECRET, "old-credential"],
         ...(revoked ? [[CLOUD_LINK_REVOKED, "true"] as const] : []),
-        [CLOUD_CLI_DESIRED_LINK_SECRET, startup ? "publish_only" : "managed"],
+        [CLOUD_CLI_DESIRED_LINK_SECRET, "managed"],
       ],
       {
-        forgetAwarenessLink: Effect.sync(() => {
-          awarenessLinkForgets += 1;
-        }),
         respond: () =>
           Response.json({
             challenge: "challenge-1",
@@ -649,7 +641,6 @@ describe("releaseManagedTunnelOnShutdown", () => {
           "fresh-credential",
         );
         expect(values.has(CLOUD_CLI_DESIRED_LINK_SECRET)).toBe(cloudUserId === "user-123");
-        expect(awarenessLinkForgets).toBe(1);
       } else {
         expect(Option.getOrThrow(result)).toBeInstanceOf(CloudLink.CloudLinkAccountMismatchError);
         expect(yield* link.linkState()).toMatchObject({
@@ -657,7 +648,6 @@ describe("releaseManagedTunnelOnShutdown", () => {
           linkRevoked: revoked,
         });
         expect(values.has(CLOUD_CLI_DESIRED_LINK_SECRET)).toBe(true);
-        expect(awarenessLinkForgets).toBe(0);
       }
     }).pipe(run);
   });

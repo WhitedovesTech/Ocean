@@ -42,7 +42,7 @@ describe("adf", () => {
         content: cells.map((type) => ({ type, content: [paragraph("value")] })),
       })),
     });
-    const mention = { type: "mention", attrs: { id: "1", text: "@Theo" } };
+    const mention = { type: "mention", attrs: { id: "1", text: "@Alex" } };
     const card = { type: "inlineCard", attrs: { url: "https://acme.atlassian.net/browse/ENG-1" } };
     const status = { type: "status", attrs: { text: "In Progress", color: "blue" } };
     const emoji = { type: "emoji", attrs: { shortName: ":tada:", text: "🎉" } };
@@ -86,7 +86,7 @@ describe("adf", () => {
     };
     expect(adfToMarkdown(document)).toBe(
       [
-        "@Theo see https://acme.atlassian.net/browse/ENG-1 is In Progress 🎉 today",
+        "@Alex see https://acme.atlassian.net/browse/ENG-1 is In Progress 🎉 today",
         "| Both |  |\n| --- | --- |\n| 1 | 2 |",
         "_(attachment, open in Jira to view)_",
       ].join("\n\n"),

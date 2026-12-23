@@ -19,7 +19,6 @@ import {
   isOlderSettledThreadShell,
   OrchestrationProjectShell as ProjectShellSchema,
 } from "@ocean/contracts";
-import { turnItemCanChangeUserWait } from "@ocean/shared/agentAwareness";
 import * as NodeSqliteClient from "@ocean/shared/nodeSqliteClient";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- a synchronous digest of a few project rows.
 import * as NodeCrypto from "node:crypto";
@@ -610,6 +609,14 @@ const ACKNOWLEDGED_THREAD_EVENTS: ReadonlySet<string> = new Set<
   "thread.model-selection-updated",
   "thread.provider-switched",
 ]);
+
+/**
+ * Turn items that can start or end a subagent's user-only wait: its secret or link card,
+ * or a user message that moves past a link card. Dropping one of these from a subagent's
+ * updates would leave the parent's "Input needed" missing or stuck.
+ */
+const turnItemCanChangeUserWait = (item: { readonly type: string }) =>
+  item.type === "secret_request" || item.type === "link_request" || item.type === "user_message";
 
 /**
  * Transcript updates a subagent's shell row skips; a focused subagent receives them through its

@@ -223,7 +223,6 @@ const OCEAN_CLI_COMMANDS: ReadonlyArray<string> = [
   "ocean connect link",
   "ocean connect login",
   "ocean connect logout",
-  "ocean connect publish",
   "ocean connect request",
   "ocean connect request status",
   "ocean connect request cancel",

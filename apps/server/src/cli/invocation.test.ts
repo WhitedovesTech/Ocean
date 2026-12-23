@@ -35,15 +35,15 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
 
   it.effect("keeps a user-installed Node reachable when the command runs under sudo", () =>
     Effect.gen(function* () {
-      const entry = "/home/theo/ocean/apps/server/dist/bin.mjs";
+      const entry = "/home/alex/ocean/apps/server/dist/bin.mjs";
       expect(yield* rootCommand({ node: "/usr/bin/node", entry })).toBe("sudo ocean browser setup");
       expect(
-        yield* rootCommand({ node: "/home/theo/.nvm/versions/node/v24/bin/node", entry }),
+        yield* rootCommand({ node: "/home/alex/.nvm/versions/node/v24/bin/node", entry }),
       ).toBe('sudo env "PATH=$PATH" ocean browser setup');
       expect(
         yield* rootCommand({
-          node: "/home/theo/.local/node/bin/node",
-          entry: "/home/theo/.local/lib/node_modules/ocean/dist/bin.mjs",
+          node: "/home/alex/.local/node/bin/node",
+          entry: "/home/alex/.local/lib/node_modules/ocean/dist/bin.mjs",
           path: yield* pathWithOcean,
         }),
       ).toBe('sudo env "PATH=$PATH" ocean browser setup');

@@ -188,7 +188,6 @@ import * as Scope from "effect/Scope";
 import * as Schedule from "effect/Schedule";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import * as FeatureFlags from "@ocean/shared/FeatureFlags";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -2904,7 +2903,6 @@ export function makeClaudeQueryOptions(input: {
   readonly browserToolsAvailable?: boolean;
   /** The thread's Ocean MCP session holds the `device` capability. */
   readonly deviceToolsAvailable?: boolean;
-  readonly homeWidgetsAvailable?: boolean;
   readonly tools?: ClaudeAgentSdkQueryTools;
   readonly allowedTools?: ReadonlyArray<string>;
   readonly disallowedTools?: ReadonlyArray<string>;
@@ -3081,9 +3079,7 @@ export function makeClaudeQueryOptions(input: {
           CLAUDE_BACKGROUND_MOVE_INSTRUCTIONS +
           (input.mcpServers?.[CLAUDE_OCEAN_MCP_SERVER] === undefined
             ? ""
-            : oceanOrchestrationInstructions({
-                widgetRouting: input.homeWidgetsAvailable === true,
-              }) +
+            : oceanOrchestrationInstructions() +
               CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
               CLAUDE_SEND_TO_USER_INSTRUCTIONS +
               (browserInstructions ? `\n${CLAUDE_BROWSER_INSTRUCTIONS}\n` : "") +
@@ -3191,7 +3187,6 @@ export const CLAUDE_READ_ONLY_OCEAN_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__ocean__ocean_environment_links",
   "mcp__ocean__ocean_mcp_servers_read",
   "mcp__ocean__ocean_theme_read",
-  "mcp__ocean__ocean_widget_list",
   "mcp__ocean__html_preview",
   "mcp__ocean__html_render",
   "mcp__ocean__send_to_user",
@@ -16218,10 +16213,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               : { mcpServers: mcpOverrides.mcpServers }),
             browserToolsAvailable: mcpSession?.capabilities?.has("preview") === true,
             deviceToolsAvailable: mcpSession?.capabilities?.has("device") === true,
-            homeWidgetsAvailable: Option.exists(
-              yield* Effect.serviceOption(FeatureFlags.FeatureFlags),
-              (flags) => flags.homeWidgets,
-            ),
             permissionMode: queryPolicy.permissionMode,
             ...(queryPolicy.allowDangerouslySkipPermissions === undefined
               ? {}

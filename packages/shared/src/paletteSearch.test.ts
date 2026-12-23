@@ -708,13 +708,13 @@ describe("lifecycle, automated-thread demotion, and project path helpers", () =>
   });
 
   it("trims home directory prefixes from project search paths without leaking usernames or dropping middle folders", () => {
-    expect(projectSearchPathTerm("/Users/theo/code/ocean")).toBe("code/ocean");
-    expect(projectSearchPathTerm("/Users/theo")).toBe("");
-    expect(projectSearchPathTerm("/home/theo/ocean")).toBe("ocean");
-    expect(projectSearchPathTerm("/home/theo")).toBe("");
-    expect(projectSearchPathTerm("/var/home/theo/app")).toBe("app");
-    expect(projectSearchPathTerm("/mnt/c/Users/theo/app")).toBe("app");
-    expect(projectSearchPathTerm("C:\\Users\\theo\\dev\\app\\")).toBe("dev/app");
+    expect(projectSearchPathTerm("/Users/alex/code/ocean")).toBe("code/ocean");
+    expect(projectSearchPathTerm("/Users/alex")).toBe("");
+    expect(projectSearchPathTerm("/home/alex/ocean")).toBe("ocean");
+    expect(projectSearchPathTerm("/home/alex")).toBe("");
+    expect(projectSearchPathTerm("/var/home/alex/app")).toBe("app");
+    expect(projectSearchPathTerm("/mnt/c/Users/alex/app")).toBe("app");
+    expect(projectSearchPathTerm("C:\\Users\\alex\\dev\\app\\")).toBe("dev/app");
     expect(projectSearchPathTerm("/work/acme/clients/api")).toBe("work/acme/clients/api");
   });
 });

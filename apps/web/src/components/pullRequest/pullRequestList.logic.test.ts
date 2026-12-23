@@ -691,19 +691,19 @@ describe("filter picker choices", () => {
 
   it("offers authors the host found that no loaded row carries, after the loaded ones", () => {
     const loaded = [
-      { actor: actor("julius", "Julius"), count: 4, mergedCount: 3 },
-      { actor: actor("theo"), count: 1, mergedCount: 0 },
+      { actor: actor("sam", "Sam"), count: 4, mergedCount: 3 },
+      { actor: actor("alex"), count: 1, mergedCount: 0 },
     ];
 
     const choices = pullRequestAuthorChoices(
       loaded,
-      [actor("Julius"), actor("juliana", "Juliana")],
-      "jul",
+      [actor("Sam"), actor("samira", "Samira")],
+      "sam",
     );
 
     expect(choices.map((choice) => [choice.actor.login, choice.count])).toEqual([
-      ["julius", 4],
-      ["juliana", 0],
+      ["sam", 4],
+      ["samira", 0],
     ]);
   });
 

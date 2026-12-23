@@ -9,14 +9,12 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as CliState from "./CliState.ts";
 import {
-  AGENT_ACTIVITY_PENDING_REMOVALS_SECRET,
   CLOUD_ENDPOINT_CONFIRMED_ORIGIN,
   CLOUD_ENDPOINT_RUNTIME_CONFIG,
   CLOUD_LINK_REVOKED,
   CLOUD_LINKED_USER_ID,
   CLOUD_MINT_PUBLIC_KEY,
   HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET,
-  PUBLISH_AGENT_ACTIVITY_SECRET,
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
   RELAY_ISSUER_SECRET,
   RELAY_URL_SECRET,
@@ -30,8 +28,6 @@ const persistedCloudLinkSecrets = [
   CLOUD_MINT_PUBLIC_KEY,
   CLOUD_ENDPOINT_RUNTIME_CONFIG,
   CLOUD_ENDPOINT_CONFIRMED_ORIGIN,
-  PUBLISH_AGENT_ACTIVITY_SECRET,
-  AGENT_ACTIVITY_PENDING_REMOVALS_SECRET,
   HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET,
 ] as const;
 
@@ -74,9 +70,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("CliState", (it) 
         CLOUD_MINT_PUBLIC_KEY,
         CLOUD_ENDPOINT_RUNTIME_CONFIG,
         CLOUD_ENDPOINT_CONFIRMED_ORIGIN,
-        AGENT_ACTIVITY_PENDING_REMOVALS_SECRET,
       ];
-      const kept = [RELAY_URL_SECRET, PUBLISH_AGENT_ACTIVITY_SECRET];
+      const kept = [RELAY_URL_SECRET, HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET];
       for (const name of [...dropped, ...kept]) {
         yield* secrets.set(name, new TextEncoder().encode(name));
       }

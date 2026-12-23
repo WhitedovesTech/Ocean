@@ -127,8 +127,8 @@ describe("resolvePathLinkTarget", () => {
 
   it("keeps Windows absolute paths with forward slashes unchanged", () => {
     expect(
-      resolvePathLinkTarget("C:/Users/julius/project/src/main.ts:12", "C:\\Users\\julius\\project"),
-    ).toBe("C:/Users/julius/project/src/main.ts:12");
+      resolvePathLinkTarget("C:/Users/sam/project/src/main.ts:12", "C:\\Users\\sam\\project"),
+    ).toBe("C:/Users/sam/project/src/main.ts:12");
   });
 
   // regression: #19627 Windows home paths match case-insensitively

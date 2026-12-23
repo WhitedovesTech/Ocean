@@ -180,5 +180,5 @@ thread's rows, composer keys, and JS and UI frames.
   than scan retained history or decode completed threads just to discover no work remains.
 - Trace and provider logs must use asynchronous, serialized writes and rotation—synchronous appends
   stall the server event loop on slow disks (especially Windows).
-- Background awareness and settlement work must coalesce per thread and ignore high-frequency
+- Background settlement work must coalesce per thread and ignore high-frequency
   transcript/tool-output deltas.

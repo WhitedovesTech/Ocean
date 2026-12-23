@@ -188,7 +188,7 @@ const makeHarness = Effect.fn("makePullRequestWatchHarness")(function* (
                 isDraft: false,
                 headBranch: "feature",
                 baseBranch: "main",
-                author: { login: "julius", name: null, avatarUrl: null },
+                author: { login: "sam", name: null, avatarUrl: null },
                 createdAt: "2026-08-19T00:00:00.000Z",
                 updatedAt: "2026-08-20T00:00:00.000Z",
                 labels: [],

@@ -94,14 +94,14 @@ describe("decodePullRequestJson", () => {
           pullRequest({
             participants: [
               {
-                user: { nickname: "julius", display_name: "Julius" },
+                user: { nickname: "sam", display_name: "Sam" },
                 role: "REVIEWER",
                 approved: true,
                 state: "approved",
                 participated_on: "2026-06-17T09:00:00+00:00",
               },
               {
-                user: { nickname: "sam", display_name: "Sam" },
+                user: { nickname: "kim", display_name: "Kim" },
                 role: "REVIEWER",
                 approved: false,
                 state: null,
@@ -116,7 +116,7 @@ describe("decodePullRequestJson", () => {
     expect(decoded.reviews).toHaveLength(1);
     expect(decoded.reviews[0]).toMatchObject({
       kind: "review",
-      author: { login: "julius" },
+      author: { login: "sam" },
       reviewState: "approved",
       createdAt: "2026-06-17T09:00:00.000Z",
     });

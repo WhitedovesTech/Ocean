@@ -493,15 +493,6 @@ import {
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
 import {
-  HomeWidgetApplyEditsInput,
-  HomeWidgetApplyEditsResult,
-  HomeWidgetDeleteInput,
-  HomeWidgetDeleteResult,
-  HomeWidgetError,
-  HomeWidgetListInput,
-  HomeWidgetListResult,
-} from "./homeWidget.ts";
-import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -715,9 +706,6 @@ export const WS_METHODS = {
   workflowsDeleteDefinition: "workflows.deleteDefinition",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
-  homeWidgetsSubscribe: "homeWidgets.subscribe",
-  homeWidgetsDelete: "homeWidgets.delete",
-  homeWidgetsApplyEdits: "homeWidgets.applyEdits",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
   scheduledTasksDelete: "scheduledTasks.delete",
@@ -2698,25 +2686,6 @@ const WsScheduledTasksRotateWebhookTokenRpc = Rpc.make(
   },
 );
 
-const WsHomeWidgetsSubscribeRpc = Rpc.make(WS_METHODS.homeWidgetsSubscribe, {
-  payload: HomeWidgetListInput,
-  success: HomeWidgetListResult,
-  error: Schema.Union([HomeWidgetError, EnvironmentAuthorizationError]),
-  stream: true,
-});
-
-const WsHomeWidgetsDeleteRpc = Rpc.make(WS_METHODS.homeWidgetsDelete, {
-  payload: HomeWidgetDeleteInput,
-  success: HomeWidgetDeleteResult,
-  error: Schema.Union([HomeWidgetError, EnvironmentAuthorizationError]),
-});
-
-const WsHomeWidgetsApplyEditsRpc = Rpc.make(WS_METHODS.homeWidgetsApplyEdits, {
-  payload: HomeWidgetApplyEditsInput,
-  success: HomeWidgetApplyEditsResult,
-  error: Schema.Union([HomeWidgetError, EnvironmentAuthorizationError]),
-});
-
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -2877,9 +2846,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
   WsScheduledTasksSubscribeRpc,
-  WsHomeWidgetsSubscribeRpc,
-  WsHomeWidgetsDeleteRpc,
-  WsHomeWidgetsApplyEditsRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
   WsScheduledTasksDeleteRpc,

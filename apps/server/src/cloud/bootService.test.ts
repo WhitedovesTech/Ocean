@@ -42,8 +42,8 @@ const TASKKILL = "D:\\WinNT\\System32\\taskkill.exe";
 const POWERSHELL = "D:\\WinNT\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 
 const windowsTaskOptions = {
-  userId: "PC\\theo",
-  homeDir: "C:\\Users\\theo",
+  userId: "PC\\alex",
+  homeDir: "C:\\Users\\alex",
   conhostPath: "C:\\Windows\\System32\\conhost.exe",
 };
 
@@ -54,27 +54,27 @@ it("shares no service name or path with Ocean", () => {
     label: BootService.BOOT_SERVICE_LAUNCHD_LABEL,
     plist: BootService.BOOT_SERVICE_PLIST_FILE,
     taskFolder: SERVICE_TASK_FOLDER,
-    task: serviceTaskName("PC", "theo"),
+    task: serviceTaskName("PC", "alex"),
   }).toEqual({
     unit: "ocean.service",
     label: "com.whitedovestech.ocean.service",
     plist: "com.whitedovestech.ocean.service.plist",
     taskFolder: "ocean",
-    task: "ocean-PC-theo",
+    task: "ocean-PC-alex",
   });
 });
 
 it.each([
-  ["a unit", "/home/theo/Ocean Data/100%$x", BootService.renderBootServiceUnit],
+  ["a unit", "/home/alex/Ocean Data/100%$x", BootService.renderBootServiceUnit],
   [
     "a plist",
-    "/Users/theo/a&b <c>",
+    "/Users/alex/a&b <c>",
     (plan: BootService.BootServicePlan) =>
-      BootService.renderBootServicePlist(plan, { homeDir: "/Users/theo", environmentPath: "" }),
+      BootService.renderBootServicePlist(plan, { homeDir: "/Users/alex", environmentPath: "" }),
   ],
   [
     "a task",
-    "C:\\Users\\theo\\Ocean a&b <c>",
+    "C:\\Users\\alex\\Ocean a&b <c>",
     (plan: BootService.BootServicePlan) =>
       BootService.renderBootServiceTask(plan, windowsTaskOptions),
   ],
@@ -88,7 +88,7 @@ it.each([
 });
 
 const macInstallerPath =
-  "/opt/homebrew/bin:/Users/theo/.npm-global/bin:/Users/theo/.nvm/versions/node/v22.16.0/bin:/usr/bin:/bin";
+  "/opt/homebrew/bin:/Users/alex/.npm-global/bin:/Users/alex/.nvm/versions/node/v22.16.0/bin:/usr/bin:/bin";
 
 const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
   platform: NodeJS.Platform = "linux",
@@ -322,7 +322,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
                 LOCALAPPDATA: path.join(home, "AppData", "Local"),
                 USERDOMAIN: "PC",
                 windir: "D:\\WinNT",
-                USERNAME: "theo",
+                USERNAME: "alex",
                 ...(installerPwd === undefined ? {} : { PWD: installerPwd }),
                 ...(environmentPath === undefined || environmentPath === ""
                   ? {}
@@ -337,7 +337,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
                             : "ocean.service",
                     }
                   : {}),
-                ...(underSudo ? { SUDO_USER: "julius" } : {}),
+                ...(underSudo ? { SUDO_USER: "sam" } : {}),
               },
             }),
           ),
@@ -1123,7 +1123,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       );
       expect(BootService.bootServiceProgramOf(task)).toBe(runtime.entryPath);
       expect(BootService.bootServiceBaseDirOf(task)).toBe(plan.baseDir);
-      expect(task).toContain("<UserId>PC\\theo</UserId>");
+      expect(task).toContain("<UserId>PC\\alex</UserId>");
       expect(task).toContain("<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>");
       // schtasks decodes undeclared UTF-8 with the ANSI code page; UTF-16LE with a BOM is read as is.
       expect([...(yield* fs.readFile(plan.unitPath)).subarray(0, 2)]).toEqual([0xff, 0xfe]);
@@ -1132,8 +1132,8 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         activeVersion: "1.2.3",
       });
       expect(commands.filter((command) => command.startsWith(`${SCHTASKS} `))).toEqual([
-        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN ocean-PC-theo /F`,
-        `${SCHTASKS} /Run /TN ocean-PC-theo`,
+        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN ocean-PC-alex /F`,
+        `${SCHTASKS} /Run /TN ocean-PC-alex`,
       ]);
       // No launcher holds the lock here.
       expect(yield* service.status).toMatchObject({
@@ -1143,7 +1143,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       });
 
       // A task that Task Scheduler refuses to delete stays installed, so a retry finds it.
-      control.failCommand = `${SCHTASKS} /Delete /TN ocean-PC-theo /F`;
+      control.failCommand = `${SCHTASKS} /Delete /TN ocean-PC-alex /F`;
       expect((yield* service.uninstall.pipe(Effect.flip))._tag).toBe("BootServiceCommandError");
       expect((yield* service.status).installed).toBe(true);
       control.failCommand = undefined;
@@ -1151,9 +1151,9 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       commands.length = 0;
       expect(yield* service.uninstall).toBe(true);
       expect(commands).toEqual([
-        `${SCHTASKS} /Change /TN ocean-PC-theo /DISABLE`,
-        `${SCHTASKS} /End /TN ocean-PC-theo`,
-        `${SCHTASKS} /Delete /TN ocean-PC-theo /F`,
+        `${SCHTASKS} /Change /TN ocean-PC-alex /DISABLE`,
+        `${SCHTASKS} /End /TN ocean-PC-alex`,
+        `${SCHTASKS} /Delete /TN ocean-PC-alex /F`,
       ]);
       expect(control.task).toBeUndefined();
       expect((yield* service.status).installed).toBe(false);
@@ -1193,11 +1193,11 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       commands.length = 0;
       yield* service.withStopped(Effect.sync(() => commands.push("repair")));
       expect(commands.filter((command) => !command.includes("/Query"))).toEqual([
-        `${SCHTASKS} /Change /TN ocean-PC-theo /DISABLE`,
-        `${SCHTASKS} /End /TN ocean-PC-theo`,
+        `${SCHTASKS} /Change /TN ocean-PC-alex /DISABLE`,
+        `${SCHTASKS} /End /TN ocean-PC-alex`,
         "repair",
-        `${SCHTASKS} /Change /TN ocean-PC-theo /ENABLE`,
-        `${SCHTASKS} /Run /TN ocean-PC-theo`,
+        `${SCHTASKS} /Change /TN ocean-PC-alex /ENABLE`,
+        `${SCHTASKS} /Run /TN ocean-PC-alex`,
       ]);
     }),
   );
@@ -1278,7 +1278,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect(repaired).toMatchObject({ _tag: "Success", value: "repaired" });
       expect(commands).toContain(`${TASKKILL} /PID 4242 /F`);
       expect(control.task).toMatchObject({ enabled: true });
-      expect(commands.at(-1)).toBe(`${SCHTASKS} /Run /TN ocean-PC-theo`);
+      expect(commands.at(-1)).toBe(`${SCHTASKS} /Run /TN ocean-PC-alex`);
     }),
   );
 
@@ -1298,9 +1298,9 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       const inside = yield* makeService(undefined, "1.2.4", undefined, true);
       const relayMarker = `${plan.baseDir}/runtime/${DESKTOP_UPDATE_RESTART_MARKER_FILE}`;
       const handoff = [
-        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN ocean-PC-theo /F`,
-        `${SCHTASKS} /End /TN ocean-PC-theo`,
-        `${SCHTASKS} /Run /TN ocean-PC-theo`,
+        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN ocean-PC-alex /F`,
+        `${SCHTASKS} /End /TN ocean-PC-alex`,
+        `${SCHTASKS} /Run /TN ocean-PC-alex`,
       ];
       commands.length = 0;
 
@@ -1465,8 +1465,8 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         [
           "/opt/homebrew/bin",
           `${project}/node_modules/.bin`,
-          "/Users/theo/node_modules/.bin",
-          "/Users/theo/.npm/_npx/0123abcd/node_modules/.bin",
+          "/Users/alex/node_modules/.bin",
+          "/Users/alex/.npm/_npx/0123abcd/node_modules/.bin",
           `${project}/bin`,
           "relative/bin",
           "/usr/bin",

@@ -19,8 +19,8 @@ const user = (id: string, displayName: string) => ({
   email: `${displayName}@acme.test`,
   avatarUrl: null,
 });
-const JULIUS = user("usr_julius", "julius");
-const THEO = user("usr_theo", "theo");
+const SAM = user("usr_sam", "sam");
+const ALEX = user("usr_alex", "alex");
 
 const state = (name: string, type: string, position = 0) => ({
   id: `st_${name.toLowerCase().replaceAll(" ", "-")}`,
@@ -56,9 +56,9 @@ const issue = (
       ],
     },
   },
-  creator: JULIUS,
+  creator: SAM,
   botActor: null,
-  assignee: THEO,
+  assignee: ALEX,
   labels: { nodes: [{ id: "lbl_bug", name: "Bug", color: "#f00" }] },
   // The detail query's own read of every label; a listing ignores it.
   allLabels: { nodes: [{ id: "lbl_bug", name: "Bug", color: "#f00" }] },
@@ -181,7 +181,7 @@ describe("LinearIssueTracker", () => {
     Effect.gen(function* () {
       const { tracker, requests } = fakeLinear({
         OceanViewer: () => ({
-          viewer: JULIUS,
+          viewer: SAM,
           organization: { urlKey: "acme" },
           teams: { nodes: [] },
         }),
@@ -190,9 +190,9 @@ describe("LinearIssueTracker", () => {
             team: { key: { eq: "ENG" } },
             state: { type: { nin: ["completed", "canceled", "duplicate"] } },
             // "Assigned to me" survives an assignee filter: both must hold.
-            assignee: { displayName: { eq: "julius" } },
+            assignee: { displayName: { eq: "sam" } },
             and: [
-              { assignee: { displayName: { eq: "theo" } } },
+              { assignee: { displayName: { eq: "alex" } } },
               { labels: { some: { name: { eq: "Bug" } } } },
             ],
           });
@@ -219,9 +219,9 @@ describe("LinearIssueTracker", () => {
         ...target,
         state: "open",
         involvement: "assigned",
-        viewer: "julius",
+        viewer: "sam",
         labels: ["Bug"],
-        assignee: "theo",
+        assignee: "alex",
         sort: "created",
         limit: 50,
       });
@@ -234,8 +234,8 @@ describe("LinearIssueTracker", () => {
       expect(page.items.map((item) => item.commentCount)).toEqual([0, 0]);
       expect(page.items[0]).toMatchObject({
         closedAt: "2026-07-03T00:00:00.000Z",
-        author: { login: "julius", name: "julius" },
-        assignees: [{ login: "theo", name: "theo" }],
+        author: { login: "sam", name: "sam" },
+        assignees: [{ login: "alex", name: "alex" }],
         labels: [{ name: "Bug", color: "#f00" }],
       });
       // The stored key goes in as-is, not as a bearer token.
@@ -272,7 +272,7 @@ describe("LinearIssueTracker", () => {
     Effect.gen(function* () {
       const { tracker } = fakeLinear({
         OceanViewer: () => ({
-          viewer: JULIUS,
+          viewer: SAM,
           organization: { urlKey: "acme" },
           teams: { nodes: [] },
         }),
@@ -285,17 +285,17 @@ describe("LinearIssueTracker", () => {
                   body: "hi",
                   createdAt: "2026-07-02T01:00:00.000Z",
                   url: "https://linear.app/acme/issue/ENG-7#comment-cmt_1",
-                  user: THEO,
+                  user: ALEX,
                   botActor: null,
-                  reactions: [{ id: "r1", emoji: "+1", user: JULIUS }],
+                  reactions: [{ id: "r1", emoji: "+1", user: SAM }],
                 },
               ],
               pageInfo: { hasNextPage: true, endCursor: "cmt_cur" },
             },
             reactions: [
-              { id: "r2", emoji: "🚀", user: THEO },
-              { id: "r3", emoji: "rocket", user: JULIUS },
-              { id: "r4", emoji: "🤷", user: THEO },
+              { id: "r2", emoji: "🚀", user: ALEX },
+              { id: "r3", emoji: "rocket", user: SAM },
+              { id: "r4", emoji: "🤷", user: ALEX },
             ],
             attachments: {
               nodes: [
@@ -319,7 +319,7 @@ describe("LinearIssueTracker", () => {
                   fromState: state("Todo", "unstarted"),
                   toState: state("Done", "completed"),
                   fromAssignee: null,
-                  toAssignee: JULIUS,
+                  toAssignee: SAM,
                   addedLabels: [{ id: "lbl_bug", name: "Bug", color: "#f00" }],
                   removedLabels: null,
                   fromTitle: null,
@@ -332,7 +332,7 @@ describe("LinearIssueTracker", () => {
       });
       const api = yield* tracker;
       const detail = yield* api.getIssue({ ...target, key: "eng-7" });
-      expect(detail.viewer).toBe("julius");
+      expect(detail.viewer).toBe("sam");
       expect(detail.body).toBe("body");
       expect((yield* api.probeCredential({ token: "token", fields: {} })).workspace).toBe("acme");
       // The team's own workflow, in Linear's order, with the category each state falls in.
@@ -348,12 +348,12 @@ describe("LinearIssueTracker", () => {
       ]);
       // Grouped per emoji, the viewer left out of the names; an emoji outside the vocabulary is dropped.
       expect(detail.reactions).toEqual([
-        { content: "rocket", count: 2, actors: ["theo"], viewerHasReacted: true },
+        { content: "rocket", count: 2, actors: ["alex"], viewerHasReacted: true },
       ]);
       expect(detail.events.map((event) => [event.kind, event.detail])).toEqual([
         ["closed", "Done"],
         ["labeled", "Bug"],
-        ["assigned", "julius"],
+        ["assigned", "sam"],
       ]);
       expect(detail.events[0]?.actor).toEqual({
         isBot: true,
@@ -379,15 +379,15 @@ describe("LinearIssueTracker", () => {
         OceanIssueReactions: () => ({
           issue: {
             reactions: [
-              { id: "theirs", emoji: "rocket", user: THEO },
-              { id: "mine", emoji: "rocket", user: JULIUS },
+              { id: "theirs", emoji: "rocket", user: ALEX },
+              { id: "mine", emoji: "rocket", user: SAM },
             ],
           },
         }),
         OceanViewer: () =>
           limited
             ? new Response(null, { status: 429 })
-            : { viewer: JULIUS, organization: { urlKey: "acme" }, teams: { nodes: [] } },
+            : { viewer: SAM, organization: { urlKey: "acme" }, teams: { nodes: [] } },
         OceanReactionDelete: ({ id }) => {
           deleted.push(id);
           return { reactionDelete: { success: true } };
@@ -424,7 +424,7 @@ describe("LinearIssueTracker", () => {
       const updates: Array<unknown> = [];
       const { tracker } = fakeLinear({
         OceanViewer: () => ({
-          viewer: JULIUS,
+          viewer: SAM,
           organization: { urlKey: "acme" },
           teams: { nodes: [] },
         }),
@@ -495,7 +495,7 @@ describe("LinearIssueTracker", () => {
                     nodes: [{ id: "lbl_bug", name: "Bug", color: "#f00", description: null }],
                     pageInfo,
                   },
-                  members: { nodes: [THEO], pageInfo },
+                  members: { nodes: [ALEX], pageInfo },
                   templates: { nodes: [] },
                 },
               ],
@@ -527,7 +527,7 @@ describe("LinearIssueTracker", () => {
       expect(requests).toEqual([]);
 
       const updateFiber = yield* Effect.forkChild(
-        api.update({ ...target, key: "ENG-7", labels: ["Bug"], assignees: ["theo"] }),
+        api.update({ ...target, key: "ENG-7", labels: ["Bug"], assignees: ["alex"] }),
         { startImmediately: true },
       );
 
@@ -537,7 +537,7 @@ describe("LinearIssueTracker", () => {
       yield* Deferred.succeed(release, undefined);
 
       yield* Fiber.join(updateFiber);
-      expect(updates).toEqual([{ labelIds: ["lbl_bug"], assigneeId: "usr_theo" }]);
+      expect(updates).toEqual([{ labelIds: ["lbl_bug"], assigneeId: "usr_alex" }]);
     }),
   );
 

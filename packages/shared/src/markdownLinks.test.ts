@@ -252,14 +252,14 @@ describe("resolveMarkdownFileLinkTarget", () => {
   });
 
   it("does not treat filename line references as external schemes", () => {
-    expect(resolveMarkdownFileLinkTarget("script.ts:10", "/Users/julius/project")).toBe(
-      "/Users/julius/project/script.ts:10",
+    expect(resolveMarkdownFileLinkTarget("script.ts:10", "/Users/sam/project")).toBe(
+      "/Users/sam/project/script.ts:10",
     );
   });
 
   it("maps #L line anchors to editor line suffixes", () => {
-    expect(resolveMarkdownFileLinkTarget("/Users/julius/project/src/main.ts#L42C7")).toBe(
-      "/Users/julius/project/src/main.ts:42:7",
+    expect(resolveMarkdownFileLinkTarget("/Users/sam/project/src/main.ts#L42C7")).toBe(
+      "/Users/sam/project/src/main.ts:42:7",
     );
   });
 

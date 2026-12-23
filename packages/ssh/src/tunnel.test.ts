@@ -248,7 +248,7 @@ describe("ssh tunnel scripts", () => {
     const target = {
       alias: "devbox",
       hostname: "devbox.example.com",
-      username: "julius",
+      username: "sam",
       port: 2222,
     } as const;
     const spawner = ChildProcessSpawner.make(() =>
@@ -800,7 +800,7 @@ describe("ssh tunnel scripts", () => {
     },
     {
       name: "asks for a password when the server rejects every key",
-      stderr: "julius@devbox: Permission denied (publickey,password).\r\n",
+      stderr: "sam@devbox: Permission denied (publickey,password).\r\n",
       expectedPromptAttempts: [1],
     },
   ])("$name", ({ stderr, expectedPromptAttempts }) =>
@@ -970,7 +970,7 @@ describe("ssh tunnel scripts", () => {
     "when the tunnel cannot sign in again, $name",
     ({ masterLive }) =>
       Effect.gen(function* () {
-        const denied = "julius@devbox: Permission denied (publickey,keyboard-interactive).\n";
+        const denied = "sam@devbox: Permission denied (publickey,keyboard-interactive).\n";
         const openedForwards: Array<string | undefined> = [];
         const cancelledForwards: Array<string | undefined> = [];
         const spawner = ChildProcessSpawner.make((command) =>

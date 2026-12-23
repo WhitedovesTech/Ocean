@@ -8218,12 +8218,12 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         const cwd = yield* makeTmpDir();
         const { initialBranch } = yield* initRepoWithCommit(cwd);
         const driver = yield* GitVcsDriver.GitVcsDriver;
-        yield* driver.createRef({ cwd, refName: "Julius/ABC-123" });
+        yield* driver.createRef({ cwd, refName: "Sam/ABC-123" });
         const failed = yield* driver
           .renameBranch({
             cwd,
             oldBranch: initialBranch,
-            newBranch: "Julius/ABC-123",
+            newBranch: "Sam/ABC-123",
             exactName: true,
           })
           .pipe(Effect.exit);
@@ -8232,10 +8232,10 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         const renamed = yield* driver.renameBranch({
           cwd,
           oldBranch: initialBranch,
-          newBranch: "Julius/ABC-124.v2",
+          newBranch: "Sam/ABC-124.v2",
           exactName: true,
         });
-        assert.equal(renamed.branch, "Julius/ABC-124.v2");
+        assert.equal(renamed.branch, "Sam/ABC-124.v2");
       }),
     );
 

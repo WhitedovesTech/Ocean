@@ -18,7 +18,6 @@ export const RELAY_MINT_REQUEST_TYP = "ocean-cloud-mint+jwt";
 export const RELAY_HEALTH_REQUEST_TYP = "ocean-cloud-health+jwt";
 export const RELAY_MINT_RESPONSE_TYP = "ocean-env-mint+jwt";
 export const RELAY_HEALTH_RESPONSE_TYP = "ocean-env-health+jwt";
-export const RELAY_ACTIVITY_PUBLISH_TYP = "ocean-env-activity+jwt";
 export const RELAY_MANAGED_TUNNEL_RECOVERY_TYP = "ocean-env-managed-tunnel-recovery+jwt";
 export const RELAY_HOOK_DELIVERY_TYP = "ocean-relay-hook-delivery+jwt";
 export const RELAY_HOST_REQUEST_TYP = "ocean-env-host-request+jwt";

@@ -16,7 +16,6 @@ const tunnel: EnvironmentCloudLinkStateResult = {
   relayUrl: "https://relay.example.test",
   relayIssuer: "https://relay.example.test",
   managedTunnelActive: true,
-  publishAgentActivity: true,
   tunnelHostname: "prod-a1.oceanrelay.example.com",
 };
 
@@ -72,7 +71,7 @@ describe("resolveMcpGate", () => {
     expect(resolveMcpGate(listed("checking")).kind).toBe("checking");
     expect(resolveMcpGate(listed("offline"))).toEqual({ kind: "disconnected", relay: "offline" });
     expect(resolveMcpGate(listed("error"))).toEqual({ kind: "disconnected", relay: "failed" });
-    // Ocean Connect refuses to check a publish-only link, so that failure says nothing.
+    // Ocean Connect refuses to check a link without a tunnel, so that failure says nothing.
     expect(resolveMcpGate(listed("error", "manual"))).toEqual({
       kind: "disconnected",
       relay: null,
@@ -82,7 +81,7 @@ describe("resolveMcpGate", () => {
       relay: "failed",
     });
     expect(resolveMcpGate(listed("online"))).toEqual({ kind: "disconnected", relay: null });
-    // This machine's probe outranks a stale publish-only record in that list.
+    // This machine's probe outranks a stale tunnel-less record in that list.
     expect(
       resolveMcpGate({
         ...open,

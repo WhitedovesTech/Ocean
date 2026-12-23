@@ -57,7 +57,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           Effect.provideService(UpConnectHooks, {
             hasCloudPublicConfig: true,
             linkEnvironmentForConnect: () =>
-              CliState.setCliDesiredCloudLink(true, "managed").pipe(
+              CliState.setCliDesiredCloudLink(true).pipe(
                 Effect.tap(() => Effect.sync(() => events.push("link"))),
                 Effect.as({ identity: "me@example.com" } as const),
               ),
@@ -85,13 +85,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           { baseDir: Option.some(baseDir) },
           Option.none(),
         ).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))));
-        const persistedLink = yield* Effect.all({
-          desired: CliState.readCliDesiredCloudLink,
-          mode: CliState.readCliDesiredLinkMode,
-        }).pipe(
+        const desired = yield* CliState.readCliDesiredCloudLink.pipe(
           Effect.provide(ServerSecretStore.layer.pipe(Layer.provide(ServerConfig.layer(config)))),
         );
-        expect(persistedLink).toEqual({ desired: false, mode: "managed" });
+        expect(desired).toBe(false);
         expect(yield* fs.readFileString(`${baseDir}/service.env`)).toBe("OCEAN_LAN=false\n");
       }),
     );

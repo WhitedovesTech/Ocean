@@ -385,8 +385,8 @@ describe("buildProjectGroups", () => {
       repositoryIdentity: {
         ...repositoryIdentity,
         origin: {
-          canonicalKey: "github.com/julius/ocean-fork",
-          displayName: "julius/ocean-fork",
+          canonicalKey: "github.com/sam/ocean-fork",
+          displayName: "sam/ocean-fork",
         },
       },
     });
@@ -398,10 +398,10 @@ describe("buildProjectGroups", () => {
     const groups = buildProjectGroups({ projects, settings: settings("repository") });
     expect(groups.map((group) => group.key)).toEqual([
       "github.com/acmetools/ocean",
-      "github.com/julius/ocean-fork",
+      "github.com/sam/ocean-fork",
     ]);
     expect(groups[1]?.members.map((member) => member.project.id)).toEqual(["fork", "fork-2"]);
-    expect(groups[1]?.label).toBe("julius/ocean-fork");
+    expect(groups[1]?.label).toBe("sam/ocean-fork");
   });
 
   it("applies a physical-project override without dropping its siblings", () => {

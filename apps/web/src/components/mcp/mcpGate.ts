@@ -61,7 +61,7 @@ export function resolveMcpGate(
   const { relay } = input;
   if (!input.connected) {
     if (input.thisMachine) return { kind: "disconnected", relay: null };
-    // Ocean Connect checks only its own tunnels; a publish-only link's check always fails.
+    // Ocean Connect checks only its own tunnels; a link without a tunnel always fails that check.
     const availability =
       relay.status === "listed" && relay.endpoint?.providerKind === "cloudflare_tunnel"
         ? relay.availability

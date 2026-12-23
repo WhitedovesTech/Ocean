@@ -28,18 +28,18 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("renderPrivileg
       const plan = (uid: number, remoteAccessUnits: ReadonlyArray<string>) =>
         ServiceProtection.protectionPlan({
           uid,
-          userUnitDir: "/home/theo/.config/systemd/user",
+          userUnitDir: "/home/alex/.config/systemd/user",
           remoteAccessUnits,
           systemUnitDir,
         });
-      const theo = plan(1000, ["tailscaled.service", "ssh.service"]);
-      expect(theo.system.find((dropIn) => dropIn.unit === "user@1000.service")?.contents).toBe(
+      const alex = plan(1000, ["tailscaled.service", "ssh.service"]);
+      expect(alex.system.find((dropIn) => dropIn.unit === "user@1000.service")?.contents).toBe(
         "[Service]\nMemoryLow=2G\nOOMScoreAdjust=-900\n",
       );
-      expect(theo.managerDefaults.path).toBe(
-        "/home/theo/.config/systemd/user.conf.d/90-ocean-protect.conf",
+      expect(alex.managerDefaults.path).toBe(
+        "/home/alex/.config/systemd/user.conf.d/90-ocean-protect.conf",
       );
-      expect(theo.oomUnits).toEqual(["user@1000.service", "tailscaled.service", "ssh.service"]);
+      expect(alex.oomUnits).toEqual(["user@1000.service", "tailscaled.service", "ssh.service"]);
 
       const unrelated = NodePath.join(systemUnitDir, "ssh.service.d", "50-admin.conf");
       NodeFS.mkdirSync(NodePath.dirname(unrelated), { recursive: true });
@@ -80,9 +80,9 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("renderPrivileg
       const exists = (unit: string) =>
         NodeFS.existsSync(NodePath.join(systemUnitDir, `${unit}.d`, "90-ocean-protect.conf"));
 
-      runScript(theo, "apply");
+      runScript(alex, "apply");
       runScript(plan(1001, []), "apply");
-      for (const { path, contents } of theo.system) {
+      for (const { path, contents } of alex.system) {
         expect(NodeFS.readFileSync(path, "utf8")).toBe(contents);
       }
       expect(NodeFS.readFileSync(`/proc/${target.pid}/oom_score_adj`, "utf8").trim()).toBe("900");
@@ -103,8 +103,8 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("renderPrivileg
 
       // Undo only sees drop-ins that still exist, so the shared ones can already be gone.
       const userOnly = {
-        ...theo,
-        system: theo.system.filter((dropIn) => dropIn.shared !== true),
+        ...alex,
+        system: alex.system.filter((dropIn) => dropIn.shared !== true),
       };
       runScript(userOnly, "apply");
       const callsBefore = NodeFS.readFileSync(calls, "utf8").length;

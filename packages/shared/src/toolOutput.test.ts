@@ -4,7 +4,6 @@ import {
   commandIndicatesFailure,
   compactDynamicToolOutput,
   compactOceanMcpToolOutput,
-  homeWidgetIdFromToolItem,
   mcpToolResultOutput,
   SEND_TO_USER_MAX_LENGTH,
   sentMessageFromToolItem,
@@ -51,13 +50,6 @@ describe("compactDynamicToolOutput", () => {
       compactOceanMcpToolOutput("ocean.preview_recording_stop", { isError: true, id: "ignored" }),
     ).toEqual({ isError: true });
     expect(compactOceanMcpToolOutput("other.send_to_user", output)).toBeUndefined();
-  });
-
-  it("keeps a saved widget's id through the server's compaction and the client's", () => {
-    const content = JSON.stringify({ widget: { id: "home-widget:1", title: "Game night" } });
-    const toolName = "mcp__ocean__ocean_widget_set";
-    const wire = compactDynamicToolOutput({ content }, toolName);
-    expect(homeWidgetIdFromToolItem({ toolName, output: wire })).toBe("home-widget:1");
   });
 
   it("keeps explicit envelope failure while dropping error text and arbitrary output", () => {

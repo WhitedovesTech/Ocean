@@ -57,9 +57,6 @@ export type OceanMcpToolSummaryAction =
   | "environment-update"
   | "theme-read"
   | "theme-set"
-  | "widget-set"
-  | "widget-list"
-  | "widget-delete"
   | "mcp-server-list"
   | "mcp-server-update"
   | "mcp-server-remove"
@@ -464,12 +461,6 @@ const OCEAN_MCP_TOOL_DEFINITIONS = {
   ),
   ocean_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   ocean_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
-  ocean_widget_set: tool(["Set", "Setting", "Set", "a Home Screen widget"], "widget-set"),
-  ocean_widget_list: tool(["List", "Listing", "Listed", "Home Screen widgets"], "widget-list"),
-  ocean_widget_delete: tool(
-    ["Delete", "Deleting", "Deleted", "a Home Screen widget"],
-    "widget-delete",
-  ),
   ocean_mcp_servers_read: tool(["List", "Listing", "Listed", "MCP servers"], "mcp-server-list"),
   ocean_mcp_server_update: tool(
     ["Set up", "Setting up", "Set up", "an MCP server"],

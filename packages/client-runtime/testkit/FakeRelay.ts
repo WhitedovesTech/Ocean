@@ -1,7 +1,7 @@
 import { EnvironmentId, type ExecutionEnvironmentDescriptor } from "@ocean/contracts";
 import {
   RelayAccessTokenType,
-  RelayMobileClientId,
+  RelayWebClientId,
   type RelayClientEnvironmentRecord,
   type RelayEnvironmentConnectResponse,
   type RelayEnvironmentStatusResponse,
@@ -347,7 +347,7 @@ export const makeFakeRelay = Effect.fn("ClientTestkit.makeFakeRelay")(function* 
     handleFetch,
     layerClient: ManagedRelay.layer({
       relayUrl,
-      clientId: RelayMobileClientId,
+      clientId: RelayWebClientId,
     }),
   };
 

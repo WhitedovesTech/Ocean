@@ -10,13 +10,13 @@ describe("gitHubReferenceAutolinks", () => {
   it("links references, cross-repository references, commits and mentions", () => {
     expect(
       linked(
-        "Closes #123, fixes other/project#9; other#4 @julius @team/mobile abc1234 other/project@abcdef1 deadbeef@cafebabe GH-26 gh-27",
+        "Closes #123, fixes other/project#9; other#4 @sam @team/mobile abc1234 other/project@abcdef1 deadbeef@cafebabe GH-26 gh-27",
       ),
     ).toEqual([
       ["#123", "https://github.com/team/repo/issues/123", "reference"],
       ["other/project#9", "https://github.com/other/project/issues/9", "reference"],
       ["other#4", "https://github.com/other/repo/issues/4", "reference"],
-      ["@julius", "https://github.com/julius", "mention"],
+      ["@sam", "https://github.com/sam", "mention"],
       ["@team/mobile", "https://github.com/orgs/team/teams/mobile", "mention"],
       ["abc1234", "https://github.com/team/repo/commit/abc1234", "commit"],
       ["other/project@abcdef1", "https://github.com/other/project/commit/abcdef1", "commit"],

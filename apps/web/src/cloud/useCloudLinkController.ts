@@ -36,7 +36,6 @@ import { cloudChangeReplacesLink, isManagedTunnelActive } from "./oceanConnectSt
 
 export interface CloudLinkDesiredState {
   readonly managedTunnel: boolean;
-  readonly publish: boolean;
   readonly holdWebhooksWhileOffline?: boolean;
 }
 
@@ -106,7 +105,6 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
   const managedTunnelActive = linkData ? isManagedTunnelActive(linkData, relayProviderKind) : false;
   const managedTunnelOutOfSync =
     linkData !== null && !managedTunnelActive && isManagedTunnelActive(linkData, undefined);
-  const publishAgentActivity = cloudLinkState.data?.publishAgentActivity ?? false;
   const holdWebhooksWhileOffline = cloudLinkState.data?.holdWebhooksWhileOffline ?? false;
   const linked = !linkRevoked && (cloudLinkState.data?.linked ?? false);
   const canConfigureRelay = useEnvironmentCanConfigureRelay(environmentId);
@@ -148,7 +146,7 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
       return state;
     };
     if (!canManageLink()) return false;
-    const wantsLink = desired.managedTunnel || desired.publish;
+    const wantsLink = desired.managedTunnel;
     if (wantsLink && readLinkState() === null) return false;
     const tokenResult = await settlePromise(() => getToken(resolveRelayClerkTokenOptions()));
     if (!canManageLink()) return false;
@@ -206,7 +204,6 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
         const linkResult = await linkEnvironment({
           target,
           clerkToken,
-          mode: desired.managedTunnel ? "managed" : "publish_only",
         });
         // Any link attempt can change the account's tunnel count.
         refreshManagedTunnelUsage();
@@ -226,19 +223,18 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
         cloudLinkState.refresh();
         return false;
       }
-      const prefResult = await updateEnvironmentPreferences({
-        target,
-        publishAgentActivity: desired.publish,
-        ...(desired.holdWebhooksWhileOffline === undefined
-          ? {}
-          : { holdWebhooksWhileOffline: desired.holdWebhooksWhileOffline }),
-      });
-      if (prefResult._tag === "Failure") {
-        if (!isAtomCommandInterrupted(prefResult)) {
-          reportUpdateFailure(squashAtomCommandFailure(prefResult));
+      if (desired.holdWebhooksWhileOffline !== undefined) {
+        const prefResult = await updateEnvironmentPreferences({
+          target,
+          holdWebhooksWhileOffline: desired.holdWebhooksWhileOffline,
+        });
+        if (prefResult._tag === "Failure") {
+          if (!isAtomCommandInterrupted(prefResult)) {
+            reportUpdateFailure(squashAtomCommandFailure(prefResult));
+          }
+          cloudLinkState.refresh();
+          return false;
         }
-        cloudLinkState.refresh();
-        return false;
       }
     }
 
@@ -258,7 +254,6 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
     linkRevoked,
     managedTunnelActive,
     managedTunnelOutOfSync,
-    publishAgentActivity,
     holdWebhooksWhileOffline,
     operationError,
     tunnelLimit,

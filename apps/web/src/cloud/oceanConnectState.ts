@@ -5,7 +5,7 @@ import type {
 } from "@ocean/contracts/relay";
 import { parseUrl } from "@ocean/shared/url";
 
-// Require managed discovery: stale tunnel config after a publish-only switch causes endpoint_provider_not_managed.
+// Require managed discovery: stale tunnel config beside a non-tunnel relay record causes endpoint_provider_not_managed.
 export function isManagedTunnelActive(
   linkState: EnvironmentCloudLinkStateResult,
   relayProviderKind: RelayManagedEndpointProviderKind | undefined,
@@ -25,13 +25,13 @@ export function isManagedTunnelActive(
 export function cloudChangeReplacesLink(
   linkState: EnvironmentCloudLinkStateResult,
   relayProviderKind: RelayManagedEndpointProviderKind | undefined,
-  desired: { readonly managedTunnel: boolean; readonly publish: boolean },
+  desired: { readonly managedTunnel: boolean },
 ) {
   return (
-    (desired.managedTunnel || desired.publish) &&
+    desired.managedTunnel &&
     (!linkState.linked ||
       linkState.linkRevoked === true ||
-      isManagedTunnelActive(linkState, relayProviderKind) !== desired.managedTunnel)
+      !isManagedTunnelActive(linkState, relayProviderKind))
   );
 }
 
@@ -41,7 +41,7 @@ const TUNNEL_HOSTNAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 /**
  * An environment's MCP URL on its Ocean Connect tunnel, or null. This machine reports its own
  * tunnel hostname; a saved machine's comes from Ocean Connect, and only a tunnel counts there,
- * since a publish-only link registers its local address as `manual`.
+ * since a link without a tunnel registers its local address as `manual`.
  */
 export function oceanConnectMcpUrl(input: {
   readonly thisMachine: boolean;

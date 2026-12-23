@@ -79,8 +79,6 @@ function relayProtectedError(error: RelayProtectedError): ConnectionAttemptError
             : {}),
       });
     case "RelayEnvironmentLinkProofExpiredError":
-    case "RelayAgentActivityPublishProofExpiredError":
-    case "RelayAgentActivityPublishProofInvalidError":
       return new ConnectionBlockedError({
         reason: "authentication",
         detail,
@@ -131,15 +129,6 @@ function relayProtectedError(error: RelayProtectedError): ConnectionAttemptError
         i18nMessage,
         traceId,
         hop: "relay",
-      });
-    case "RelayAgentActivityPublishRateLimitedError":
-      return new ConnectionTransientError({
-        reason: "relay-unavailable",
-        detail,
-        i18nMessage,
-        traceId,
-        hop: "relay",
-        httpStatus: 429,
       });
     case "RelayEnvironmentEndpointTimedOutError":
       return new ConnectionTransientError({

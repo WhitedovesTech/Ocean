@@ -261,7 +261,7 @@ describe("HostResources.layer", () => {
             "/": { bavail: 20 * 1024 * 1024, blocks: 100 * 1024 * 1024, bsize: 1024 },
             "/work": workDisk,
             [config.baseDir]: workDisk,
-            "/run/media/theo/Backup": {
+            "/run/media/alex/Backup": {
               bavail: 1000 * 1024 * 1024,
               blocks: 2000 * 1024 * 1024,
               bsize: 1024,
@@ -277,7 +277,7 @@ describe("HostResources.layer", () => {
           "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
           "54 48 259:2 / /boot rw,relatime - ext4 /dev/nvme0n1p2 rw",
           "67 48 252:4 / /work rw,noatime - xfs /dev/mapper/vg-work rw",
-          "410 48 259:3 / /run/media/theo/Backup rw,noatime - exfat /dev/nvme1n1p1 rw",
+          "410 48 259:3 / /run/media/alex/Backup rw,noatime - exfat /dev/nvme1n1p1 rw",
           "440 48 0:70 / /windows/c rw,noatime - 9p drvfs rw,aname=drvfs;path=C:\\;symlinkroot=/windows/",
         ].join("\n");
 
@@ -289,7 +289,7 @@ describe("HostResources.layer", () => {
 
         expect(snapshot.disks).toEqual([
           { mount: "/work", freeBytes: 750 * GiB, totalBytes: 1500 * GiB, isOceanStorage: true },
-          { mount: "/run/media/theo/Backup", freeBytes: 1000 * GiB, totalBytes: 2000 * GiB },
+          { mount: "/run/media/alex/Backup", freeBytes: 1000 * GiB, totalBytes: 2000 * GiB },
           { mount: "/windows/c", freeBytes: 256 * GiB, totalBytes: 512 * GiB, isWslDrive: true },
           { mount: "/", freeBytes: 20 * GiB, totalBytes: 100 * GiB },
         ]);
@@ -568,8 +568,8 @@ describe("host mount parsers", () => {
       "60 48 7:0 / /snap/core/1 ro,nodev - squashfs /dev/loop0 ro",
       "62 48 8:16 / /mnt/readonly ro,relatime - ext4 /dev/sdb1 ro",
       "67 48 252:4 / /work rw,noatime - xfs /dev/mapper/ubuntu--vg-work rw",
-      "395 48 252:4 /.ocean /home/theo/.ocean rw,noatime - xfs /dev/mapper/ubuntu--vg-work rw",
-      "410 48 0:45 / /run/media/theo/My\\040Drive rw,relatime - exfat /dev/sdc1 rw",
+      "395 48 252:4 /.ocean /home/alex/.ocean rw,noatime - xfs /dev/mapper/ubuntu--vg-work rw",
+      "410 48 0:45 / /run/media/alex/My\\040Drive rw,relatime - exfat /dev/sdc1 rw",
       "420 48 0:51 /@ /mnt/btrfs rw,relatime - btrfs /dev/nvme1n1p1 rw",
       "421 48 0:52 /@home /mnt/btrfs/home rw,relatime - btrfs /dev/nvme1n1p1 rw",
       "430 48 0:60 / /tank/projects rw,noatime - zfs tank/projects rw",
@@ -579,13 +579,13 @@ describe("host mount parsers", () => {
 
     expect(
       HostResources.parseLinuxMounts(mountInfo, [
-        "/home/theo/.ocean",
-        "/home/theo/.ocean/worktrees",
+        "/home/alex/.ocean",
+        "/home/alex/.ocean/worktrees",
       ]),
     ).toEqual([
       { mount: "/", isOceanStorage: false },
       { mount: "/work", isOceanStorage: true },
-      { mount: "/run/media/theo/My Drive", isOceanStorage: false },
+      { mount: "/run/media/alex/My Drive", isOceanStorage: false },
       { mount: "/mnt/btrfs", isOceanStorage: false },
       { mount: "/mnt/c", isOceanStorage: false, isWslDrive: true },
     ]);
@@ -604,7 +604,7 @@ describe("host mount parsers", () => {
 
     expect(
       HostResources.parseDarwinMounts(mountOutput, [
-        "/System/Volumes/Data/Users/theo/.ocean",
+        "/System/Volumes/Data/Users/alex/.ocean",
         "/Volumes/Samsung T7/worktrees",
       ]),
     ).toEqual([
