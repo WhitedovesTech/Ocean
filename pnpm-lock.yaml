@@ -345,7 +345,7 @@ overrides:
 
 packageExtensionsChecksum: sha256-+v8ntounVLrYFu5whiqOiF5wsCM8sIM8cT3HaXVONag=
 
-pnpmfileChecksum: sha256-vFUrS2mnu0EVc5MBzeCoiasDOa/ywqRGQHUt36uIQ4I=
+pnpmfileChecksum: sha256-kCxYihCCKx1C5Q+Npp4TqJIvOIDZHNfahN23ovzswk0=
 
 patchedDependencies:
   '@cursor/sdk@1.5.5': 0c4cc6d24e6b99aa6ca404059d2d6f8c26877bdea12d7c0a199d0d7d350c21fc

@@ -86,7 +86,7 @@ describe("RPC authorization scopes", () => {
     }
   });
 
-  it("still lets readers load settings the way installed Swift clients ask", () => {
+  it("still lets readers load settings the way installed older clients ask", () => {
     expect(requiredScopeForRpcMethod("server.getSettings")).toBe(AuthOrchestrationReadScope);
   });
 

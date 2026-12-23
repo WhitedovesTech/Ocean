@@ -2,7 +2,7 @@
 
 > **Ocean:** read [OCEAN.md](OCEAN.md) first: it says which models plan and which build, and how to hand over when a model's quota runs out.
 
-Ocean is a minimal GUI for coding agents. A Node WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx) and serves web, desktop, and mobile clients.
+Ocean is a minimal GUI for coding agents. A Node WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx) and serves web and desktop clients.
 
 You can think of Ocean as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.
 
@@ -60,7 +60,7 @@ The most common defect in this repo is a change that works on the path you teste
 - **Shared logic.** Non-rendering logic goes in `packages/client-runtime`, never a new copy in an app, even if only one client uses it today. Before fixing such logic in one app, search the other apps and `client-runtime` for a copy and fix every copy, or replace them with the shared version.
 - **Providers.** Every provider adapter needs a decision, even if the decision is "not supported here".
 - **Agents.** Capabilities a user triggers are service methods reachable by MCP tools and scheduled tasks, not inline handler code. A new field on a user command reaches the matching MCP tool's input too.
-- **Contracts.** Wire changes go in `packages/contracts` so server, web, mobile, and desktop follow.
+- **Contracts.** Wire changes go in `packages/contracts` so server, web, and desktop follow.
 - **Reverse states.** Every way in needs a way out and a way to see it (snooze/unsnooze, close/reopen). A one-way door is a bug.
 - **Connection modes.** Local, remote/relay, and tunnel; multi-device and multi-environment.
 - **Languages.** Translate user-facing copy in `apps/web/src/i18n/translations` (`vp run i18n:generate` / `vp run i18n:check`). See [14_i18n.md](docs/internals/14_i18n.md).
@@ -119,7 +119,7 @@ Most code changes do not need an internal documentation change. Agents can read 
 - `apps/web` - React/Vite UI. `apps/desktop` wraps it.
 - `packages/contracts` - Effect/Schema wire contracts plus small derived helpers. No heavy runtime logic.
 - `packages/shared` - shared runtime utils, subpath exports, no barrel.
-- `packages/client-runtime` - client connection and domain state shared by web and mobile.
+- `packages/client-runtime` - client connection and domain state shared by web and desktop.
 - `.repos/` - vendored read-only references. Never edit or import from them (`vpr sync:repos` updates them; if sparse-checked-out, read via `git show origin/main:.repos/<path>`).
 
 ### Internal docs by area
@@ -142,7 +142,7 @@ Read the matching doc before changing code in that area; code review enforces th
 | Writing & reviewing tests                  | [15_testing.md](docs/internals/15_testing.md)                                                            |
 | Wire budgets, server metrics & perf        | [16_performance-regressions.md](docs/internals/16_performance-regressions.md)                            |
 | Repo & package scripts                     | [17_scripts.md](docs/internals/17_scripts.md)                                                            |
-| Client parity across web and mobile        | [18_client-parity.md](docs/internals/18_client-parity.md)                                                |
+| Client parity across web and desktop       | [18_client-parity.md](docs/internals/18_client-parity.md)                                                |
 
 ## Taste
 

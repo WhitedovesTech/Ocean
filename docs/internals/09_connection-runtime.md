@@ -1,6 +1,6 @@
 # Connection runtime
 
-Web, desktop, and mobile share one connection owner per environment in `packages/client-runtime`.
+Web and desktop share one connection owner per environment in `packages/client-runtime`.
 Platform code supplies storage, credentials, network signals, and lifecycle events; React views
 consume the runtime. Keeping retry and session ownership here prevents competing reconnect loops.
 
@@ -21,9 +21,9 @@ consume the runtime. Keeping retry and session ownership here prevents competing
   the existing subscriptions because the socket has delivered all earlier updates. Desktop uses
   Electron's resume event because the window can stay visible across sleep. Ordinary visibility
   changes still give a busy host time to answer.
-- Android stops JS timers while the app is in the background (iOS runs them only during its short
-  background grace). Pings, debounces, and periodic checks go quiet there, so anything that must
-  reach a host as the app backgrounds is sent from the AppState event, not behind a timer.
+- Backgrounded phone browsers stop or slow their timers. Pings, debounces, and periodic checks go
+  quiet there, so anything that must reach a host as the page backgrounds is sent from the app-state
+  event, not behind a timer.
 - The [registry](../../packages/client-runtime/src/connection/registry.ts) scopes connections by
   environment. An involuntary disconnect keeps the registration and cached projections; explicit
   removal closes the scope and clears credentials, caches, and drafts. Cloud-account changes apply

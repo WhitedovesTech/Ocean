@@ -28,7 +28,7 @@ export function shouldResubscribeAfterWakeup(reason: ConnectionWakeup): boolean 
   return reason === "application-active";
 }
 
-// A brief app switch (the mobile probe) does not justify listing the whole account again.
+// A brief app switch does not justify listing the whole account again.
 export function shouldRelistAccountAfterWakeup(reason: ConnectionWakeup): boolean {
   return (
     reason === "application-active" ||

@@ -1,7 +1,7 @@
 /**
  * Browsers paint a multipart/x-mixed-replace part only once the next part begins, and the hub
  * writes a part only when the screen changes. Left alone, an `<img>` viewer never shows a still
- * screen (clients such as the iOS app then give up waiting for the first frame) and always hides
+ * screen (some clients then give up waiting for the first frame) and always hides
  * the last frame of a change. Re-sending the last part after a short quiet period makes it paint.
  */
 import * as Arr from "effect/Array";

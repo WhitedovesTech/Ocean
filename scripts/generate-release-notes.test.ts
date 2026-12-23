@@ -5,14 +5,12 @@ import { formatReleaseSummary } from "./generate-release-notes.ts";
 
 const commit = (subject: string) => ({ subject, authorName: "Ada" });
 
-it("leaves mobile-only fixes out of the remaining count", () => {
+it("counts the fixes outside the highlights as remaining", () => {
   const summary = formatReleaseSummary(
     [
       commit("feat(web): add thing (#1)"),
-      commit("fix(mobile): mobile only (#2)"),
-      commit("perf(ios,android): mobile only (#3)"),
-      commit("fix(web,mobile): shared (#4)"),
-      commit("fix: unscoped (#5)"),
+      commit("fix(web): shared fix (#2)"),
+      commit("fix: unscoped (#3)"),
     ],
     [{ label: "Thing", detail: "Users can do the thing.", commits: [1] }],
   );

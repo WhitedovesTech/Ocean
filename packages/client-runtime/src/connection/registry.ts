@@ -1400,7 +1400,7 @@ export const make = Effect.gen(function* () {
       ),
     ),
   );
-  // Mobile reports the status again on every foreground, mostly unchanged.
+  // Foregrounding reports the status again, mostly unchanged.
   yield* connectivity.changes.pipe(
     Stream.runForEach((status) =>
       SubscriptionRef.updateSome(networkStatus, (current) =>

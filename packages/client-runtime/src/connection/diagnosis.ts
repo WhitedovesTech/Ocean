@@ -426,7 +426,7 @@ function hopLabel(hop: ConnectionHop, host: string, resolve: M): string {
 
 /**
  * Turns a connection state into what failed, in order, and what to try. Returns
- * null when nothing has failed. Web and mobile render this same model.
+ * null when nothing has failed. Web and desktop render this same model.
  */
 export function presentConnectionDiagnosis(
   input: ConnectionDiagnosisInput,

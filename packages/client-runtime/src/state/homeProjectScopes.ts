@@ -2,7 +2,7 @@ import type { ScopedProjectRef, SidebarProjectSortOrder } from "@ocean/contracts
 
 import type { EnvironmentProject } from "./models.ts";
 
-/** The project choices of a mobile thread list's filter: one per project group. */
+/** The project choices of the thread list's filter: one per project group. */
 export type HomeProjectSortOrder = Exclude<SidebarProjectSortOrder, "manual">;
 
 export interface HomeProjectScope {

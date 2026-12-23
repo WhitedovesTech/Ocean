@@ -1,26 +1,25 @@
 # Client parity
 
-Ocean is one product on every client. The most common defect in this repo is a change that reaches one client and leaves the others behind: a feature built on web that mobile never gets, or a bug fixed in one client's copy of some logic while the other copies keep it. This page is what authors and reviewers (AGENTS.md, the `Surface Parity` check, CodeRabbit) hold changes to.
+Ocean is one product on two surfaces, web and desktop. The most common defect in this repo is a change that reaches one surface and leaves the other behind: a feature built on web that desktop never gets, or a bug fixed in one copy of some logic while the other copy keeps it. This page is what authors and reviewers (AGENTS.md, the `Surface Parity` check, CodeRabbit) hold changes to.
 
 ## Clients
 
-- **Web** (`apps/web`), which **desktop** (`apps/desktop`) wraps and extends through Electron IPC.
-- **`apps/mobile`**, the React Native app shipping today.
-- **`apps/mobile-nitro`**, the Nitro UI client that will supersede `apps/mobile`. Every mobile change lands there too, not only in `apps/mobile`.
+- **Web** (`apps/web`), served locally by `ocean` or hosted on its own. A phone or tablet browser runs this same client.
+- **Desktop** (`apps/desktop`), which wraps web and extends it through Electron IPC.
 
-A new feature, or a change to something a user does or sees, ships on every client in the same PR. A follow-up, "deferred", "later", "separate PR", "next PR in the stack" or "out of scope" is not a way to leave a client out: if the work is too large for one PR, the PR is too large, not the client optional.
+A new feature, or a change to something a user does or sees, ships on web and desktop in the same PR. A follow-up, "deferred", "later", "separate PR", "next PR in the stack" or "out of scope" is not a way to leave a client out: if the work is too large for one PR, the PR is too large, not the client optional.
 
 ## What may stay on one client
 
 Leaving a client out needs a reason in the PR's **Surfaces** section, and only these count:
 
-- Desktop and web: Electron windows and pop-outs, desktop install and update flows, hover.
-- Mobile (may skip web and desktop, never one of the two mobile clients): haptics, camera, swipe gestures, native navigation.
+- Electron windows and pop-outs, and desktop install and update flows. Web does not have these, so web may leave them out.
+- Hover-only interactions, which touch screens do not have. Either client may leave these out.
 - Any client: it does not have the changed feature at all (a fix to a settings page that client never had). Name the feature and entry point it lacks; reviewers check it. A _new_ feature never uses this reason: it is built on every client.
 
 A reason excuses only the omission it explains, and only the platform-bound piece: the rest of the feature still ships everywhere it works without that piece.
 
-Keyboard shortcuts are not on this list. A shortcut for a core command (send, new thread, switch threads, stop, model or effort) belongs on both mobile clients too, because iPad with a hardware keyboard is supported. Only shortcuts for desktop-only features stay on web.
+Keyboard shortcuts are not on this list. A shortcut for a core command (send, new thread, switch threads, stop, model or effort) belongs on both web and desktop. Only shortcuts for desktop-only features stay off web.
 
 ## Shared logic
 
@@ -36,4 +35,4 @@ A capability a user triggers is a service method that an MCP tool (`apps/server/
 
 ## The Surfaces section
 
-Every PR that touches a client, a contract or a user-triggered capability fills in the template's **Surfaces** section: one line each for web/desktop, `apps/mobile`, `apps/mobile-nitro`, `client-runtime` and agents. A client line says "done", or names the feature left out and which reason above applies. The `client-runtime` and agents lines may instead say why none was needed ("rendering only", "no new capability"). "N/A", a follow-up link, "deferred" or a deleted section is not a reason.
+Every PR that touches a client, a contract or a user-triggered capability fills in the template's **Surfaces** section: one line each for web/desktop, `client-runtime` and agents. A client line says "done", or names the feature left out and which reason above applies. The `client-runtime` and agents lines may instead say why none was needed ("rendering only", "no new capability"). "N/A", a follow-up link, "deferred" or a deleted section is not a reason.

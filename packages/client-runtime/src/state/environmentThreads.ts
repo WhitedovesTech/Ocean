@@ -1259,7 +1259,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
             .map((row) => String(row.sourceItemId))
             .reverse()
         : [];
-    // Jumps without a known runId (mobile / citations) expand folds in bounded steps
+    // Jumps without a known runId (citations) expand folds in bounded steps
     // newest-first so they stop as soon as the target loads instead of blasting every fold.
     const MAX_UNTARGETED_DEFERRED_TURN_EXPANDS = 2;
     const deferredTurnAnchors =

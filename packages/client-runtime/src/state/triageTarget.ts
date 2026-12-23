@@ -6,7 +6,7 @@
  */
 export function pickTriageEnvironment<Id extends string>(input: {
   readonly onScreen: Id | null;
-  /** The web app's own machine. The mobile apps have none. */
+  /** The web app's own machine. A phone browser has none. */
   readonly primary?: Id | null;
   readonly connected: ReadonlyArray<Id>;
   readonly supportsTriage: (environmentId: Id) => boolean;

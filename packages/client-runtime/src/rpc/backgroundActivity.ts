@@ -124,7 +124,7 @@ function scopeForSubscription(
 }
 
 /**
- * A mobile client's background-work leases: while the app is in the foreground it tells each
+ * A phone client's background-work leases: while the app is in the foreground it tells each
  * environment it is watching (provider status, plus the VCS status and diagnostics it subscribes
  * to), so the server keeps that work running for it and stops when the app leaves.
  */

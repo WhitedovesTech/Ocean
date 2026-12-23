@@ -213,7 +213,7 @@ function threadCreatedAtMillis(node: ThreadRelationshipNode | undefined): number
 
 /**
  * Web pins the parent and distinct merge-back target before newest-created-first ordering.
- * Mobile does not share this exception; do not reuse it as the canonical relationship order.
+ * Only this web ordering has the exception; do not reuse it as the canonical relationship order.
  */
 export function orderWebThreadLineageRows(input: {
   readonly graph: ThreadRelationshipGraph;

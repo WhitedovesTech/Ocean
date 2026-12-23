@@ -52,9 +52,10 @@ import {
   installedAgentDeviceEntry,
 } from "./DeviceToolchain.ts";
 
-const HUB_READY_TIMEOUT_MS = 30_000;
+// The first start after an install is slow while antivirus scans the new files.
+const HUB_READY_TIMEOUT_MS = 120_000;
 const HUB_TOKEN_PATTERN = /\btoken=([\w.~-]+)/;
-const DAEMON_READY_TIMEOUT_MS = 30_000;
+const DAEMON_READY_TIMEOUT_MS = 120_000;
 const DAEMON_POLL_MS = 100;
 const HUB_RESTART_STABLE_UPTIME_MS = 60_000;
 const HUB_RESTART_MAX_DELAY_MS = 30_000;

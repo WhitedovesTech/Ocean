@@ -37,7 +37,7 @@ export interface ThreadOpenLedger {
   /** Clears the active-thread dedupe lock when leaving a thread so returning persists a new open. */
   readonly release: (environmentId: EnvironmentId, threadId: string) => void;
   /**
-   * What the web and mobile palettes rank a thread shell by. Pass the environment label only
+   * What the web and desktop palettes rank a thread shell by. Pass the environment label only
    * when there are two or more environments.
    */
   readonly subject: (
@@ -116,7 +116,7 @@ export function makeThreadOpenLedger(): ThreadOpenLedger {
 }
 
 /**
- * The ledger apps/web and mobile record opens in. Their palettes and client-runtime's thread lists
+ * The ledger apps/web records opens in. Its palettes and client-runtime's thread lists
  * rank by its subjects; web-effect provides its own through `ThreadOpens`.
  */
 export const appThreadOpens = makeThreadOpenLedger();

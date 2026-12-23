@@ -57,8 +57,6 @@ const DESKTOP_LAUNCH = [
 ];
 
 const OWN_TEST_JOB = new Set(["@ocean/server", "@ocean/web", "@ocean/monorepo"]);
-// Packages whose `test` task lives in vite.config.ts (for Vite+ caching) rather than package.json scripts.
-const VITE_TASK_TEST_PACKAGES = new Set(["@ocean/mobile"]);
 
 function readWorkspace() {
   const patterns = [];
@@ -88,7 +86,7 @@ function readWorkspace() {
     packages.push({
       name: manifest.name,
       dir,
-      hasTest: Boolean(manifest.scripts?.test) || VITE_TASK_TEST_PACKAGES.has(manifest.name),
+      hasTest: Boolean(manifest.scripts?.test),
       deps: Object.keys(deps).filter(
         (dep) =>
           String(deps[dep]).startsWith("workspace:") &&

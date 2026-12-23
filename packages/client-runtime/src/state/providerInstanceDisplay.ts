@@ -140,7 +140,7 @@ export function providerAccentForegroundColor(accentColor: string) {
 }
 
 /**
- * Size of the initials tab beside a provider logo, in px. Web and mobile both read it so the
+ * Size of the initials tab beside a provider logo, in px. Web and desktop both read it so the
  * tab looks the same. The letters stay at 9px or more; smaller text is not readable.
  */
 export function providerInstanceTabMetrics(iconSize: number) {

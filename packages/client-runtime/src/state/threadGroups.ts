@@ -123,7 +123,7 @@ function pullRequestIdentity(thread: GroupMember) {
   return legacy ? threadPullRequestKeyOf(legacyThreadPullRequestKey(legacy)) : null;
 }
 
-/** The traits that differ between the members of a group. Mobile rows show only these. */
+/** The traits that differ between the members of a group. */
 export interface GroupDifferences {
   readonly environment: boolean;
   readonly model: boolean;

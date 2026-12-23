@@ -954,7 +954,7 @@ const make = Effect.fn("CloudLink.make")(function* () {
       const challenge = yield* relayClientRequest({
         url: `${relayUrl}/v1/client/environment-link-challenges`,
         token: token.accessToken,
-        // The relay requires both notification fields; nothing receives them without a phone app.
+        // The relay requires both notification fields; no client here receives them.
         payload: {
           notificationsEnabled: false,
           liveActivitiesEnabled: false,
