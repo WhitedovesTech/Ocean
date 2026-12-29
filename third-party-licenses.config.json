@@ -1,5 +1,77 @@
 {
+  "cargo": {
+    "nativeCode": [
+      { "crate": "aws-lc-sys", "version": "0.48.0" },
+      { "crate": "blake3", "version": "1.8.9" },
+      { "crate": "fancy-regex", "version": "0.22.0" },
+      { "crate": "libsqlite3-sys", "version": "0.36.0" },
+      { "crate": "libz-sys", "version": "1.1.33" },
+      { "crate": "lmdb-master-sys", "version": "0.2.6" },
+      { "crate": "nix", "version": "0.28.0" },
+      { "crate": "walkdir", "version": "2.5.1" },
+      { "crate": "windows_x86_64_msvc", "version": "0.48.5" },
+      { "crate": "windows_x86_64_msvc", "version": "0.53.1" }
+    ],
+    "components": [
+      {
+        "crate": "libgit2-sys",
+        "name": "LibXDiff",
+        "license": "LGPL-2.1-or-later",
+        "remedy": "LGPL code must not be linked into ocean-server.exe. Remove the dependency that pulls in libgit2-sys (see `cargo tree -i libgit2-sys` in rust/): load fff through the separate fff_c.dll instead of linking fff-search.",
+        "sourceUrl": "https://github.com/libgit2/libgit2/tree/main/deps/xdiff",
+        "preamble": ["LibXDiff, compiled into libgit2."]
+      },
+      {
+        "crate": "libsqlite3-sys",
+        "name": "SQLite",
+        "license": "blessing",
+        "accepted": "SQLite is in the public domain.",
+        "sourceUrl": "https://www.sqlite.org/copyright.html",
+        "preamble": [
+          "SQLite is in the public domain. Its authors disclaim copyright to the source code and, in place of a legal notice, give this blessing:\n\n    May you do good and not evil.\n    May you find forgiveness for yourself and forgive others.\n    May you share freely, never taking more than you give."
+        ]
+      },
+      {
+        "crate": "libz-sys",
+        "name": "zlib",
+        "license": "Zlib",
+        "sourceUrl": "https://zlib.net",
+        "files": ["src/zlib/LICENSE"]
+      },
+      {
+        "crate": "lmdb-master-sys",
+        "name": "LMDB",
+        "license": "OLDAP-2.8",
+        "sourceUrl": "https://www.symas.com/lmdb",
+        "files": ["lmdb/libraries/liblmdb/COPYRIGHT", "lmdb/libraries/liblmdb/LICENSE"]
+      }
+    ]
+  },
   "customNotices": [
+    {
+      "bundles": ["desktop"],
+      "license": "MIT AND Apache-2.0 AND other licenses, listed inside",
+      "name": "fff_c (search library used by fff)",
+      "version": "0.11.0",
+      "sourceUrl": "https://github.com/dmtrKovalenko/fff",
+      "noticeFile": "third-party-licenses/fff-c.txt"
+    },
+    {
+      "bundles": ["desktop"],
+      "license": "GPL-2.0-only WITH linking exception",
+      "name": "libgit2 (inside fff_c)",
+      "version": "1.9.6",
+      "sourceUrl": "https://github.com/libgit2/libgit2/tree/v1.9.6",
+      "noticeFile": "third-party-licenses/fff-c-libgit2.txt"
+    },
+    {
+      "bundles": ["desktop"],
+      "license": "LGPL-2.1-or-later",
+      "name": "LibXDiff (inside fff_c)",
+      "version": "1.9.6",
+      "sourceUrl": "https://github.com/libgit2/libgit2/tree/v1.9.6/deps/xdiff",
+      "noticeFile": "third-party-licenses/fff-c-libxdiff.txt"
+    },
     {
       "bundles": ["desktop", "web"],
       "license": "MIT",

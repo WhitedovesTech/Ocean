@@ -1,0 +1,284 @@
+//! Refuses the arguments Node would refuse, in its words: unknown top-level
+//! names first, then each argument's own message from the generated rules.
+//! Values nested inside an argument are checked against the schema only.
+
+use serde_json::Value;
+
+use super::{
+    catalog::{ArgumentRule, Tool, argument_rule},
+    ordered::Ordered,
+};
+
+const MAX_NAMED_ARGUMENTS: usize = 5;
+const MAX_ARGUMENT_NAME_CHARS: usize = 64;
+
+fn cut(name: &str) -> String {
+    let mut chars = name.chars();
+    let kept: String = chars.by_ref().take(MAX_ARGUMENT_NAME_CHARS).collect();
+    if chars.next().is_some() {
+        format!("{kept}…")
+    } else {
+        kept
+    }
+}
+
+/// `arguments` as sent, in their order, so unknown names are listed as sent.
+pub(super) fn check(tool: &Tool, arguments: &Ordered) -> Result<(), String> {
+    let refuse = |problem: String| {
+        Err(format!(
+            "Invalid parameters for tool '{}': {problem}",
+            tool.name
+        ))
+    };
+    let Ordered::Object(sent) = arguments else {
+        return refuse("Expected object".to_string());
+    };
+    let accepted: Vec<&str> = tool
+        .input
+        .get("properties")
+        .map(|properties| properties.keys().collect())
+        .unwrap_or_default();
+    let unknown: Vec<&str> = sent
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .filter(|name| !accepted.contains(name))
+        .collect();
+    if !unknown.is_empty() {
+        let named: Vec<String> = unknown
+            .iter()
+            .take(MAX_NAMED_ARGUMENTS)
+            .map(|name| Value::from(cut(name)).to_string())
+            .collect();
+        let more = match unknown.len() - named.len() {
+            0 => String::new(),
+            count => format!(" and {count} more"),
+        };
+        let accepted = if accepted.is_empty() {
+            "none".to_string()
+        } else {
+            accepted.join(", ")
+        };
+        return refuse(format!(
+            "Unknown argument{} {}{more}. Accepted arguments: {accepted}.",
+            if unknown.len() == 1 { "" } else { "s" },
+            named.join(", "),
+        ));
+    }
+
+    let mut problems = Vec::new();
+    let empty = ArgumentRule::default();
+    for name in &accepted {
+        let rule = argument_rule(&tool.name, name).unwrap_or(&empty);
+        let Some(value) = arguments.get(name) else {
+            if rule.required {
+                problems.push(format!("Missing key\n  at [{}]", Value::from(*name)));
+            }
+            continue;
+        };
+        let schema = tool
+            .input
+            .get("properties")
+            .and_then(|properties| properties.get(name));
+        let Some(schema) = schema else { continue };
+        if let Some(message) = problem(value, schema, rule) {
+            problems.push(format!("{message}\n  at [{}]", Value::from(*name)));
+        }
+    }
+    if problems.is_empty() {
+        match between(tool, arguments) {
+            Some(problem) => refuse(problem.to_string()),
+            None => Ok(()),
+        }
+    } else {
+        refuse(problems.join("\n"))
+    }
+}
+
+/// What Node checks between two arguments, once each alone is right.
+fn between(tool: &Tool, arguments: &Ordered) -> Option<&'static str> {
+    let given = |name: &str| {
+        arguments
+            .get(name)
+            .is_some_and(|value| !matches!(value, Ordered::Scalar(Value::Null)))
+    };
+    match tool.name.as_str() {
+        "ocean_thread_update"
+            if (arguments.get("action").and_then(Ordered::text) == Some("rename"))
+                != given("title") =>
+        {
+            Some("rename requires title; regenerate_title does not accept one.")
+        }
+        _ => None,
+    }
+}
+
+fn problem(value: &Ordered, schema: &Ordered, rule: &ArgumentRule) -> Option<String> {
+    let null = matches!(value, Ordered::Scalar(Value::Null));
+    if null && !rule.required {
+        return None;
+    }
+    if let Ordered::Scalar(Value::Number(number)) = value {
+        let number = number.as_f64().unwrap_or(f64::NAN);
+        if let Some(low) = &rule.low
+            && below(schema, number)
+        {
+            return Some(low.clone());
+        }
+        if let Some(high) = &rule.high
+            && above(schema, number)
+        {
+            return Some(high.clone());
+        }
+    }
+    if let Some(text) = value.text() {
+        let length = text.encode_utf16().count() as f64;
+        // Node's message names a limit the advertised schema does not always.
+        if let Some(short) = &rule.short
+            && bound(schema, "minLength")
+                .or_else(|| stated(short, "length of at least "))
+                .is_some_and(|least| length < least)
+        {
+            return Some(short.clone());
+        }
+        if let Some(long) = &rule.long
+            && bound(schema, "maxLength")
+                .or_else(|| stated(long, "length of at most "))
+                .is_some_and(|most| length > most)
+        {
+            return Some(long.clone());
+        }
+    }
+    let blank = value.text().is_some_and(|text| text.trim().is_empty())
+        && rule
+            .blank
+            .as_deref()
+            .is_some_and(|message| message.starts_with("Expected a non-blank"));
+    if !blank && matches(value, schema) {
+        return None;
+    }
+    let message = match value.text() {
+        Some(_) => rule.blank.as_ref().or(rule.wrong.as_ref()),
+        None => rule.wrong.as_ref(),
+    };
+    Some(
+        message
+            .cloned()
+            .unwrap_or_else(|| "Expected a valid value".to_string()),
+    )
+}
+
+fn stated(message: &str, before: &str) -> Option<f64> {
+    message.split_once(before)?.1.trim().parse().ok()
+}
+
+fn bound(schema: &Ordered, key: &str) -> Option<f64> {
+    match schema.get(key) {
+        Some(Ordered::Scalar(value)) => value.as_f64(),
+        _ => None,
+    }
+}
+
+fn below(schema: &Ordered, number: f64) -> bool {
+    bound(schema, "minimum").is_some_and(|least| number < least)
+        || bound(schema, "exclusiveMinimum").is_some_and(|least| number <= least)
+}
+
+fn above(schema: &Ordered, number: f64) -> bool {
+    bound(schema, "maximum").is_some_and(|most| number > most)
+        || bound(schema, "exclusiveMaximum").is_some_and(|most| number >= most)
+}
+
+/// Whether the value fits the advertised schema.
+fn matches(value: &Ordered, schema: &Ordered) -> bool {
+    if let Some(Ordered::Array(branches)) = schema.get("anyOf") {
+        return branches.iter().any(|branch| matches(value, branch));
+    }
+    if let Some(Ordered::Array(members)) = schema.get("enum") {
+        return matches!(value, Ordered::Scalar(value)
+            if members.iter().any(|member| matches!(member, Ordered::Scalar(member) if member == value)));
+    }
+    match schema.get("type").and_then(Ordered::text) {
+        Some("string") => value.text().is_some(),
+        Some("boolean") => matches!(value, Ordered::Scalar(Value::Bool(_))),
+        Some("null") => matches!(value, Ordered::Scalar(Value::Null)),
+        Some("number") => {
+            matches!(value, Ordered::Scalar(Value::Number(number))
+                if number.as_f64().is_some_and(|number| !below(schema, number) && !above(schema, number)))
+        }
+        Some("integer") => {
+            matches!(value, Ordered::Scalar(Value::Number(number))
+                if number.as_f64().is_some_and(|number| number.fract() == 0.0 && !below(schema, number) && !above(schema, number)))
+        }
+        Some("array") => match value {
+            Ordered::Array(items) => {
+                let count = items.len() as f64;
+                bound(schema, "minItems").is_none_or(|least| count >= least)
+                    && bound(schema, "maxItems").is_none_or(|most| count <= most)
+                    && schema
+                        .get("items")
+                        .is_none_or(|item| items.iter().all(|value| matches(value, item)))
+            }
+            _ => false,
+        },
+        Some("object") => match value {
+            Ordered::Object(fields) => {
+                let required = match schema.get("required") {
+                    Some(Ordered::Array(names)) => names
+                        .iter()
+                        .filter_map(Ordered::text)
+                        .all(|name| value.get(name).is_some()),
+                    _ => true,
+                };
+                required
+                    && fields.iter().all(|(name, value)| {
+                        let property = schema
+                            .get("properties")
+                            .and_then(|properties| properties.get(name))
+                            .or_else(|| schema.get("additionalProperties"));
+                        property.is_none_or(|property| {
+                            matches!(value, Ordered::Scalar(Value::Null))
+                                || matches(value, property)
+                        })
+                    })
+            }
+            _ => false,
+        },
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mcp::catalog::find;
+
+    #[test]
+    fn says_what_node_says_about_arguments() -> Result<(), String> {
+        let tool = find("ocean_thread_read").ok_or("no tool")?;
+        let checked = |json: &str| {
+            check(
+                tool,
+                &serde_json::from_str(json).unwrap_or(Ordered::Array(Vec::new())),
+            )
+            .err()
+            .unwrap_or_default()
+        };
+        let prefix = "Invalid parameters for tool 'ocean_thread_read': ";
+        assert_eq!(
+            checked(r#"{}"#),
+            format!("{prefix}Missing key\n  at [\"threadId\"]")
+        );
+        assert_eq!(
+            checked(r#"{"threadId":5}"#),
+            format!("{prefix}Expected string\n  at [\"threadId\"]")
+        );
+        assert_eq!(
+            checked(r#"{"threadId":" "}"#),
+            format!("{prefix}Expected a non-blank string\n  at [\"threadId\"]")
+        );
+        assert_eq!(checked(r#"{"threadId":"a","limit":null}"#), "");
+        assert!(checked(r#"{"threadId":"a","z":1,"b":2}"#)
+            .starts_with(&format!("{prefix}Unknown arguments \"z\", \"b\". Accepted arguments: environmentId, threadId,")));
+        Ok(())
+    }
+}

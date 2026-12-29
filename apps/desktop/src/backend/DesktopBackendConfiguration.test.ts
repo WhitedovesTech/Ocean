@@ -44,20 +44,21 @@ const layerBackendConfiguration = (prepared = true) =>
     Layer.provide(DesktopState.layer),
   );
 
-const layerServerExposure = Layer.succeed(DesktopServerExposure.DesktopServerExposure, {
-  getState: Effect.die("unexpected getState"),
-  backendConfig: Effect.succeed({
-    port: 4888,
-    bindHost: "0.0.0.0",
-    httpBaseUrl: new URL("http://127.0.0.1:4888"),
-    tailscaleServeEnabled: true,
-    tailscaleServePort: 8443,
-  }),
-  configureFromSettings: () => Effect.die("unexpected configureFromSettings"),
-  setMode: () => Effect.die("unexpected setMode"),
-  setTailscaleServeEnabled: () => Effect.die("unexpected setTailscaleServeEnabled"),
-  getAdvertisedEndpoints: Effect.succeed([]),
-} satisfies DesktopServerExposure.DesktopServerExposure["Service"]);
+const exposedOn = (bindHost: string) =>
+  Layer.succeed(DesktopServerExposure.DesktopServerExposure, {
+    getState: Effect.die("unexpected getState"),
+    backendConfig: Effect.succeed({
+      port: 4888,
+      bindHost,
+      httpBaseUrl: new URL("http://127.0.0.1:4888"),
+      tailscaleServeEnabled: true,
+      tailscaleServePort: 8443,
+    }),
+    configureFromSettings: () => Effect.die("unexpected configureFromSettings"),
+    setMode: () => Effect.die("unexpected setMode"),
+    setTailscaleServeEnabled: () => Effect.die("unexpected setTailscaleServeEnabled"),
+    getAdvertisedEndpoints: Effect.succeed([]),
+  } satisfies DesktopServerExposure.DesktopServerExposure["Service"]);
 
 function layerEnvironment(
   baseDir: string,
@@ -73,6 +74,7 @@ function layerEnvironment(
     readonly otlpTracesUrl?: string;
     readonly otlpMetricsUrl?: string;
     readonly otlpLogsUrl?: string;
+    readonly serverProgram?: string;
   },
 ) {
   return DesktopEnvironment.layer({
@@ -99,6 +101,7 @@ function layerEnvironment(
           OCEAN_OTLP_TRACES_URL: options?.otlpTracesUrl,
           OCEAN_OTLP_METRICS_URL: options?.otlpMetricsUrl,
           OCEAN_OTLP_LOGS_URL: options?.otlpLogsUrl,
+          OCEAN_SERVER_PROGRAM: options?.serverProgram,
         }),
       ),
     ),
@@ -115,6 +118,8 @@ const withHarness = <A, E, R>(
     | DesktopBackendConfiguration.DesktopBackendConfiguration
   >,
   prepared = true,
+  environment: Parameters<typeof layerEnvironment>[1] = {},
+  exposure = layerServerExposure,
 ) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -125,11 +130,11 @@ const withHarness = <A, E, R>(
     return yield* effect.pipe(
       Effect.provide(
         layerBackendConfiguration(prepared).pipe(
-          Layer.provideMerge(layerServerExposure),
+          Layer.provideMerge(exposure),
           Layer.provideMerge(DesktopAppSettings.layerTest()),
           Layer.provideMerge(DesktopWslEnvironment.layerTest()),
           Layer.provideMerge(DesktopWslServerTree.layerTest()),
-          Layer.provideMerge(layerEnvironment(baseDir)),
+          Layer.provideMerge(layerEnvironment(baseDir, environment)),
         ),
       ),
     );
@@ -228,6 +233,55 @@ const withPackagedWslHarness = <A, E, R>(
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 
 describe("DesktopBackendConfiguration", () => {
+  it.effect("gives the Rust server the start the Node server gets", () =>
+    withHarness(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+        const start = yield* configuration.resolvePrimary;
+
+        assert.equal(start.executablePath, environment.rustServerPath);
+        assert.equal(start.entryPath, environment.rustServerPath);
+        assert.deepEqual(start.args, [
+          "--bootstrap-fd",
+          "3",
+          "--web-dir",
+          environment.clientAssetsDir,
+        ]);
+        assert.equal(start.bootstrapDelivery, "fd3");
+        assert.equal(start.bootstrap.oceanHome, environment.baseDir);
+        assert.equal(start.bootstrap.desktopTelemetryControlFd, 5);
+        // The app runs Tailscale Serve for it, as this harness has it on.
+        assert.equal(start.bootstrap.tailscaleServeEnabled, false);
+        assert.equal(start.hostTailscaleServe?.tailscaleServeEnabled, true);
+        assert.equal(start.env.OCEAN_SPEECH_WORKER, environment.backendEntryPath);
+        assert.equal(start.env.OCEAN_SPEECH_NODE, process.execPath);
+        assert.isUndefined(start.env.ELECTRON_RUN_AS_NODE);
+      }),
+      true,
+      { platform: "win32", serverProgram: "rust" },
+      exposedOn("127.0.0.1"),
+    ),
+  );
+
+  it.effect("starts the Node server while network access is on", () =>
+    withHarness(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+        const start = yield* configuration.resolvePrimary;
+
+        assert.equal(start.executablePath, process.execPath);
+        assert.equal(start.entryPath, environment.backendEntryPath);
+        assert.equal(start.bootstrap.host, "0.0.0.0");
+        assert.equal(start.bootstrap.tailscaleServeEnabled, true);
+        assert.isUndefined(start.hostTailscaleServe);
+      }),
+      true,
+      { platform: "win32", serverProgram: "rust" },
+    ),
+  );
+
   it.effect("resolvePrimary produces a stable scoped bootstrap token", () =>
     withHarness(
       Effect.gen(function* () {
@@ -740,3 +794,4 @@ describe("DesktopBackendConfiguration", () => {
     }
   });
 });
+const layerServerExposure = exposedOn("0.0.0.0");

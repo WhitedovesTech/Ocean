@@ -1,0 +1,372 @@
+//! Putting a thread's files back to a checkpoint: whether the folder is the
+//! thread's own, the restore, and what happens to the snapshots it makes
+//! obsolete. Snapshots are the owner's data: nothing here discards one.
+
+use std::{
+    collections::HashMap,
+    path::{Component, Path, PathBuf},
+    process::Command,
+};
+
+use ocean_git::{list_checkpoint_refs, resolve_checkpoint_commit, restore_checkpoint};
+use ocean_orchestrator::RestoreIsolation;
+use rusqlite::{Connection, OptionalExtension, params};
+use sha2::{Digest, Sha256};
+
+#[derive(Debug, thiserror::Error)]
+pub enum RestoreError {
+    #[error("Checkpoint ref is unavailable.")]
+    Missing,
+    #[error("The files could not be restored: {0}")]
+    Failed(String),
+    /// The folder is partly restored; its earlier state is under `kept_ref`.
+    #[error(
+        "A failed rewind left the folder partly restored; its earlier state is in {kept_ref}: {detail}"
+    )]
+    PartlyRestored { kept_ref: String, detail: String },
+}
+
+fn failed(error: impl std::fmt::Display) -> RestoreError {
+    RestoreError::Failed(error.to_string())
+}
+
+fn short_digest(value: &str) -> String {
+    let digest = Sha256::digest(value.as_bytes());
+    digest
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// `refs/ocean/<scope>/ordinal/<n>` belongs to `refs/ocean/<scope>`.
+fn scope_of(checkpoint_ref: &str) -> &str {
+    checkpoint_ref
+        .rsplit_once("/ordinal/")
+        .or_else(|| checkpoint_ref.rsplit_once('/'))
+        .map_or(checkpoint_ref, |(scope, _)| scope)
+}
+
+/// The snapshots this rewind request already took, oldest first.
+fn kept_snapshots(cwd: &Path, base: &str) -> Result<Vec<String>, RestoreError> {
+    let scope = scope_of(base)
+        .strip_prefix(ocean_git::CHECKPOINT_REF_PREFIX)
+        .unwrap_or_default();
+    let prefix = format!("{base}-");
+    let mut found: Vec<(u64, String)> = list_checkpoint_refs(cwd, Some(scope))
+        .map_err(failed)?
+        .into_iter()
+        .filter_map(|name| {
+            let number = name.strip_prefix(&prefix)?.parse().ok()?;
+            Some((number, name))
+        })
+        .collect();
+    found.sort();
+    Ok(found.into_iter().map(|(_, name)| name).collect())
+}
+
+/// Restores `checkpoint_ref` into `cwd`. The folder's state before the rewind
+/// stays under the returned ref, including after a retry of the same request.
+pub fn restore_files(
+    cwd: &Path,
+    checkpoint_ref: &str,
+    request_id: &str,
+) -> Result<String, RestoreError> {
+    if resolve_checkpoint_commit(cwd, checkpoint_ref)
+        .map_err(failed)?
+        .is_none()
+    {
+        return Err(RestoreError::Missing);
+    }
+    let base = format!(
+        "{}/pre-rewind-{}",
+        scope_of(checkpoint_ref),
+        short_digest(request_id)
+    );
+    let taken = kept_snapshots(cwd, &base)?;
+    let next = taken.len() + 1;
+    let safety = format!("{base}-{next}");
+    // The first snapshot of this request is how the folder was before it.
+    let original = taken.first().unwrap_or(&safety).clone();
+    let Err(error) = restore_checkpoint(cwd, checkpoint_ref, &safety) else {
+        return Ok(original);
+    };
+    if resolve_checkpoint_commit(cwd, &original)
+        .map_err(failed)?
+        .is_none()
+    {
+        // The snapshot was never taken, so the folder was not touched.
+        return Err(failed(error));
+    }
+    match restore_checkpoint(cwd, &original, &format!("{base}-{}", next + 1)) {
+        Ok(_) => Err(failed(error)),
+        Err(put_back) => Err(RestoreError::PartlyRestored {
+            kept_ref: original,
+            detail: format!("{error}; {put_back}"),
+        }),
+    }
+}
+
+fn git(cwd: &Path, args: &[&str]) -> Result<(), RestoreError> {
+    let output = Command::new("git")
+        .current_dir(cwd)
+        .args(args)
+        .output()
+        .map_err(failed)?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(failed(String::from_utf8_lossy(&output.stderr).trim()))
+    }
+}
+
+/// Moves the snapshots of discarded turns out of their ordinal names, which a
+/// later turn would otherwise take for its own. Each is only renamed once the
+/// new name holds the same commit.
+pub fn keep_stale_refs(
+    cwd: &Path,
+    refs: &[&str],
+    request_id: &str,
+) -> Result<Vec<String>, RestoreError> {
+    let request = short_digest(request_id);
+    let mut kept = Vec::new();
+    for name in refs {
+        let Some(commit) = resolve_checkpoint_commit(cwd, name).map_err(failed)? else {
+            continue;
+        };
+        let ordinal = name.rsplit_once('/').map_or("", |(_, ordinal)| ordinal);
+        let target = format!(
+            "{}/discarded-{request}-{ordinal}-{}",
+            scope_of(name),
+            &commit[..commit.len().min(12)]
+        );
+        match resolve_checkpoint_commit(cwd, &target).map_err(failed)? {
+            Some(existing) if existing == commit => {}
+            Some(_) => return Err(failed(format!("{target} holds another snapshot"))),
+            // The empty old value refuses to overwrite.
+            None => git(cwd, &["update-ref", &target, &commit, ""])?,
+        }
+        // Removes the old name only while it still holds the copied commit.
+        git(cwd, &["update-ref", "-d", name, &commit])?;
+        kept.push(target);
+    }
+    Ok(kept)
+}
+
+/// What Git and sandboxes resolve a path to: the nearest real ancestor plus
+/// what is missing.
+fn real_location(target: &Path) -> PathBuf {
+    let mut missing = Vec::new();
+    let mut cursor = std::path::absolute(target).unwrap_or_else(|_| target.to_path_buf());
+    let mut real = loop {
+        if let Ok(real) = std::fs::canonicalize(&cursor) {
+            break real;
+        }
+        let Some(parent) = cursor.parent() else {
+            break cursor;
+        };
+        if let Some(name) = cursor.file_name() {
+            missing.push(name.to_os_string());
+        }
+        cursor = parent.to_path_buf();
+    };
+    real.extend(missing.into_iter().rev());
+    // `..` in a missing tail does not reach above what exists.
+    real.components()
+        .filter(|part| *part != Component::CurDir)
+        .collect()
+}
+
+fn overlaps(left: &Path, right: &Path) -> bool {
+    left.starts_with(right) || right.starts_with(left)
+}
+
+pub(super) fn in_task_folder(conn: &Connection, path: &str) -> rusqlite::Result<bool> {
+    let has_table = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'task_folders'",
+            [],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some();
+    if !has_table {
+        return Ok(false);
+    }
+    let named = std::path::absolute(path).unwrap_or_else(|_| PathBuf::from(path));
+    let real = real_location(&named);
+    let mut statement =
+        conn.prepare_cached("SELECT 1 FROM task_folders WHERE root = ?1 OR real_root = ?1")?;
+    for candidate in named.ancestors().chain(real.ancestors()) {
+        if statement.exists(params![candidate.to_string_lossy()])? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+struct Other {
+    id: String,
+    project_id: String,
+    worktree: Option<String>,
+    parent: Option<String>,
+    relationship: Option<String>,
+    side_chat: bool,
+}
+
+fn paths_by_thread(conn: &Connection, sql: &str) -> rusqlite::Result<HashMap<String, Vec<String>>> {
+    let mut statement = conn.prepare(sql)?;
+    let rows = statement.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+    })?;
+    let mut paths: HashMap<String, Vec<String>> = HashMap::new();
+    for row in rows {
+        let (thread, path) = row?;
+        if let Some(path) = path {
+            paths.entry(thread).or_default().push(path);
+        }
+    }
+    Ok(paths)
+}
+
+/// A side chat that only answered questions and has nothing left to run.
+fn idle_side_chat(conn: &Connection, thread_id: &str) -> rusqlite::Result<bool> {
+    Ok(!conn
+        .prepare_cached(
+            "SELECT 1 FROM orchestration_v2_projection_turn_items
+             WHERE thread_id = ?1 AND type IN ('command_execution', 'file_change', 'dynamic_tool')
+             UNION ALL
+             SELECT 1 FROM orchestration_v2_projection_runs
+             WHERE thread_id = ?1
+               AND status IN ('queued', 'preparing', 'starting', 'running', 'waiting')",
+        )?
+        .exists(params![thread_id])?)
+}
+
+/// Whether the thread is a subagent working under `ancestor`.
+fn subagent_of(threads: &HashMap<&str, &Other>, thread: &Other, ancestor: &str) -> bool {
+    let mut current = thread;
+    let mut seen = Vec::new();
+    while !seen.contains(&current.id.as_str()) {
+        seen.push(current.id.as_str());
+        if current.relationship.as_deref() != Some("subagent") {
+            return false;
+        }
+        let Some(parent) = current.parent.as_deref() else {
+            return false;
+        };
+        if parent == ancestor {
+            return true;
+        }
+        let Some(next) = threads.get(parent) else {
+            return false;
+        };
+        current = next;
+    }
+    false
+}
+
+/// `isCheckpointRestoreIsolated`.
+pub(super) fn isolation(
+    conn: &Connection,
+    thread_id: &str,
+    scope_cwd: &str,
+) -> rusqlite::Result<RestoreIsolation> {
+    let worktree: Option<String> = conn.query_row(
+        "SELECT json_extract(payload_json, '$.worktreePath')
+         FROM orchestration_v2_projection_threads WHERE thread_id = ?1",
+        params![thread_id],
+        |row| row.get(0),
+    )?;
+    let Some(worktree) = worktree else {
+        return Ok(RestoreIsolation::Shared);
+    };
+    let restored = real_location(Path::new(scope_cwd));
+    if restored != real_location(Path::new(&worktree)) {
+        return Ok(RestoreIsolation::Shared);
+    }
+    let threads: Vec<Other> = {
+        let mut statement = conn.prepare(
+            "SELECT thread_id, project_id,
+                    json_extract(payload_json, '$.worktreePath'),
+                    json_extract(payload_json, '$.lineage.parentThreadId'),
+                    json_extract(payload_json, '$.lineage.relationshipToParent'),
+                    json_extract(payload_json, '$.lineage.sideChat')
+             FROM orchestration_v2_projection_threads
+             WHERE deleted_at IS NULL
+             ORDER BY archived_at IS NOT NULL, updated_at ASC, thread_id ASC",
+        )?;
+        statement
+            .query_map([], |row| {
+                Ok(Other {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    worktree: row.get(2)?,
+                    parent: row.get(3)?,
+                    relationship: row.get(4)?,
+                    side_chat: row.get::<_, Option<bool>>(5)? == Some(true),
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?
+    };
+    let by_id: HashMap<&str, &Other> = threads
+        .iter()
+        .map(|thread| (thread.id.as_str(), thread))
+        .collect();
+    let scopes = paths_by_thread(
+        conn,
+        "SELECT thread_id, json_extract(payload_json, '$.cwd')
+         FROM orchestration_v2_projection_checkpoint_scopes",
+    )?;
+    let sessions = paths_by_thread(
+        conn,
+        "SELECT binding.thread_id, json_extract(session.payload_json, '$.cwd')
+         FROM orchestration_v2_projection_provider_sessions AS session
+         JOIN orchestration_v2_projection_provider_session_bindings AS binding
+           ON binding.provider_session_id = session.provider_session_id
+         WHERE session.status <> 'stopped' AND json_extract(session.payload_json,
+           '$.capabilities.sessions.supportsMultipleProviderThreadsPerSession') = 0",
+    )?;
+    let mut unproven = false;
+    for other in &threads {
+        if other.id == thread_id {
+            continue;
+        }
+        if other.worktree.as_deref() == Some(worktree.as_str()) {
+            if other.side_chat && idle_side_chat(conn, &other.id)? {
+                continue;
+            }
+            if other.side_chat || subagent_of(&by_id, other, thread_id) {
+                unproven = true;
+                continue;
+            }
+        }
+        let mut paths: Vec<String> = other.worktree.iter().cloned().collect();
+        paths.extend(scopes.get(&other.id).into_iter().flatten().cloned());
+        paths.extend(sessions.get(&other.id).into_iter().flatten().cloned());
+        if other.worktree.is_none() {
+            let root: Option<String> = conn
+                .query_row(
+                    "SELECT workspace_root FROM projection_projects WHERE project_id = ?1",
+                    params![other.project_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let Some(root) = root else {
+                return Ok(RestoreIsolation::Shared);
+            };
+            paths.push(root);
+        }
+        if paths
+            .iter()
+            .any(|path| overlaps(&restored, &real_location(Path::new(path))))
+        {
+            return Ok(RestoreIsolation::Shared);
+        }
+    }
+    Ok(if unproven {
+        RestoreIsolation::Unproven
+    } else {
+        RestoreIsolation::Isolated
+    })
+}

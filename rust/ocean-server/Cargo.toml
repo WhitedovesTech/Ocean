@@ -1,0 +1,75 @@
+[package]
+name = "ocean-server"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+unicode-segmentation = "1"
+axum = { version = "0.8", features = ["ws"] }
+base64 = "0.22"
+fancy-regex = "0.22"
+# The search engine Node uses, at the version its package ships.
+fff-search = "=0.11.0"
+fff-query-parser = "=0.11.0"
+getrandom = "0.3"
+futures-util = { version = "0.3", features = ["sink"] }
+hmac = "0.13"
+# fff-search 0.11 does not build with 9.0.1; 9.0.0 is what its release was built with.
+notify = { version = "=9.0.0-rc.4", default-features = false }
+ocean-contracts = { path = "../ocean-contracts" }
+ocean-git = { path = "../ocean-git" }
+ocean-orchestrator = { path = "../ocean-orchestrator" }
+ocean-providers = { path = "../ocean-providers" }
+ocean-terminal = { path = "../ocean-terminal" }
+p256 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdsa", "std"] }
+percent-encoding = "2"
+icu_normalizer = "2"
+# The system time zone by its IANA name, honouring `TZ` as Node does.
+jiff = "1"
+# The port of the Markdown parser Node writes Jira text with, by its author.
+markdown = "1"
+httpdate = "1"
+regex-lite = "0.1"
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = [
+  "stream",
+  "json",
+  "multipart",
+  "native-tls",
+] }
+rusqlite = { version = "0.38", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.11"
+thiserror = "2"
+unicode-normalization = "0.1"
+tokio = { version = "1", features = [
+  "io-util",
+  "macros",
+  "net",
+  "process",
+  "rt",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+] }
+tokio-tungstenite = { version = "0.29", features = ["native-tls"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+webpki-root-certs = "1"
+yaml-rust2 = { version = "0.10", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+ocean-windows = { path = "../ocean-windows" }
+winapi-util = "=0.1.11"
+winreg = "=0.56.0"
+
+[dev-dependencies]
+futures-util = "0.3"
+tokio-tungstenite = "0.29"

@@ -1,0 +1,1174 @@
+//! `projects.writeFile`, `projects.listEntries` (one folder) and
+//! `projects.listIgnoredFiles`: Node's `WorkspaceFileSystem`, `WorkspaceEntries`
+//! and `KnownWorkspaces`. Nothing is written outside a known workspace, links
+//! included.
+
+use std::{
+    collections::{HashMap, HashSet},
+    fs, io,
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    sync::{Arc, LazyLock, Mutex},
+    time::Duration,
+};
+
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::{asset_links::expand_home, node_paths, search, search_content, state::AppState};
+
+const PATH_MAX: usize = 4096;
+const SAVE_COMPARE_MAX: u64 = 8 * 1024 * 1024;
+const BOM: &str = "\u{feff}";
+/// Ignored files offered for copying; more than this is a build folder.
+const IGNORED_FILES_LIMIT: usize = 200;
+const IGNORE_CHECK_CHUNK: usize = 1000;
+/// Below this many files another Git process costs more than it saves.
+const MIN_FILES_FOR_TRACKED_LOOKUP: usize = 100;
+
+pub(crate) fn is_method(tag: &str) -> bool {
+    matches!(
+        tag,
+        "projects.writeFile"
+            | "projects.listEntries"
+            | "projects.listIgnoredFiles"
+            | "projects.searchEntries"
+            | "projects.searchContents"
+    )
+}
+
+fn filled(value: &Value) -> bool {
+    value.as_str().is_some_and(|text| !text.trim().is_empty())
+}
+
+/// A request outside the contract, which Node answers with a defect.
+pub(crate) fn accepts(tag: &str, payload: &Value) -> bool {
+    if !filled(&payload["cwd"]) {
+        return false;
+    }
+    match tag {
+        "projects.writeFile" => {
+            payload["relativePath"]
+                .as_str()
+                .is_some_and(|path| !path.is_empty() && path.encode_utf16().count() <= PATH_MAX)
+                && payload["contents"].is_string()
+                && payload.get("ifRevisions").is_none_or(|revisions| {
+                    revisions
+                        .as_array()
+                        .is_some_and(|all| all.iter().all(Value::is_string))
+                })
+        }
+        "projects.listEntries" => payload.get("directoryPath").is_none_or(Value::is_string),
+        "projects.searchEntries" => {
+            payload["query"]
+                .as_str()
+                .is_some_and(|text| text.trim().encode_utf16().count() <= 256)
+                && whole_number(&payload["limit"], 200)
+                && payload
+                    .get("kind")
+                    .is_none_or(|kind| matches!(kind.as_str(), Some("file" | "directory")))
+                && payload.get("imageOnly").is_none_or(Value::is_boolean)
+        }
+        "projects.searchContents" => {
+            payload["query"]
+                .as_str()
+                .is_some_and(|text| !text.is_empty() && text.encode_utf16().count() <= 256)
+                && whole_number(&payload["limit"], 500)
+                && ["caseSensitive", "wholeWord", "useRegex"]
+                    .iter()
+                    .all(|key| payload[*key].is_boolean())
+        }
+        _ => payload.get("query").is_none_or(|query| {
+            query
+                .as_str()
+                .is_some_and(|text| text.trim().encode_utf16().count() <= 256)
+        }),
+    }
+}
+
+fn whole_number(value: &Value, most: u64) -> bool {
+    value
+        .as_u64()
+        .is_some_and(|number| (1..=most).contains(&number))
+}
+
+pub(crate) fn answer(state: &AppState, tag: &str, payload: &Value) -> Result<Value, Value> {
+    match tag {
+        "projects.writeFile" => write_file(state, payload),
+        "projects.listEntries" => list_entries(payload),
+        "projects.searchEntries" => search_entries(payload),
+        "projects.searchContents" => search_contents(payload),
+        _ => list_ignored_files(payload),
+    }
+}
+
+fn absolute(path: &str) -> PathBuf {
+    let current = std::env::current_dir().unwrap_or_default();
+    node_paths::resolve(&current, &expand_home(path))
+}
+
+/// Why a folder cannot be a project's, as Node's `normalizeWorkspaceRoot` says.
+fn workspace_root(cwd: &str) -> Result<PathBuf, (&'static str, PathBuf, Option<&'static str>)> {
+    let root = absolute(cwd);
+    match fs::metadata(&root) {
+        Ok(found) if found.is_dir() => Ok(root),
+        Ok(_) => Err(("workspace_root_not_directory", root, None)),
+        Err(error) if missing(&error) => Err(("workspace_root_not_found", root, None)),
+        Err(_) => Err((
+            "workspace_root_stat_failed",
+            root,
+            Some("validate-existing"),
+        )),
+    }
+}
+
+fn missing(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+    )
+}
+
+fn entries_error(cwd: &str, failure: &str, normalized: &Path, detail: Option<String>) -> Value {
+    let mut error = json!({
+        "_tag": "ProjectListEntriesError",
+        "cwd": cwd,
+        "failure": failure,
+        "normalizedCwd": normalized.to_string_lossy(),
+        "message": format!("Failed to list workspace entries in '{cwd}'."),
+    });
+    if let Some(detail) = detail {
+        error["detail"] = detail.into();
+    }
+    error
+}
+
+/// `path.relative` of `child` under `parent` when it is the same or inside.
+pub(crate) fn inside(parent: &Path, child: &Path) -> Option<String> {
+    let relative = node_paths::relative(parent, child);
+    node_paths::stays_inside(&relative).then_some(relative)
+}
+
+pub(crate) fn git(
+    cwd: &Path,
+    args: &[&str],
+    stdin: Option<&[u8]>,
+    limit: usize,
+) -> Option<(i32, Vec<u8>)> {
+    ocean_git::run_process_git(cwd, args, stdin, limit, Duration::from_secs(10))
+        .map(|output| (output.code, output.stdout))
+        .ok()
+}
+
+// ---- search ----
+
+fn found_json(found: &search::Found) -> Value {
+    json!({
+        "entries": found.entries.iter().map(search::Entry::json).collect::<Vec<_>>(),
+        "truncated": found.truncated,
+    })
+}
+
+fn failed_error(tag: &str, action: &str, cwd: &str, root: &Path, error: search::Failed) -> Value {
+    let mut value = json!({
+        "_tag": tag,
+        "cwd": cwd,
+        "failure": error.failure,
+        "normalizedCwd": root.to_string_lossy(),
+        "message": format!("Failed to {action} '{cwd}'."),
+    });
+    if let Some(detail) = error.detail {
+        let key = if error.timeout { "timeout" } else { "detail" };
+        value[key] = detail.into();
+    }
+    value
+}
+
+fn search_error(
+    tag: &'static str,
+    action: &'static str,
+    payload: &Value,
+    query: &str,
+) -> impl Fn(&Path, search::Failed) -> Value {
+    let cwd = payload["cwd"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let units = query.encode_utf16().count();
+    let limit = payload["limit"].clone();
+    move |root, error| {
+        let mut value = failed_error(tag, action, &cwd, root, error);
+        value["queryLength"] = units.into();
+        value["limit"] = limit.clone();
+        value
+    }
+}
+
+fn search_entries(payload: &Value) -> Result<Value, Value> {
+    let cwd = payload["cwd"].as_str().unwrap_or_default().trim();
+    let query = payload["query"].as_str().unwrap_or_default().trim();
+    let limit = payload["limit"].as_u64().unwrap_or(1) as usize;
+    let kind = payload["kind"].as_str();
+    let image_only = payload["imageOnly"] == true;
+    let refused = search_error(
+        "ProjectSearchEntriesError",
+        "search workspace entries in",
+        payload,
+        query,
+    );
+    let root = workspace_root(cwd).map_err(|(failure, at, detail)| {
+        let error = search::Failed {
+            failure,
+            detail: detail.map(String::from),
+            timeout: false,
+        };
+        refused(&at, error)
+    })?;
+    // `@src`, `./src` and `/src` all mean `src`.
+    let mut normalized = query;
+    loop {
+        let next = normalized.strip_prefix(['@', '/']).or_else(|| {
+            ["..", "."].iter().find_map(|dots| {
+                normalized
+                    .strip_prefix(dots)
+                    .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+            })
+        });
+        match next {
+            Some(next) => normalized = next,
+            None => break,
+        }
+    }
+    let index = search::index(&root, false).map_err(|error| refused(&root, error))?;
+    let mut found = index
+        .search(normalized, limit, kind, image_only)
+        .map_err(|error| refused(&root, error))?;
+    if kind != Some("directory") && !image_only {
+        let nested = worktree_files(&root, query, &found.entries);
+        if !nested.is_empty() {
+            let total = nested.len() + found.entries.len();
+            found.entries.splice(0..0, nested);
+            found.entries.truncate(limit);
+            found.truncated |= total > limit;
+        }
+    }
+    Ok(found_json(&found))
+}
+
+/// The index skips ignored folders, where worktrees often sit. A path relative
+/// to such a worktree is found when it names an existing file exactly.
+fn worktree_files(root: &Path, query: &str, indexed: &[search::Entry]) -> Vec<search::Entry> {
+    let written = query.trim().replace('\\', "/");
+    let mut relative = written.as_str();
+    while let Some(rest) = relative.strip_prefix("./") {
+        relative = rest;
+    }
+    if !relative.contains('/')
+        || relative.ends_with('/')
+        || node_paths::is_absolute(relative)
+        || relative.split('/').any(|part| part == "..")
+        || indexed.iter().any(|entry| {
+            !entry.folder
+                && (entry.path == relative || entry.path.ends_with(&format!("/{relative}")))
+        })
+    {
+        return Vec::new();
+    }
+    let real = node_paths::real_path(root)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| root.to_path_buf());
+    let roots: Vec<String> = worktree_paths(root)
+        .iter()
+        .filter_map(|path| {
+            let below = node_paths::relative(&real, Path::new(path));
+            (!below.is_empty() && node_paths::stays_inside(&below)).then_some(below)
+        })
+        .collect();
+    let file =
+        |candidate: &str| fs::metadata(real.join(candidate)).is_ok_and(|found| found.is_file());
+    let entry = |path: String| search::Entry {
+        path,
+        folder: false,
+    };
+    // A pasted path may already name the worktree.
+    if roots
+        .iter()
+        .any(|below| relative.starts_with(&format!("{below}/")))
+        && file(relative)
+    {
+        return vec![entry(relative.to_string())];
+    }
+    roots
+        .iter()
+        .map(|below| format!("{below}/{relative}"))
+        .filter(|candidate| file(candidate))
+        .map(entry)
+        .collect()
+}
+
+fn search_contents(payload: &Value) -> Result<Value, Value> {
+    let cwd = payload["cwd"].as_str().unwrap_or_default().trim();
+    let query = payload["query"].as_str().unwrap_or_default();
+    let refused = search_error(
+        "ProjectSearchContentsError",
+        "search workspace contents in",
+        payload,
+        query,
+    );
+    let root = workspace_root(cwd).map_err(|(failure, at, detail)| {
+        let error = search::Failed {
+            failure,
+            detail: detail.map(String::from),
+            timeout: false,
+        };
+        refused(&at, error)
+    })?;
+    let input = search_content::Query {
+        query,
+        limit: payload["limit"].as_u64().unwrap_or(1) as usize,
+        case_sensitive: payload["caseSensitive"] == true,
+        whole_word: payload["wholeWord"] == true,
+        use_regex: payload["useRegex"] == true,
+    };
+    search::index(&root, true)
+        .and_then(|index| search_content::search(&index, &input))
+        .map_err(|error| refused(&root, error))
+}
+
+// ---- listing one folder ----
+
+struct Listed {
+    path: String,
+    folder: bool,
+}
+
+fn list_entries(payload: &Value) -> Result<Value, Value> {
+    let cwd = payload["cwd"].as_str().unwrap_or_default();
+    let root = workspace_root(cwd).map_err(|(failure, at, detail)| {
+        entries_error(cwd, failure, &at, detail.map(String::from))
+    })?;
+    let Some(directory_path) = payload["directoryPath"].as_str() else {
+        let found = search::index(&root, false)
+            .and_then(|index| index.list())
+            .map_err(|error| {
+                failed_error(
+                    "ProjectListEntriesError",
+                    "list workspace entries in",
+                    cwd,
+                    &root,
+                    error,
+                )
+            })?;
+        return Ok(found_json(&found));
+    };
+    let listing = list_folder(&root, directory_path).ok_or_else(|| {
+        let parent = node_paths::resolve(&root, directory_path);
+        let detail = format!(
+            "Failed to read workspace directory '{}' while browsing '{directory_path}' from '{}'.",
+            parent.display(),
+            root.display()
+        );
+        entries_error(cwd, "directory_list_failed", &root, Some(detail))
+    })?;
+    Ok(json!({"entries": listing, "truncated": false}))
+}
+
+/// `None` when the folder cannot be listed.
+fn list_folder(root: &Path, directory_path: &str) -> Option<Vec<Value>> {
+    let (target, relative) = if directory_path.is_empty() {
+        (root.to_path_buf(), String::new())
+    } else {
+        relative_within(root, directory_path)?
+    };
+    let real_root = node_paths::real_path(root).ok()??;
+    // A link may lead out of the root, but never onto a share or into `.git`.
+    let listable = |resolved: &Path| match inside(&real_root, resolved) {
+        Some(relative) => !relative.split('/').any(|part| part == ".git"),
+        None => {
+            !node_paths::is_network(&resolved.to_string_lossy())
+                && !resolved.iter().any(|part| part == ".git")
+        }
+    };
+    let directory = node_paths::real_path(&target).ok()??;
+    let through_link = inside(&real_root, &directory).as_deref() != Some(relative.as_str());
+    if !listable(&directory) || relative.split('/').any(|part| part == ".git") {
+        return None;
+    }
+    let children: Vec<fs::DirEntry> = fs::read_dir(&directory)
+        .ok()?
+        .collect::<io::Result<_>>()
+        .ok()?;
+    let mut visited: Option<Vec<PathBuf>> = None;
+    let mut entries = Vec::new();
+    for child in children {
+        let name = child.file_name().to_string_lossy().into_owned();
+        if name == ".git" {
+            continue;
+        }
+        let Ok(kind) = child.file_type() else {
+            continue;
+        };
+        let folder = if kind.is_dir() {
+            true
+        } else if kind.is_file() {
+            false
+        } else if kind.is_symlink() {
+            let Some(resolved) = node_paths::real_path(&directory.join(&name)).ok().flatten()
+            else {
+                continue;
+            };
+            if !listable(&resolved) {
+                continue;
+            }
+            match fs::metadata(&resolved) {
+                Ok(found) if found.is_file() => false,
+                Ok(found) if found.is_dir() => {
+                    // A link back to a folder above would expand for ever.
+                    let above = visited.get_or_insert_with(|| {
+                        let mut folders = vec![real_root.clone()];
+                        let mut current = root.to_path_buf();
+                        for segment in relative.split('/').filter(|part| !part.is_empty()) {
+                            current.push(segment);
+                            if let Ok(Some(real)) = node_paths::real_path(&current) {
+                                folders.push(real);
+                            }
+                        }
+                        folders
+                    });
+                    if above
+                        .iter()
+                        .any(|folder| inside(&resolved, folder).is_some())
+                    {
+                        continue;
+                    }
+                    true
+                }
+                _ => continue,
+            }
+        } else {
+            continue;
+        };
+        let path = if relative.is_empty() {
+            name
+        } else {
+            format!("{relative}/{name}")
+        };
+        entries.push(Listed { path, folder });
+    }
+    let ignored = ignored_entries(root, &relative, through_link, &entries);
+    Some(
+        entries
+            .into_iter()
+            .map(|entry| {
+                let mut value = json!({
+                    "path": entry.path,
+                    "kind": if entry.folder { "directory" } else { "file" },
+                });
+                if ignored
+                    .as_ref()
+                    .is_none_or(|ignored| ignored.contains(value["path"].as_str().unwrap_or("")))
+                {
+                    value["ignored"] = true.into();
+                }
+                value
+            })
+            .collect(),
+    )
+}
+
+/// Node's `resolveRelativePathWithinRoot`: the folder or file and its name
+/// below the root, with `/` separators.
+fn relative_within(root: &Path, written: &str) -> Option<(PathBuf, String)> {
+    if node_paths::is_absolute(written) {
+        return None;
+    }
+    let target = node_paths::resolve(root, written);
+    let relative = node_paths::relative(root, &target);
+    (!relative.is_empty() && relative != "." && node_paths::stays_inside(&relative))
+        .then_some((target, relative))
+}
+
+fn is_glob(path: &str) -> bool {
+    path.contains(['*', '?', '[', '\\'])
+}
+
+/// Which entries Git ignores. `None` means all of them.
+fn ignored_entries(
+    root: &Path,
+    relative: &str,
+    through_link: bool,
+    entries: &[Listed],
+) -> Option<HashSet<String>> {
+    let mut nested: Vec<String> = Vec::new();
+    let segments: Vec<&str> = relative
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect();
+    for count in 1..=segments.len() {
+        let candidate = segments[..count].join("/");
+        if fs::symlink_metadata(root.join(&candidate).join(".git")).is_ok() {
+            nested.push(candidate);
+        }
+    }
+    let mut git_root = String::new();
+    let mut prefix = String::new();
+    let check = |git_root: &str, prefix: &str, paths: &[&str]| {
+        let input = paths
+            .iter()
+            .map(|path| format!("./{}", path.get(prefix.len()..).unwrap_or("")))
+            .collect::<Vec<_>>()
+            .join("\0")
+            + "\0";
+        git(
+            &root.join(git_root),
+            &[
+                "-c",
+                "core.fsmonitor=false",
+                "check-ignore",
+                "-z",
+                "--stdin",
+            ],
+            Some(input.as_bytes()),
+            16 * 1024 * 1024,
+        )
+    };
+    // Git refuses paths inside a submodule but answers for nested clones.
+    for candidate in &nested {
+        let dot_git = format!("{candidate}/.git");
+        if check(&git_root, &prefix, &[&dot_git]).is_some_and(|(code, _)| code == 128) {
+            git_root = candidate.clone();
+            prefix = format!("{git_root}/");
+        }
+    }
+    let directory_git = relative.get(prefix.len()..).unwrap_or("");
+    // An ignored folder is asked about once; exit 0 means nothing tracked in it.
+    if entries.len() > IGNORE_CHECK_CHUNK
+        && !directory_git.is_empty()
+        && !through_link
+        && !is_glob(directory_git)
+        && check(&git_root, &prefix, &[relative]).is_some_and(|(code, _)| code == 0)
+    {
+        return None;
+    }
+    let mut ignored = HashSet::new();
+    let mut plain: Vec<&str> = Vec::new();
+    let mut plain_files = 0;
+    for entry in entries.iter().filter(|entry| !is_glob(&entry.path)) {
+        plain.push(&entry.path);
+        plain_files += usize::from(!entry.folder);
+    }
+    // check-ignore scans the index for each path, so tracked files leave first.
+    if !through_link && plain_files >= MIN_FILES_FOR_TRACKED_LOOKUP {
+        let pathspec = if directory_git.is_empty() {
+            ":(glob)*".to_string()
+        } else {
+            format!(":(glob){directory_git}/*")
+        };
+        let tracked = git(
+            &root.join(&git_root),
+            &[
+                "-c",
+                "core.fsmonitor=false",
+                "ls-files",
+                "-z",
+                "--cached",
+                "--",
+                &pathspec,
+            ],
+            None,
+            1024 * 1024,
+        );
+        if let Some((0, stdout)) = tracked
+            && let Ok(text) = std::str::from_utf8(&stdout)
+        {
+            let tracked: HashSet<&str> = text.split('\0').collect();
+            plain.retain(|path| !tracked.contains(path.get(prefix.len()..).unwrap_or("")));
+        }
+    }
+    for chunk in plain.chunks(IGNORE_CHECK_CHUNK) {
+        match check(&git_root, &prefix, chunk) {
+            Some((0 | 1, stdout)) => {
+                for path in String::from_utf8_lossy(&stdout).split('\0') {
+                    ignored.insert(format!(
+                        "{prefix}{}",
+                        path.strip_prefix("./").unwrap_or(path)
+                    ));
+                }
+            }
+            _ => break,
+        }
+    }
+    // Names with glob characters are asked about with literal pathspecs.
+    let mut batches: Vec<Vec<&str>> = Vec::new();
+    let mut length = usize::MAX / 2;
+    for entry in entries.iter().filter(|entry| is_glob(&entry.path)) {
+        let path = entry.path.get(prefix.len()..).unwrap_or("");
+        let units = path.encode_utf16().count();
+        if length + units > 16_000 {
+            batches.push(Vec::new());
+            length = 0;
+        }
+        if let Some(batch) = batches.last_mut() {
+            batch.push(path);
+        }
+        length += units + 1;
+    }
+    if batches.is_empty() {
+        return Some(ignored);
+    }
+    let status_prefix = git(
+        &root.join(&git_root),
+        &["rev-parse", "--show-prefix"],
+        None,
+        1_000_000,
+    )
+    .filter(|(code, _)| *code == 0)
+    .map(|(_, stdout)| {
+        let text = String::from_utf8_lossy(&stdout).into_owned();
+        text.strip_suffix('\n').map(String::from).unwrap_or(text)
+    });
+    let Some(status_prefix) = status_prefix else {
+        return Some(ignored);
+    };
+    for batch in batches {
+        let mut args = vec![
+            "--no-optional-locks",
+            "--literal-pathspecs",
+            "-c",
+            "core.fsmonitor=false",
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--no-renames",
+            "--ignored=matching",
+            "--untracked-files=normal",
+            "--",
+        ];
+        args.extend(batch.iter().copied());
+        let Some((0, stdout)) = git(&root.join(&git_root), &args, None, 16 * 1024 * 1024) else {
+            continue;
+        };
+        let start = format!("!! {status_prefix}");
+        let text = String::from_utf8_lossy(&stdout);
+        let listed: HashSet<&str> = text
+            .split('\0')
+            .filter(|record| record.starts_with(&start))
+            .filter_map(|record| record.get(3 + status_prefix.len()..))
+            .collect();
+        for path in batch {
+            let named = listed.contains(path)
+                || listed.contains(format!("{path}/").as_str())
+                || path
+                    .match_indices('/')
+                    .any(|(at, _)| listed.contains(&path[..=at]));
+            if named {
+                ignored.insert(format!("{prefix}{path}"));
+            }
+        }
+    }
+    Some(ignored)
+}
+
+// ---- ignored files ----
+
+fn list_ignored_files(payload: &Value) -> Result<Value, Value> {
+    let cwd = payload["cwd"].as_str().unwrap_or_default().trim();
+    let root = workspace_root(cwd).map_err(|(failure, at, detail)| {
+        entries_error(cwd, failure, &at, detail.map(String::from))
+    })?;
+    let query = payload["query"]
+        .as_str()
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    // `--directory` reports a wholly ignored folder as one `name/`, which drops
+    // `node_modules` and build output.
+    let found = git(
+        &root,
+        &[
+            "-c",
+            "core.fsmonitor=false",
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+            "--no-empty-directory",
+            "-z",
+        ],
+        None,
+        256 * 1024 * 1024,
+    );
+    let Some((0, stdout)) = found else {
+        return Ok(json!({"files": [], "truncated": false}));
+    };
+    // A last record without its terminator was cut short.
+    let mut records: Vec<&[u8]> = stdout.split(|byte| *byte == 0).collect();
+    records.pop();
+    let mut paths: Vec<String> = records
+        .into_iter()
+        .map(|record| String::from_utf8_lossy(record).into_owned())
+        .filter(|path| {
+            !path.is_empty() && !path.ends_with('/') && path.to_lowercase().contains(&query)
+        })
+        .collect();
+    paths.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    let truncated = paths.len() > IGNORED_FILES_LIMIT;
+    paths.truncate(IGNORED_FILES_LIMIT);
+    let files: Vec<Value> = paths
+        .into_iter()
+        .filter_map(|path| {
+            // Not followed: a link could stall on a slow or remote target.
+            let stat = fs::symlink_metadata(root.join(&path)).ok()?;
+            stat.is_file()
+                .then(|| json!({"path": path, "byteLength": stat.len()}))
+        })
+        .collect();
+    Ok(json!({"files": files, "truncated": truncated}))
+}
+
+// ---- writing ----
+
+struct Save<'a> {
+    cwd: &'a str,
+    relative_path: &'a str,
+}
+
+impl Save<'_> {
+    fn error(&self, failure: &str, extra: Value) -> Value {
+        let mut error = Map::from_iter([
+            ("_tag".to_string(), "ProjectWriteFileError".into()),
+            ("cwd".to_string(), self.cwd.into()),
+            ("relativePath".to_string(), self.relative_path.into()),
+            ("failure".to_string(), failure.into()),
+            (
+                "message".to_string(),
+                format!(
+                    "Failed to write workspace file '{}' in '{}'.",
+                    self.relative_path, self.cwd
+                )
+                .into(),
+            ),
+        ]);
+        if let Value::Object(extra) = extra {
+            error.extend(extra);
+        }
+        Value::Object(error)
+    }
+
+    fn operation(&self, operation: &str, resolved: &Path, at: &Path) -> Value {
+        self.error(
+            "operation_failed",
+            json!({
+                "operation": operation,
+                "resolvedPath": resolved.to_string_lossy(),
+                "operationPath": at.to_string_lossy(),
+            }),
+        )
+    }
+}
+
+/// One writer at a time for each file, so two saves of the same text cannot
+/// both replace it.
+static WRITE_LOCKS: LazyLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> =
+    LazyLock::new(Mutex::default);
+
+fn write_file(state: &AppState, payload: &Value) -> Result<Value, Value> {
+    let cwd = payload["cwd"].as_str().unwrap_or_default().trim();
+    let relative_path = payload["relativePath"].as_str().unwrap_or_default();
+    let contents = payload["contents"].as_str().unwrap_or_default();
+    let write = Save { cwd, relative_path };
+    let resolved_cwd = node_paths::resolve(&std::env::current_dir().unwrap_or_default(), cwd);
+    let real_cwd = node_paths::real_path(&resolved_cwd)
+        .ok()
+        .flatten()
+        .filter(|real| known_workspace(state, real));
+    if real_cwd.is_none() {
+        return Err(write.error("workspace_path_outside_root", json!({})));
+    }
+    let (target, normalized) = relative_within(&resolved_cwd, relative_path)
+        .ok_or_else(|| write.error("workspace_path_outside_root", json!({})))?;
+    let real_root = node_paths::real_path(&resolved_cwd)
+        .ok()
+        .flatten()
+        .ok_or_else(|| write.operation("realpath-workspace-root", &target, Path::new(cwd)))?;
+    let segments: Vec<&str> = normalized.split('/').collect();
+    let real_target = resolve_missing(&real_root, &segments)
+        .ok_or_else(|| write.operation("realpath-target", &target, &target))?;
+    // The path as named is checked too: a `.git/config` link resolves away the `.git`.
+    let named = segments
+        .iter()
+        .fold(real_root.clone(), |path, segment| path.join(segment));
+    let mut in_git = false;
+    for checked in [&real_target, &named] {
+        in_git = in_git
+            || in_git_folder(checked)
+                .map_err(|()| write.operation("stat", &real_target, checked))?;
+    }
+    if inside(&real_root, &real_target).is_none() || in_git {
+        return Err(write.error(
+            "resolved_path_outside_root",
+            json!({
+                "resolvedPath": real_target.to_string_lossy(),
+                "resolvedWorkspaceRoot": real_root.to_string_lossy(),
+            }),
+        ));
+    }
+    let lock = WRITE_LOCKS
+        .lock()
+        .map(|mut locks| locks.entry(real_target.clone()).or_default().clone())
+        .unwrap_or_default();
+    let _held = lock.lock();
+
+    let replaces = real_target.exists();
+    let keeps_bom = replaces && !contents.starts_with(BOM) && starts_with_bom(&real_target);
+    if let Some(revisions) = payload["ifRevisions"].as_array() {
+        // The text to write is fine too: another client, or a lost answer, wrote it.
+        let accepted: Vec<String> = revisions
+            .iter()
+            .filter_map(Value::as_str)
+            .map(String::from)
+            .chain([revision(contents)])
+            .collect();
+        let unchanged = disk_text(&real_target)
+            .map_err(|()| write.operation("read", &real_target, &real_target))?
+            .is_some_and(|disk| accepted.contains(&revision(&disk)));
+        if !unchanged {
+            return Err(write.error(
+                "changed_on_disk",
+                json!({"resolvedPath": real_target.to_string_lossy()}),
+            ));
+        }
+    }
+    if let Some(parent) = real_target.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|_| write.operation("make-directory", &real_target, parent))?;
+    }
+    let failed = |_| write.operation("write-file", &real_target, &real_target);
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&real_target)
+        .map_err(failed)?;
+    if keeps_bom {
+        file.write_all(BOM.as_bytes()).map_err(failed)?;
+    }
+    file.write_all(contents.as_bytes()).map_err(failed)?;
+    if !replaces {
+        search::refresh(&resolved_cwd);
+    }
+    Ok(json!({"relativePath": normalized}))
+}
+
+/// The real path of the deepest part that exists, with the rest appended. A part
+/// that exists but cannot be resolved is a dangling link: `None`.
+fn resolve_missing(real_root: &Path, segments: &[&str]) -> Option<PathBuf> {
+    for depth in (1..=segments.len()).rev() {
+        let candidate = segments[..depth]
+            .iter()
+            .fold(real_root.to_path_buf(), |path, segment| path.join(segment));
+        match node_paths::real_path(&candidate) {
+            Ok(Some(real)) => {
+                return Some(
+                    segments[depth..]
+                        .iter()
+                        .fold(real, |path, segment| path.join(segment)),
+                );
+            }
+            Ok(None) if fs::symlink_metadata(&candidate).is_err() => {}
+            // Windows reads `.git::$INDEX_ALLOCATION` as `.git`; the write is refused anyway.
+            Ok(None)
+                if segments[..depth]
+                    .iter()
+                    .any(|name| is_git_metadata_name(name)) =>
+            {
+                return Some(
+                    segments
+                        .iter()
+                        .fold(real_root.to_path_buf(), |path, segment| {
+                            path.join(if is_git_metadata_name(segment) {
+                                segment.split(':').next().unwrap_or("")
+                            } else {
+                                segment
+                            })
+                        }),
+                );
+            }
+            _ => return None,
+        }
+    }
+    Some(
+        segments
+            .iter()
+            .fold(real_root.to_path_buf(), |path, segment| path.join(segment)),
+    )
+}
+
+fn is_git_metadata_name(name: &str) -> bool {
+    let name = name.split(':').next().unwrap_or("");
+    let name = name.trim_end_matches(['.', ' ']).to_uppercase();
+    name == ".GIT" || name == "GIT~1"
+}
+
+/// Whether a write would change a repository's own files, a renamed bare one
+/// included. A folder that cannot be asked about refuses the write.
+fn in_git_folder(path: &Path) -> Result<bool, ()> {
+    if path
+        .iter()
+        .any(|part| is_git_metadata_name(&part.to_string_lossy()))
+    {
+        return Ok(true);
+    }
+    let found = |path: PathBuf| match fs::symlink_metadata(path) {
+        Ok(found) => Ok(Some(found)),
+        Err(error) if missing(&error) => Ok(None),
+        Err(_) => Err(()),
+    };
+    for folder in path.ancestors().skip(1) {
+        let head = found(folder.join("HEAD"))?;
+        let commondir = found(folder.join("commondir"))?;
+        let objects = found(folder.join("objects"))?;
+        let refs = found(folder.join("refs"))?;
+        let dot_git = found(folder.join(".git"))?;
+        if head.is_some() && (commondir.is_some() || (objects.is_some() && refs.is_some())) {
+            return Ok(true);
+        }
+        if dot_git.is_some_and(|found| found.is_file()) {
+            return Ok(false);
+        }
+    }
+    Ok(false)
+}
+
+fn starts_with_bom(path: &Path) -> bool {
+    let mut head = [0; 3];
+    fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut head))
+        .is_ok()
+        && head == *BOM.as_bytes()
+}
+
+/// The text a save compares with: `None` for a file that is gone, too long or
+/// not text.
+fn disk_text(path: &Path) -> Result<Option<String>, ()> {
+    let file = match fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if missing(&error) => return Ok(None),
+        Err(_) => return Err(()),
+    };
+    let mut bytes = Vec::new();
+    file.take(SAVE_COMPARE_MAX + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| ())?;
+    if bytes.len() as u64 > SAVE_COMPARE_MAX || bytes.contains(&0) {
+        return Ok(None);
+    }
+    Ok(String::from_utf8(bytes)
+        .ok()
+        .map(|text| text.strip_prefix(BOM).map(String::from).unwrap_or(text)))
+}
+
+/// `fileContentRevision`: the length in JavaScript's units and the hash.
+fn revision(contents: &str) -> String {
+    let hash: String = Sha256::digest(contents.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("{}:{hash}", contents.encode_utf16().count())
+}
+
+// ---- known workspaces ----
+
+/// Whether a real path is inside a project, a tracked folder, the managed
+/// worktrees or a thread's worktree.
+pub(crate) fn known_workspace(state: &AppState, real: &Path) -> bool {
+    let within = |root: &Path| inside(root, real).is_some();
+    // A filesystem root would hold everything.
+    let resolve = |written: &str, allow_missing: bool| -> Option<PathBuf> {
+        let resolved = node_paths::resolve(&std::env::current_dir().unwrap_or_default(), written);
+        let root = match node_paths::real_path(&resolved) {
+            Ok(Some(real)) => real,
+            Ok(None) if allow_missing && fs::symlink_metadata(&resolved).is_err() => resolved,
+            _ => return None,
+        };
+        root.parent().is_some().then_some(root)
+    };
+    let managed = managed_worktree_folders(state);
+    if managed
+        .iter()
+        .filter_map(|folder| resolve(&folder.to_string_lossy(), true))
+        .any(|root| within(&root))
+    {
+        return true;
+    }
+    let Some(found) = state.db_path.as_deref().and_then(|path| {
+        registered(path)
+            .inspect_err(|error| eprintln!("reading workspaces failed: {error}"))
+            .ok()
+    }) else {
+        return false;
+    };
+    for (root, _) in &found.projects {
+        if resolve(root, true).is_some_and(|root| within(&root)) {
+            return true;
+        }
+    }
+    if found
+        .tracked
+        .iter()
+        .any(|folder| resolve(folder, true).is_some_and(|root| within(&root)))
+    {
+        return true;
+    }
+    let mut listed: HashMap<&str, Vec<PathBuf>> = HashMap::new();
+    for (worktree, project) in &found.threads {
+        if !node_paths::is_absolute(worktree) {
+            continue;
+        }
+        let Some(real_worktree) = resolve(worktree, false) else {
+            continue;
+        };
+        if !within(&real_worktree) {
+            continue;
+        }
+        let lexical = node_paths::resolve(&std::env::current_dir().unwrap_or_default(), worktree);
+        if managed
+            .iter()
+            .any(|folder| inside(folder, &lexical).is_some())
+        {
+            return true;
+        }
+        let Some((root, _)) = found.projects.iter().find(|(_, id)| id == project) else {
+            continue;
+        };
+        let paths = listed.entry(project.as_str()).or_insert_with(|| {
+            worktree_paths(Path::new(root))
+                .iter()
+                .filter_map(|path| resolve(path, false))
+                .collect()
+        });
+        if paths.contains(&real_worktree) {
+            return true;
+        }
+    }
+    false
+}
+
+fn worktree_paths(root: &Path) -> Vec<String> {
+    match git(
+        root,
+        &["worktree", "list", "--porcelain", "-z"],
+        None,
+        1_000_000,
+    ) {
+        Some((0, stdout)) => String::from_utf8_lossy(&stdout)
+            .split('\0')
+            .filter_map(|field| field.strip_prefix("worktree "))
+            .map(String::from)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The folder new worktrees go in by default, beside the state folder.
+pub(crate) fn default_worktrees_folder(state_dir: &Path) -> PathBuf {
+    state_dir.parent().unwrap_or(state_dir).join("worktrees")
+}
+
+fn managed_worktree_folders(state: &AppState) -> Vec<PathBuf> {
+    let Some(state_dir) = state.settings.state_dir() else {
+        return Vec::new();
+    };
+    let default = default_worktrees_folder(&state_dir);
+    let settings = state.settings.snapshot().settings;
+    let mut folders = vec![default.clone()];
+    let written = std::iter::once(&settings["worktreesDirectory"]).chain(
+        settings["previousWorktreesDirectories"]
+            .as_array()
+            .into_iter()
+            .flatten(),
+    );
+    for setting in written.filter_map(Value::as_str) {
+        let folder = if setting.is_empty() {
+            Some(default.clone())
+        } else {
+            let expanded = expand_home(setting);
+            node_paths::is_absolute(&expanded)
+                .then(|| {
+                    node_paths::resolve(&std::env::current_dir().unwrap_or_default(), &expanded)
+                })
+                .filter(|folder| folder.parent().is_some())
+        };
+        if let Some(folder) = folder
+            && !folders.contains(&folder)
+        {
+            folders.push(folder);
+        }
+    }
+    folders
+}
+
+struct Registered {
+    /// Root and id of each live project.
+    projects: Vec<(String, String)>,
+    tracked: Vec<String>,
+    /// Worktree and project of each live thread that has one.
+    threads: Vec<(String, String)>,
+}
+
+fn registered(database: &Path) -> rusqlite::Result<Registered> {
+    let connection = rusqlite::Connection::open_with_flags(
+        database,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    connection.busy_timeout(Duration::from_secs(5))?;
+    let mut projects = Vec::new();
+    let mut tracked = Vec::new();
+    let mut statement = connection.prepare(
+        "SELECT workspace_root, project_id, tracked_folders_json FROM projection_projects
+         WHERE deleted_at IS NULL",
+    )?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        projects.push((row.get(0)?, row.get(1)?));
+        let folders: Option<String> = row.get(2)?;
+        let folders: Value = folders
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or(Value::Null);
+        tracked.extend(
+            folders
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|folder| folder["path"].as_str().map(String::from)),
+        );
+    }
+    let threads = connection
+        .prepare(
+            "SELECT DISTINCT
+               CASE WHEN json_valid(payload_json)
+                    THEN json_extract(payload_json, '$.worktreePath') END,
+               project_id
+             FROM orchestration_v2_projection_threads
+             WHERE deleted_at IS NULL",
+        )?
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, Option<String>>(0)?,
+                row.get::<_, Option<String>>(1)?,
+            ))
+        })?
+        .filter_map(|row| match row {
+            Ok((Some(worktree), Some(project))) => Some((worktree, project)),
+            _ => None,
+        })
+        .collect();
+    Ok(Registered {
+        projects,
+        tracked,
+        threads,
+    })
+}

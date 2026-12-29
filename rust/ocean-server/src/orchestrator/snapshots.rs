@@ -1,0 +1,267 @@
+//! The Git side of a turn's checkpoints (`CheckpointService`): the snapshot
+//! taken before a turn, the one after it, and the files between them. Nothing
+//! here removes a snapshot.
+
+use std::path::Path;
+
+use ocean_git::{CaptureOptions, CaptureOutcome, capture_checkpoint, resolve_checkpoint_commit};
+use ocean_orchestrator::join_id;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+const REFS: &str = "refs/ocean/orchestration-v2/checkpoints";
+const MAX_FILE_SUMMARIES_BYTES: usize = 8 * 1024 * 1024;
+
+/// Extensions Git may read as text although their lines mean nothing.
+const BINARY_EXTENSIONS: &[&str] = &[
+    "pdf", "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif", "heic", "heif", "tif",
+    "tiff", "mp4", "webm", "mov", "mkv", "avi", "m4v", "mp3", "wav", "ogg", "flac", "m4a", "aac",
+    "opus", "ttf", "otf", "woff", "woff2", "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar",
+    "sqlite", "sqlite3", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub",
+];
+
+/// `checkpointRefForScopeOrdinal`.
+pub fn checkpoint_ref(scope_id: &str, ordinal: i64) -> String {
+    let digest = Sha256::digest(scope_id.as_bytes());
+    let hex: String = digest.iter().take(16).map(|b| format!("{b:02x}")).collect();
+    let key = base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, hex);
+    format!("{REFS}/{key}/ordinal/{ordinal}")
+}
+
+pub fn checkpoint_id(scope_id: &str, ordinal: i64) -> String {
+    join_id(
+        "checkpoint",
+        &["scope", scope_id, "name", &ordinal.to_string()],
+    )
+}
+
+/// Whether the folder can hold snapshots: `repository`, `missing` or `error`.
+fn probe(cwd: &Path) -> &'static str {
+    match std::process::Command::new("git")
+        .current_dir(cwd)
+        .args(["rev-parse", "--is-inside-work-tree"])
+        .output()
+    {
+        Ok(output) if output.status.success() => "repository",
+        Ok(_) => "missing",
+        Err(_) => "error",
+    }
+}
+
+fn capture(cwd: &Path, name: &str) -> Result<bool, String> {
+    let outcome = capture_checkpoint(cwd, name, &CaptureOptions::default())
+        .map_err(|error| error.to_string())?;
+    Ok(matches!(outcome, CaptureOutcome::Captured { .. }))
+}
+
+fn exists(cwd: &Path, name: &str) -> Result<bool, String> {
+    Ok(resolve_checkpoint_commit(cwd, name)
+        .map_err(|error| error.to_string())?
+        .is_some())
+}
+
+/// The snapshot of the folder as the turn finds it. A source is the earlier
+/// ordinal that already holds the same state.
+pub fn baseline(
+    cwd: &Path,
+    scope_id: &str,
+    ordinal: i64,
+    source_ordinal: Option<i64>,
+) -> Result<(), String> {
+    if probe(cwd) != "repository" {
+        return Ok(());
+    }
+    let name = checkpoint_ref(scope_id, ordinal);
+    if exists(cwd, &name)? {
+        return Ok(());
+    }
+    if let Some(source) = source_ordinal {
+        let source = checkpoint_ref(scope_id, source);
+        if let Some(commit) =
+            resolve_checkpoint_commit(cwd, &source).map_err(|error| error.to_string())?
+        {
+            git(cwd, &["update-ref", &name, &commit, ""])?;
+            return Ok(());
+        }
+    }
+    capture(cwd, &name).map(drop)
+}
+
+fn git(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    let output = std::process::Command::new("git")
+        .current_dir(cwd)
+        .args(args)
+        .output()
+        .map_err(|error| error.to_string())?;
+    if output.status.success() {
+        Ok(output.stdout)
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    }
+}
+
+fn binary_name(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            BINARY_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
+        })
+}
+
+/// `parseTurnDiffFilesFromNumstat`, as the checkpoint stores it.
+fn files_between(cwd: &Path, from: &str, to: &str) -> Result<Vec<Value>, String> {
+    let from = format!("{from}^{{commit}}");
+    let to = format!("{to}^{{commit}}");
+    let output = git(
+        cwd,
+        &[
+            "-c",
+            "diff.relative=false",
+            "-c",
+            "diff.suppressBlankEmpty=false",
+            "diff",
+            "--numstat",
+            "-z",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--submodule=short",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            &from,
+            &to,
+        ],
+    )?;
+    if output.len() > MAX_FILE_SUMMARIES_BYTES {
+        return Err("the file summary is too large".to_string());
+    }
+    let text = String::from_utf8_lossy(&output);
+    let records: Vec<&str> = text.split('\0').collect();
+    let mut files: Vec<(String, u64, u64)> = Vec::new();
+    let mut index = 0;
+    while index < records.len() {
+        let mut parts = records[index].splitn(3, '\t');
+        let (Some(added), Some(removed), Some(mut path)) =
+            (parts.next(), parts.next(), parts.next())
+        else {
+            index += 1;
+            continue;
+        };
+        // A rename puts both names in the records that follow.
+        if path.is_empty() {
+            path = records.get(index + 2).copied().unwrap_or_default();
+            index += 2;
+        }
+        index += 1;
+        if path.is_empty() {
+            continue;
+        }
+        let binary = added == "-" || binary_name(path);
+        let count = |value: &str| {
+            if binary {
+                0
+            } else {
+                value.parse().unwrap_or(0)
+            }
+        };
+        files.push((path.to_string(), count(added), count(removed)));
+    }
+    files.sort_by_key(|(path, _, _)| (path.to_lowercase(), path.clone()));
+    Ok(files
+        .into_iter()
+        .map(|(path, additions, deletions)| {
+            json!({
+                "path": path,
+                "kind": "modified",
+                "additions": additions,
+                "deletions": deletions,
+            })
+        })
+        .collect())
+}
+
+/// One checkpoint of a scope, before it is stored.
+pub struct Snapshot<'a> {
+    pub scope: &'a Value,
+    pub node_id: &'a str,
+    pub captured_at: &'a str,
+    /// A side chat shares its parent's folder, so it keeps no snapshots.
+    pub force_missing: bool,
+}
+
+impl Snapshot<'_> {
+    fn scope_id(&self) -> &str {
+        self.scope["id"].as_str().unwrap_or_default()
+    }
+
+    fn cwd(&self) -> &Path {
+        Path::new(self.scope["cwd"].as_str().unwrap_or_default())
+    }
+
+    fn repository(&self) -> &'static str {
+        if self.force_missing {
+            "missing"
+        } else {
+            probe(self.cwd())
+        }
+    }
+
+    fn record(
+        &self,
+        ordinal: i64,
+        run: Option<(&str, i64)>,
+        parent: Option<String>,
+        status: &str,
+        files: Vec<Value>,
+    ) -> Value {
+        json!({
+            "id": checkpoint_id(self.scope_id(), ordinal),
+            "threadId": self.scope["threadId"],
+            "scopeId": self.scope_id(),
+            "runId": run.map(|(run_id, _)| run_id),
+            "nodeId": self.node_id,
+            "parentCheckpointId": parent,
+            "ordinalWithinScope": ordinal,
+            "appRunOrdinal": run.map(|(_, ordinal)| ordinal),
+            "ref": checkpoint_ref(self.scope_id(), ordinal),
+            "status": status,
+            "files": files,
+            "capturedAt": self.captured_at,
+        })
+    }
+
+    /// The record of a snapshot taken before a turn.
+    pub fn materialize(&self, ordinal: i64) -> Value {
+        let status = match self.repository() {
+            "repository" => match exists(self.cwd(), &checkpoint_ref(self.scope_id(), ordinal)) {
+                Ok(true) => "ready",
+                Ok(false) => "missing",
+                Err(_) => "error",
+            },
+            other => other,
+        };
+        self.record(ordinal, None, None, status, Vec::new())
+    }
+
+    /// Takes the snapshot after run `run_id` and lists what it changed.
+    pub fn after_run(&self, run_id: &str, ordinal: i64) -> Value {
+        let parent = (ordinal > 0).then(|| checkpoint_id(self.scope_id(), ordinal - 1));
+        let run = Some((run_id, ordinal));
+        let found = self.repository();
+        if found != "repository" {
+            return self.record(ordinal, run, parent, found, Vec::new());
+        }
+        let name = checkpoint_ref(self.scope_id(), ordinal);
+        if !capture(self.cwd(), &name).unwrap_or(false) {
+            return self.record(ordinal, run, parent, "error", Vec::new());
+        }
+        let previous = checkpoint_ref(self.scope_id(), (ordinal - 1).max(0));
+        let files = if exists(self.cwd(), &previous).unwrap_or(false) {
+            files_between(self.cwd(), &previous, &name).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        self.record(ordinal, run, parent, "ready", files)
+    }
+}
