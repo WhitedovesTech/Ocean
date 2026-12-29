@@ -1,0 +1,213 @@
+[
+  {
+    "id": "auth_browser_session_req_valid",
+    "schema": "AuthBrowserSessionRequest",
+    "input": {
+      "credential": "PAIRTOKEN123"
+    },
+    "expectValid": true,
+    "note": "valid pairing credential"
+  },
+  {
+    "id": "auth_browser_session_req_missing_credential",
+    "schema": "AuthBrowserSessionRequest",
+    "input": {},
+    "expectValid": false,
+    "note": "required field missing"
+  },
+  {
+    "id": "auth_browser_session_req_null_credential",
+    "schema": "AuthBrowserSessionRequest",
+    "input": {
+      "credential": null
+    },
+    "expectValid": false,
+    "note": "required non-null string given null"
+  },
+  {
+    "id": "auth_invalid_optional_key_absent",
+    "schema": "EnvironmentAuthInvalidError",
+    "input": {
+      "_tag": "EnvironmentAuthInvalidError",
+      "code": "auth_invalid",
+      "reason": "missing_credential",
+      "traceId": "abc"
+    },
+    "expectValid": true,
+    "note": "optionalKey omitted"
+  },
+  {
+    "id": "auth_invalid_optional_key_null_forward_compat",
+    "schema": "EnvironmentAuthInvalidError",
+    "input": {
+      "_tag": "EnvironmentAuthInvalidError",
+      "code": "auth_invalid",
+      "reason": "invalid_credential",
+      "credentialFailureReason": null,
+      "traceId": "abc"
+    },
+    "expectValid": true,
+    "note": "ForwardCompatibleOptional accepts null on the encoded wire"
+  },
+  {
+    "id": "auth_invalid_dpop_null_rejected",
+    "schema": "EnvironmentAuthInvalidError",
+    "input": {
+      "_tag": "EnvironmentAuthInvalidError",
+      "code": "auth_invalid",
+      "reason": "invalid_credential",
+      "dpopFailureReason": null,
+      "traceId": "abc"
+    },
+    "expectValid": false,
+    "note": "optionalKey non-nullable dpopFailureReason must reject null"
+  },
+  {
+    "id": "auth_authorization_error_null_required_field_rejected",
+    "schema": "EnvironmentAuthorizationError",
+    "input": {
+      "_tag": "EnvironmentAuthorizationError",
+      "requiredScope": null,
+      "message": "denied"
+    },
+    "expectValid": false,
+    "note": "requiredScope cannot be null"
+  },
+  {
+    "id": "auth_authorization_error_missing_required_scope",
+    "schema": "EnvironmentAuthorizationError",
+    "input": {
+      "_tag": "EnvironmentAuthorizationError",
+      "message": "denied"
+    },
+    "expectValid": false,
+    "note": "requiredScope cannot be missing"
+  },
+  {
+    "id": "auth_authorization_error_valid",
+    "schema": "EnvironmentAuthorizationError",
+    "input": {
+      "_tag": "EnvironmentAuthorizationError",
+      "requiredScope": "orchestration:read",
+      "message": "denied"
+    },
+    "expectValid": true,
+    "note": "valid EnvironmentAuthorizationError"
+  },
+  {
+    "id": "auth_authorization_error_valid_with_permission",
+    "schema": "EnvironmentAuthorizationError",
+    "input": {
+      "_tag": "EnvironmentAuthorizationError",
+      "requiredScope": "settings:write",
+      "requiredPermission": "settings:write",
+      "message": "denied"
+    },
+    "expectValid": true,
+    "note": "optional requiredPermission present"
+  },
+  {
+    "id": "shell_snapshot_missing_nullable_rejected",
+    "schema": "OrchestrationV2ShellSnapshot",
+    "input": {
+      "schemaVersion": 2,
+      "snapshotSequence": 1,
+      "projects": [],
+      "threads": [],
+      "archivedThreads": []
+    },
+    "expectValid": true,
+    "note": "olderSettled is optional on shell snapshot"
+  },
+  {
+    "id": "shell_snapshot_older_settled_null_rejected",
+    "schema": "OrchestrationV2ShellSnapshot",
+    "input": {
+      "schemaVersion": 2,
+      "snapshotSequence": 1,
+      "projects": [],
+      "threads": [],
+      "archivedThreads": [],
+      "olderSettled": null
+    },
+    "expectValid": false,
+    "note": "optional non-nullable olderSettled must reject explicit null"
+  },
+  {
+    "id": "ws_ticket_params_valid",
+    "schema": "AuthWebSocketTicketParams",
+    "input": {
+      "use": "rpc"
+    },
+    "expectValid": true,
+    "note": "valid rpc ticket use"
+  },
+  {
+    "id": "ws_ticket_params_bad_literal",
+    "schema": "AuthWebSocketTicketParams",
+    "input": {
+      "use": "admin"
+    },
+    "expectValid": false,
+    "note": "invalid enum literal rejected"
+  },
+  {
+    "id": "ws_ticket_result_valid",
+    "schema": "AuthWebSocketTicketResult",
+    "input": {
+      "ticket": "tok123",
+      "expiresAt": "2026-06-01T12:00:00.000Z"
+    },
+    "expectValid": true,
+    "note": "valid ticket result"
+  },
+  {
+    "id": "project_shell_missing_nullable_rejected",
+    "schema": "OrchestrationV2ShellSnapshot",
+    "input": {
+      "schemaVersion": 2,
+      "snapshotSequence": 1,
+      "projects": [
+        {
+          "id": "proj-1",
+          "title": "P",
+          "workspaceRoot": "/p",
+          "repositoryIdentity": null,
+          "defaultThreadEnvMode": null,
+          "scripts": [],
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "updatedAt": "2026-06-01T12:00:00.000Z"
+        }
+      ],
+      "threads": [],
+      "archivedThreads": []
+    },
+    "expectValid": false,
+    "note": "required NullOr field defaultModelSelection missing must fail"
+  },
+  {
+    "id": "project_shell_explicit_null_accepted",
+    "schema": "OrchestrationV2ShellSnapshot",
+    "input": {
+      "schemaVersion": 2,
+      "snapshotSequence": 1,
+      "projects": [
+        {
+          "id": "proj-1",
+          "title": "P",
+          "workspaceRoot": "/p",
+          "repositoryIdentity": null,
+          "defaultModelSelection": null,
+          "defaultThreadEnvMode": null,
+          "scripts": [],
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "updatedAt": "2026-06-01T12:00:00.000Z"
+        }
+      ],
+      "threads": [],
+      "archivedThreads": []
+    },
+    "expectValid": true,
+    "note": "required NullOr field defaultModelSelection explicit null succeeds"
+  }
+]

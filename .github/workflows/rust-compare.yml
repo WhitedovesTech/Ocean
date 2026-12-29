@@ -1,0 +1,598 @@
+name: Rust Compare
+
+# Runs Ocean's Rust tests, clippy, and Node/Rust comparisons on Windows runners
+# without publishing releases or commenting anything. Only the final
+# publish_results job has contents: write, pushing summary text to ci-results/*.
+on:
+  push:
+    branches:
+      - "ci/rust-*"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Optional comma-separated compare scripts for a short run"
+        required: false
+        type: string
+        default: ""
+      tests:
+        description: "Optional comma-separated Rust crates to run cargo test for"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-compare-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      is_short: ${{ steps.plan.outputs.is_short }}
+      run_check: ${{ steps.plan.outputs.run_check }}
+      run_compare: ${{ steps.plan.outputs.run_compare }}
+      only_scripts: ${{ steps.plan.outputs.only_scripts }}
+      test_crates: ${{ steps.plan.outputs.test_crates }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            scripts/rust-compare
+            rust/*/Cargo.toml
+            rust/Cargo.toml
+          sparse-checkout-cone-mode: false
+
+      - name: Compute run plan
+        id: plan
+        env:
+          ONLY_INPUT: ${{ inputs.only }}
+          TESTS_INPUT: ${{ inputs.tests }}
+        run: |
+          msg_file="$RUNNER_TEMP/commit-message.txt"
+          git log -1 --format=%B > "$msg_file"
+          node scripts/rust-compare/run-ci.ts --plan \
+            --commit-message-file "$msg_file" \
+            --only-input "$ONLY_INPUT" \
+            --tests-input "$TESTS_INPUT" \
+            --github-output "$GITHUB_OUTPUT"
+
+  check:
+    name: Rust test & clippy
+    needs: plan
+    if: needs.plan.outputs.run_check == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: "1.100.1"
+          components: clippy, rustfmt
+
+      - name: Cache Cargo registry
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust/rust-toolchain.toml', 'rust/Cargo.lock') }}
+          restore-keys: |
+            cargo-deps-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Cargo target (check)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: rust/target
+          key: rust-check-target-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust/rust-toolchain.toml', 'rust/Cargo.lock', 'rust/Cargo.toml', 'rust/*/Cargo.toml') }}
+          restore-keys: |
+            rust-check-target-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Run cargo test
+        shell: pwsh
+        env:
+          TEST_CRATES: ${{ needs.plan.outputs.test_crates }}
+        run: |
+          $logDir = Join-Path $env:RUNNER_TEMP "rust-check-logs"
+          New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+          $log = Join-Path $logDir "cargo-test.log"
+          $detailsFile = Join-Path $logDir "check-details.txt"
+          $cargoArgs = @("test", "--locked", "--manifest-path", "rust/Cargo.toml", "--no-fail-fast")
+          if ($env:TEST_CRATES -and $env:TEST_CRATES.Trim() -ne "") {
+            foreach ($crate in ($env:TEST_CRATES -split '\s+' | Where-Object { $_ })) {
+              $cargoArgs += @("-p", $crate)
+            }
+          } else {
+            $cargoArgs += "--workspace"
+          }
+          cargo @cargoArgs 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $lines = Get-Content $log
+            $failed = $lines | Where-Object { $_ -match '^test .+ \.\.\. FAILED$' -or $_ -match '^error(\[E\d+\])?:' } | Select-Object -Unique -First 25
+            $report = @("=== cargo test failed (exit $code) ===")
+            foreach ($line in $failed) {
+              $report += $line
+              $msg = $line.Replace("%", "%25").Replace("`r", " ").Replace("`n", " ")
+              Write-Output "::error title=cargo-test-failed::$msg"
+            }
+            $details = @()
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              if ($lines[$i] -match '^---- (.+) stdout ----$') {
+                $name = $Matches[1]
+                $snippet = @()
+                for ($j = $i + 1; $j -lt [Math]::Min($lines.Count, $i + 12); $j++) {
+                  $t = $lines[$j].Trim()
+                  if ($t -eq '' -or $t -match '^note: run with') { continue }
+                  if ($t -match '^---- ' -or $t -eq 'failures:') { break }
+                  $snippet += $t
+                  if ($snippet.Count -ge 2) { break }
+                }
+                if ($snippet.Count -gt 0) {
+                  $details += "$name`: $($snippet -join ' | ')"
+                }
+              }
+            }
+            foreach ($d in $details | Select-Object -First 20) {
+              $report += $d
+              $msg = $d.Replace("%", "%25").Replace("`r", " ").Replace("`n", " ")
+              if ($msg.Length -gt 600) { $msg = $msg.Substring(0, 600) }
+              Write-Output "::error title=cargo-test-detail::$msg"
+            }
+            if (-not $failed) {
+              $report += "cargo test exited with code $code"
+              Write-Output "::error title=cargo-test-failed::cargo test exited with code $code"
+            }
+            Add-Content -Path $detailsFile -Value ($report -join "`n")
+            exit $code
+          }
+
+      - name: Run cargo clippy
+        if: needs.plan.outputs.is_short != 'true'
+        shell: pwsh
+        run: |
+          $logDir = Join-Path $env:RUNNER_TEMP "rust-check-logs"
+          New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+          $log = Join-Path $logDir "cargo-clippy.log"
+          $detailsFile = Join-Path $logDir "check-details.txt"
+          cargo clippy --locked --manifest-path rust/Cargo.toml --workspace --all-targets 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $errors = Get-Content $log | Where-Object { $_ -match '^error(\[E\d+\])?:' } | Select-Object -Unique -First 25
+            $report = @("=== cargo clippy failed (exit $code) ===")
+            foreach ($line in $errors) {
+              $report += $line
+              $msg = $line.Replace("%", "%25").Replace("`r", " ").Replace("`n", " ")
+              Write-Output "::error title=cargo-clippy-failed::$msg"
+            }
+            if (-not $errors) {
+              $report += "cargo clippy exited with code $code"
+              Write-Output "::error title=cargo-clippy-failed::cargo clippy exited with code $code"
+            }
+            Add-Content -Path $detailsFile -Value ($report -join "`n")
+            exit $code
+          }
+
+      - name: Upload Rust check details
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-check-details
+          path: ${{ runner.temp }}/rust-check-logs/check-details.txt
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload Rust check logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-check-logs
+          path: ${{ runner.temp }}/rust-check-logs
+          if-no-files-found: ignore
+          retention-days: 7
+
+  build:
+    name: Build
+    needs: plan
+    if: needs.plan.outputs.run_compare == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+
+      - name: Verify compare manifest covers every script
+        run: node scripts/rust-compare/run-ci.ts --check
+
+      - name: Build server bundle and web client
+        run: vp run --filter @ocean/server build
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: "1.100.1"
+
+      - name: Cache Cargo registry
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust/rust-toolchain.toml', 'rust/Cargo.lock') }}
+          restore-keys: |
+            cargo-deps-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Cargo target (bins)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: rust/target
+          key: rust-bins-target-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust/rust-toolchain.toml', 'rust/Cargo.lock', 'rust/Cargo.toml', 'rust/*/Cargo.toml') }}
+          restore-keys: |
+            rust-bins-target-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build ocean-server and probe binaries
+        run: cargo build --locked --manifest-path rust/Cargo.toml --workspace --bins
+
+      - name: Build the resource monitor both servers run
+        run: cargo build --locked --manifest-path native/resource-monitor/Cargo.toml
+
+      - name: Stage binaries for upload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path rust-bins | Out-Null
+          Copy-Item "rust/target/debug/*.exe" "rust-bins/"
+          Copy-Item "native/resource-monitor/target/debug/ocean-resource-monitor.exe" "rust-bins/"
+          # The search library the server loads from its own folder.
+          Copy-Item "rust/target/debug/fff_c.dll" "rust-bins/"
+          Get-ChildItem rust-bins | Select-Object Name, Length
+
+      - name: Upload built programs and server bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-compare-bins
+          path: |
+            rust-bins/*.exe
+            rust-bins/*.dll
+            apps/server/dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  compare:
+    name: Compare ${{ matrix.id }}
+    needs: [plan, build]
+    if: needs.plan.outputs.run_compare == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: "false"
+
+      - name: Setup Rust (for shim compilation)
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: "1.100.1"
+
+      - name: Download built programs and server bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-compare-bins
+          path: .
+
+      - name: Expose Git usr/bin (openssl) on PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $gitUsrBin = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) "usr\bin"
+          if (Test-Path (Join-Path $gitUsrBin "openssl.exe")) {
+            Add-Content -Path $env:GITHUB_PATH -Value $gitUsrBin
+          }
+
+      - name: Cache speech models (voice shard)
+        if: matrix.needs_voice == true
+        id: speech_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/speech-assets
+          key: speech-compare-v1-2fd348d7-930e4622-0d871a80-e8e468e3
+
+      - name: Download and verify public speech models (voice shard)
+        if: matrix.needs_voice == true && steps.speech_cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $models = Join-Path $env:RUNNER_TEMP "speech-assets\models"
+          $tagger = Join-Path $env:RUNNER_TEMP "speech-assets\tagger\tagger-3"
+          New-Item -ItemType Directory -Force -Path $models, $tagger | Out-Null
+
+          function Download-Verified {
+            param(
+              [string]$Url,
+              [string]$Dest,
+              [long]$ExpectedBytes,
+              [string]$ExpectedSha256
+            )
+            Invoke-WebRequest -Uri $Url -OutFile $Dest -UseBasicParsing
+            $size = (Get-Item $Dest).Length
+            if ($size -ne $ExpectedBytes) {
+              throw "Size mismatch for $(Split-Path -Leaf $Dest): got $size, expected $ExpectedBytes"
+            }
+            $hash = (Get-FileHash -Path $Dest -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($hash -ne $ExpectedSha256) {
+              throw "SHA-256 mismatch for $(Split-Path -Leaf $Dest): got $hash, expected $ExpectedSha256"
+            }
+          }
+
+          Download-Verified `
+            -Url "https://huggingface.co/handy-computer/moonshine-tiny-gguf/resolve/f5c11906eba3f44cf305eed30feb9cbfb0b4b9d0/moonshine-tiny-Q8_0.gguf" `
+            -Dest (Join-Path $models "moonshine-tiny-Q8_0.gguf") `
+            -ExpectedBytes 35466912 `
+            -ExpectedSha256 "2fd348d7b38f97d309cc3ec6848f3f57f537b80244950f07d2637e463f95a3a1"
+
+          Download-Verified `
+            -Url "https://huggingface.co/handy-computer/moonshine-streaming-tiny-gguf/resolve/85ddff612fa3a2cf40b2f745abcfa90ef82f293b/moonshine-streaming-tiny-Q8_0.gguf" `
+            -Dest (Join-Path $models "moonshine-streaming-tiny-Q8_0.gguf") `
+            -ExpectedBytes 50462816 `
+            -ExpectedSha256 "930e4622ad3a24158b91406c30c977fa6a26b34cb32d6ac3e57cfb23383a869e"
+
+          Download-Verified `
+            -Url "https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/97bbd75179f535e4708bccdf61e9278b8b60dfc7/silero-vad-v6.2-F32.gguf" `
+            -Dest (Join-Path $models "silero-vad-v6.2-F32.gguf") `
+            -ExpectedBytes 1241056 `
+            -ExpectedSha256 "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6"
+
+          $taggerZip = Join-Path $env:RUNNER_TEMP "speech-assets\HexCleanupTagger-3-onnx.zip"
+          Download-Verified `
+            -Url "https://github.com/anomalyco/hex/releases/download/model-cleanup-tagger-3/HexCleanupTagger-3-onnx.zip" `
+            -Dest $taggerZip `
+            -ExpectedBytes 26975342 `
+            -ExpectedSha256 "e8e468e3e36b45a0c62f6aab136a49ecb0de451e43690f02bffe5303140c42ce"
+
+          $extractDir = Join-Path $env:RUNNER_TEMP "speech-assets\tagger-extract"
+          Expand-Archive -Path $taggerZip -DestinationPath $extractDir -Force
+          Remove-Item $taggerZip -Force
+          foreach ($name in @("tokenizer.json", "runtime.json", "cleanup_tagger_v3.int8.onnx")) {
+            $found = Get-ChildItem -Path $extractDir -Recurse -File -Filter $name | Select-Object -First 1
+            if (-not $found) { throw "Missing $name inside cleanup tagger archive" }
+            Copy-Item $found.FullName (Join-Path $tagger $name) -Force
+          }
+          Remove-Item $extractDir -Recurse -Force
+          Set-Content -Path (Join-Path $tagger ".pin") -NoNewline -Value "e8e468e3e36b45a0c62f6aab136a49ecb0de451e43690f02bffe5303140c42ce"
+
+      - name: Prepare ffmpeg and speech clip (voice shard)
+        if: matrix.needs_voice == true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --no-progress -y | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Failed to install ffmpeg" }
+            $machinePath = [System.Environment]::GetEnvironmentVariable("Path", "Machine")
+            $userPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
+            foreach ($entry in (($machinePath, $userPath) -join ";").Split(";") | Where-Object { $_ }) {
+              if (-not $env:PATH.Split(";").Contains($entry)) {
+                Add-Content -Path $env:GITHUB_PATH -Value $entry
+              }
+            }
+          }
+          $speechWav = Join-Path $env:RUNNER_TEMP "speech-assets\sample.wav"
+          Add-Type -AssemblyName System.Speech
+          $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(
+            16000,
+            [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,
+            [System.Speech.AudioFormat.AudioChannel]::Mono
+          )
+          $synth.SetOutputToWaveFile($speechWav, $format)
+          $synth.Speak("Please add a settings screen for the sample app, with a switch for dark mode. Um, hello, this is a short test for Ocean, sorry, for the app.")
+          $synth.Dispose()
+          $size = (Get-Item $speechWav).Length
+          if ($size -lt 10000) { throw "Generated speech WAV is too small ($size bytes)" }
+          Write-Output "Generated speech clip: $size bytes"
+
+      - name: Run comparison shard ${{ matrix.id }}
+        shell: pwsh
+        env:
+          MATRIX_SCRIPTS: ${{ matrix.scripts }}
+          MATRIX_NEEDS_VOICE: ${{ matrix.needs_voice }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "cmp-w-${{ matrix.shard }}"
+          $results = Join-Path $env:RUNNER_TEMP "cmp-r-${{ matrix.shard }}"
+          $nodeArgs = @(
+            "scripts/rust-compare/run-ci.ts",
+            "--shard", "${{ matrix.shard }}",
+            "--bin-dir", "rust-bins",
+            "--work-dir", $work,
+            "--results-dir", $results
+          )
+          if ($env:MATRIX_SCRIPTS -and $env:MATRIX_SCRIPTS.Trim() -ne "") {
+            $nodeArgs += @("--only", $env:MATRIX_SCRIPTS)
+          }
+          if ($env:MATRIX_NEEDS_VOICE -eq "true") {
+            $nodeArgs += @(
+              "--models-dir", (Join-Path $env:RUNNER_TEMP "speech-assets\models"),
+              "--tagger-dir", (Join-Path $env:RUNNER_TEMP "speech-assets\tagger"),
+              "--speech-wav", (Join-Path $env:RUNNER_TEMP "speech-assets\sample.wav")
+            )
+          }
+          node @nodeArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload shard result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-compare-result-${{ matrix.shard }}
+          path: ${{ runner.temp }}/cmp-r-${{ matrix.shard }}/shard-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload failure logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-compare-logs-${{ matrix.shard }}
+          path: ${{ runner.temp }}/cmp-r-${{ matrix.shard }}/failed-logs
+          if-no-files-found: ignore
+          retention-days: 7
+
+  summary:
+    name: Summary
+    needs: [plan, check, build, compare]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: scripts/rust-compare
+
+      - name: Download shard results
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rust-compare-result-*
+          path: results
+          merge-multiple: true
+
+      - name: Download Rust check details
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-check-details
+          path: check-details
+
+      - name: Write summary table
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          IS_SHORT: ${{ needs.plan.outputs.is_short }}
+          ONLY_SCRIPTS: ${{ needs.plan.outputs.only_scripts }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir -p results ci-results-out
+          if [[ "$PLAN_RESULT" != "success" ]]; then
+            printf '# Rust Compare Summary\n\nPlan job failed (`%s`): check the Plan job log for invalid `only:` or `tests:` entries.\n\nRun: %s\n' "$PLAN_RESULT" "$RUN_URL" > ci-results-out/summary.md
+            cat ci-results-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+            printf '{"sourceCommit":"%s","branch":"%s","runId":"%s","runNumber":"%s","url":"%s","status":"failed","finishedAt":"%s"}\n' \
+              "$GITHUB_SHA" "$GITHUB_REF_NAME" "$GITHUB_RUN_ID" "$GITHUB_RUN_NUMBER" "$RUN_URL" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > ci-results-out/meta.json
+            exit 1
+          fi
+          node scripts/rust-compare/run-ci.ts --summarize \
+            --results-dir results \
+            --summary-file "$GITHUB_STEP_SUMMARY" \
+            --check-result "$CHECK_RESULT" \
+            --build-result "$BUILD_RESULT" \
+            --is-short "$IS_SHORT" \
+            --only-scripts "$ONLY_SCRIPTS" \
+            --check-details-file check-details/check-details.txt \
+            --run-url "$RUN_URL" \
+            --write-results-dir ci-results-out
+
+      - name: Upload summary text for results branch
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-compare-results-text
+          path: |
+            ci-results-out/summary.md
+            ci-results-out/meta.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish_results:
+    name: Publish results branch
+    needs: [plan, summary]
+    if: always() && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ci/rust-')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download summary text
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-compare-results-text
+          path: ci-results-out
+
+      - name: Force-push summary text to ci-results branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SUMMARY_RESULT: ${{ needs.summary.result }}
+        run: |
+          set -euo pipefail
+          name="${REF_NAME#ci/rust-}"
+          if [[ ! "$name" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "Invalid results branch suffix: $name" >&2
+            exit 1
+          fi
+          out="$RUNNER_TEMP/results-repo"
+          rm -rf "$out"
+          mkdir -p "$out"
+          if [[ -f ci-results-out/summary.md && -f ci-results-out/meta.json ]]; then
+            cp ci-results-out/summary.md ci-results-out/meta.json "$out/"
+          else
+            printf '# Rust Compare Summary\n\nSummary job result: `%s`\nRun: %s\n' "$SUMMARY_RESULT" "$RUN_URL" > "$out/summary.md"
+            printf '{"sourceCommit":"%s","branch":"%s","runId":"%s","runNumber":"%s","url":"%s","status":"%s","finishedAt":"%s"}\n' \
+              "$COMMIT_SHA" "$REF_NAME" "$RUN_ID" "$RUN_NUMBER" "$RUN_URL" "$SUMMARY_RESULT" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$out/meta.json"
+          fi
+          cd "$out"
+          git init -b "ci-results/$name" >/dev/null
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add summary.md meta.json
+          git commit -m "ci-results($name): ${COMMIT_SHA:0:11} ($SUMMARY_RESULT)" >/dev/null
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push --force "https://github.com/${REPO}.git" "HEAD:refs/heads/ci-results/${name}"
+          echo "Published summary to ci-results/$name"

@@ -7727,6 +7727,57 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
+    // regression: #63378 the background index named a running repack's temporary pack
+    it.effect("indexes a partial clone's packs without a running repack's temporary pack", (ctx) =>
+      Effect.gen(function* () {
+        if (!gitAtLeast(41) || gitAtLeast(53))
+          return ctx.skip("Only Git 2.41 to 2.52 indexes a partial clone's packs.");
+        const cwd = yield* makeTmpDir();
+        const remote = yield* makeTmpDir("git-vcs-driver-remote-");
+        const { initialBranch } = yield* initRepoWithCommit(cwd);
+        yield* git(remote, ["init", "--bare"]);
+        yield* git(cwd, ["remote", "add", "origin", remote]);
+        yield* git(cwd, ["push", "-u", "origin", initialBranch]);
+        yield* Effect.forEach(Array.from({ length: 51 }), () =>
+          git(cwd, ["commit", "--allow-empty", "-m", "fetched"]).pipe(
+            Effect.andThen(git(cwd, ["repack", "-d", "-q"])),
+          ),
+        );
+        yield* git(cwd, ["push", "origin", "HEAD"]);
+        yield* git(cwd, ["config", "remote.origin.promisor", "true"]);
+
+        // `git repack` names its output this way until every pack is written.
+        const packDir = NodePath.join(cwd, ".git", "objects", "pack");
+        const finished = NodeFS.readdirSync(packDir).find((name) => name.endsWith(".pack"))!;
+        const temporary = [".pack", ".idx"].map((extension) => {
+          const target = NodePath.join(packDir, `.tmp-1-${finished.replace(".pack", extension)}`);
+          NodeFS.copyFileSync(NodePath.join(packDir, finished.replace(".pack", extension)), target);
+          return target;
+        });
+
+        const maintained = yield* Deferred.make<void>();
+        const tracer = Tracer.make({
+          span: (options) => {
+            const span = new Tracer.NativeSpan(options);
+            if (options.name !== "GitVcsDriver.repackFetchedObjects") return span;
+            const end = span.end.bind(span);
+            span.end = (endTime, exit) => {
+              end(endTime, exit);
+              Deferred.doneUnsafe(maintained, Effect.void);
+            };
+            return span;
+          },
+        });
+        const driver = yield* makeGitVcsDriverCore();
+        yield* driver.statusDetailsRemote(cwd).pipe(Effect.withTracer(tracer));
+        yield* Deferred.await(maintained);
+
+        // The repack fails, and Git deletes its temporary pack.
+        for (const file of temporary) NodeFS.rmSync(file);
+        yield* git(cwd, ["multi-pack-index", "verify"]);
+      }),
+    );
+
     // regression: #56907 a server protected at a low OOM score handed it to its background repack
     it.effect(
       "runs the background repack no more protected from the OOM killer than an agent",
@@ -9660,7 +9711,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
-    it.effect("prunes stale registrations when removing an already-gone worktree", () =>
+    it.effect("forgets only the missing worktree it was asked about", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();
         const { initialBranch } = yield* initRepoWithCommit(cwd);
@@ -9668,23 +9719,45 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         const fileSystem = yield* FileSystem.FileSystem;
         const worktreesRoot = yield* makeTmpDir("git-worktrees-");
         const stalePath = pathService.join(worktreesRoot, "stale");
+        const livePath = pathService.join(worktreesRoot, "live");
+        const awayPath = pathService.join(worktreesRoot, "away");
+        const emptiedPath = pathService.join(worktreesRoot, "emptied");
         const driver = yield* GitVcsDriver.GitVcsDriver;
 
-        yield* driver.createWorktree({
-          cwd,
-          path: stalePath,
-          refName: initialBranch,
-          newRefName: "feature/stale",
-        });
+        for (const [path, name] of [
+          [stalePath, "feature/stale"],
+          [livePath, "feature/live"],
+          [awayPath, "feature/away"],
+          [emptiedPath, "feature/emptied"],
+        ] as const) {
+          yield* driver.createWorktree({ cwd, path, refName: initialBranch, newRefName: name });
+        }
         yield* fileSystem.remove(stalePath, { recursive: true });
+        // An unmounted drive takes its worktrees away the same way.
+        yield* fileSystem.rename(awayPath, `${awayPath}-unmounted`);
 
         yield* driver.removeWorktree({
           cwd,
           path: pathService.join(worktreesRoot, "never-registered"),
         });
 
+        yield* driver.pruneWorktrees({ cwd, path: livePath, branch: "feature/stale" });
+
+        // Windows cannot delete a folder an agent has open, so an emptied one is used as it is.
+        for (const entry of NodeFS.readdirSync(emptiedPath)) {
+          yield* fileSystem.remove(pathService.join(emptiedPath, entry), { recursive: true });
+        }
+        const { ino } = NodeFS.statSync(emptiedPath);
+        yield* driver.pruneWorktrees({ cwd, path: emptiedPath, branch: "feature/emptied" });
+        yield* driver.createWorktree({ cwd, path: emptiedPath, refName: "feature/emptied" });
+        assert.equal(NodeFS.statSync(emptiedPath).ino, ino);
+        assert.equal(yield* git(emptiedPath, ["status", "--porcelain"]), "");
+
         const registered = yield* git(cwd, ["worktree", "list", "--porcelain"]);
-        assert.notInclude(registered, "stale");
+        assert.notInclude(registered, "feature/stale");
+        assert.isTrue(NodeFS.existsSync(livePath));
+        yield* fileSystem.rename(`${awayPath}-unmounted`, awayPath);
+        assert.equal(yield* git(awayPath, ["status", "--porcelain"]), "");
       }),
     );
 
