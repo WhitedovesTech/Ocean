@@ -1,0 +1,22 @@
+{
+  "sourceCommit": "7f316643d364c0907aa635bb59fefef99b361450",
+  "branch": "ci/rust-join2",
+  "runId": "52621852501",
+  "runNumber": "36",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/52621852501",
+  "shortRun": true,
+  "scriptCount": 25,
+  "checkResult": "success",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-git-socket.ts",
+    "compare-data-loss-socket.ts",
+    "compare-mcp-calls-socket.ts",
+    "compare-mcp-delegation-socket.ts",
+    "compare-mcp-pulls-socket.ts"
+  ],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-29T22:21:40.884Z"
+}
