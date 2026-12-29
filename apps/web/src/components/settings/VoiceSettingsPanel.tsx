@@ -1956,12 +1956,18 @@ export function VoiceSettingsPanel() {
                   ? gt`Apple Speech handles silence itself.`
                   : destination.cloudProvider === "openai"
                     ? gt`OpenAI handles silence itself.`
-                    : gt`Skip silence and background noise before transcribing.`
+                    : destination.cloudProvider === "gemini"
+                      ? gt`Gemini handles silence itself.`
+                      : gt`Skip silence and background noise before transcribing.`
               }
               control={
                 <Switch
                   aria-label={gt`Silence filtering`}
-                  disabled={destination.device || destination.cloudProvider === "openai"}
+                  disabled={
+                    destination.device ||
+                    destination.cloudProvider === "openai" ||
+                    destination.cloudProvider === "gemini"
+                  }
                   checked={settings.speechSilenceFiltering}
                   onCheckedChange={(checked) =>
                     void updateClientSettings({ speechSilenceFiltering: checked })
@@ -2086,7 +2092,7 @@ export function VoiceSettingsPanel() {
                     key={settings.speechCorrectionWord}
                     defaultValue={settings.speechCorrectionWord}
                     maxLength={50}
-                    placeholder="sorry"
+                    placeholder={gt({ context: "example voice correction cue" })`sorry`}
                     aria-label={gt`Correction cue`}
                     className="@min-[32rem]/settings-row:w-40"
                     onBlur={(event) => {
