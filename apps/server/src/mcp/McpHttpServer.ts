@@ -1633,7 +1633,7 @@ const layerWorktreeToolkitRegistration = servedToolkitRegistration(
   WorktreeHandlers.layer,
 ).pipe(Layer.provide(WorktreeMcpService.layer));
 
-const layerPreviewControlsRegistration = servedToolkitRegistration(
+export const layerPreviewControlsRegistration = servedToolkitRegistration(
   PreviewControlsToolkit,
   PreviewControlsHandlers.layer,
 );
@@ -1697,6 +1697,43 @@ export const layerDeviceToolkit = Layer.mergeAll(
  * `McpServer` for in-process calls, which provide `McpInvocationContext`
  * around `callTool` as the auth middleware does for each /mcp request.
  */
+/**
+ * One tool call for a helper of the Rust server, which holds the MCP session:
+ * the answer's JSON text as this server's transport would write it, or the
+ * protocol error.
+ */
+export const makeHelperToolCall = Effect.gen(function* () {
+  const server = yield* McpServer.McpServer;
+  const encode = Schema.encodeUnknownEffect(Schema.fromJsonString(McpSchema.CallToolResult));
+  const info = { name: "ocean-server", version: "1" };
+  const client = McpSchema.McpServerClient.of({
+    clientId: 1,
+    clientCapabilities: {},
+    clientInfo: info,
+    protocolVersion: "2025-06-18",
+    initializePayload: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: info },
+    getClient: Effect.die("The Rust server holds the MCP session."),
+  });
+  return (
+    call: { readonly name: string; readonly arguments: Readonly<Record<string, unknown>> },
+    invocation: McpInvocationContext.McpInvocationScope,
+  ) =>
+    server.callTool(call).pipe(
+      Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+      Effect.provideService(McpSchema.McpServerClient, client),
+      Effect.flatMap(encode),
+      Effect.map((result) => ({ result })),
+      Effect.catch((cause) =>
+        Effect.succeed({
+          error: {
+            code: "code" in cause && typeof cause.code === "number" ? cause.code : -32603,
+            message: cause.message,
+          },
+        }),
+      ),
+    );
+});
+
 export const layerInProcessMcpServer = McpServer.middleware<{
   provides: McpInvocationContext.McpInvocationContext;
 }>()(

@@ -521,6 +521,19 @@ export type PersistedSavedEnvironmentRecord = typeof PersistedSavedEnvironmentRe
 
 export type DesktopServerExposureMode = "local-only" | "network-accessible";
 
+/** The server the desktop app runs: `node` the classic one, `rust` the new one. */
+export const DesktopServerProgramSchema = Schema.Literals(["node", "rust"]);
+export type DesktopServerProgram = typeof DesktopServerProgramSchema.Type;
+
+export const DesktopServerProgramStateSchema = Schema.Struct({
+  /** Whether this computer and build have the new server to choose. */
+  available: Schema.Boolean,
+  program: DesktopServerProgramSchema,
+  /** `OCEAN_SERVER_PROGRAM` decides, over the choice made in Settings. */
+  forced: Schema.Boolean,
+});
+export type DesktopServerProgramState = typeof DesktopServerProgramStateSchema.Type;
+
 export const DesktopServerExposureModeSchema = Schema.Literals([
   "local-only",
   "network-accessible",
@@ -1219,6 +1232,10 @@ export interface DesktopBridge {
   resolveSshPasswordPrompt: (requestId: string, password: string | null) => Promise<void>;
   getServerExposureState: () => Promise<DesktopServerExposureState>;
   setServerExposureMode: (mode: DesktopServerExposureMode) => Promise<DesktopServerExposureState>;
+  /** Absent in shells older than the choice of server. */
+  getServerProgramState?: () => Promise<DesktopServerProgramState>;
+  /** Saves the choice and restarts the app. */
+  setServerProgram?: (program: DesktopServerProgram) => Promise<DesktopServerProgramState>;
   setTailscaleServeEnabled: (input: {
     readonly enabled: boolean;
     readonly port?: number;

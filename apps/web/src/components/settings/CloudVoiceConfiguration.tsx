@@ -225,6 +225,12 @@ export function CloudVoiceConfiguration({
       reference.reference === credential.reference
     );
   const connected = canUse && prepared !== null;
+  // A server that cannot run Gemini leaves it out of the key list.
+  const unavailable =
+    provider === "gemini" &&
+    AsyncResult.isSuccess(presence) &&
+    presence.value !== null &&
+    saved === undefined;
   // Fixed providers edit the key only when nothing is saved or the device already uses them.
   const editingKey = canManage && saved !== undefined && (routed || active || !saved);
   const keyReady = draft.trim() ? credential !== undefined : Boolean(saved);
@@ -237,7 +243,7 @@ export function CloudVoiceConfiguration({
           environmentId: id,
           model: currentModel ?? DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL,
         }
-      : { kind: "cloud", provider: provider as "openai" | "xai", environmentId: id };
+      : { kind: "cloud", provider, environmentId: id };
   const enable = () => chooseAudioDestination(destination());
   const canSubmit = routed ? keyReady && (!active || keyChanged) : credential !== undefined;
 
@@ -346,12 +352,14 @@ export function CloudVoiceConfiguration({
           <DialogDescription>
             {remove
               ? gt`Everyone using ${{ name }} for dictation on ${{ environment: environment.label }} will lose access.`
-              : active && !routed
-                ? gt`Anyone with dictation access to ${{ environment: environment.label }} can use this API key.`
-                : cloudSpeechDisclosure(provider, environment.label, messages)}
+              : unavailable
+                ? gt`Gemini live dictation isn’t available on ${{ environment: environment.label }}.`
+                : active && !routed
+                  ? gt`Anyone with dictation access to ${{ environment: environment.label }} can use this API key.`
+                  : cloudSpeechDisclosure(provider, environment.label, messages)}
           </DialogDescription>
         </DialogHeader>
-        {!remove && (
+        {!remove && !unavailable && (
           <DialogPanel>
             {!connected ? (
               <p>

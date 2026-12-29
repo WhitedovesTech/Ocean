@@ -1163,6 +1163,13 @@ const SETTINGS_SEARCH_ITEMS = [
     releaseChannelOnly: true,
   },
   {
+    id: "server-program",
+    title: msg("Server"),
+    to: "/settings/about",
+    searchTerms: [msg("new classic server program switch restart")],
+    desktopOnly: true,
+  },
+  {
     id: "cli-command",
     title: msg("ocean command"),
     to: "/settings/about",
