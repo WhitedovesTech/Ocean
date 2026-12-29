@@ -1,0 +1,27 @@
+{
+  "sourceCommit": "72c4155c93adc43b0e072b2e18d75149d7e9969d",
+  "branch": "ci/rust-compare",
+  "runId": "52589030016",
+  "runNumber": "21",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/52589030016",
+  "shortRun": false,
+  "scriptCount": 102,
+  "checkResult": "cancelled",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-agent-tools.ts",
+    "compare-orchestrator.ts",
+    "compare-descriptor-socket.ts",
+    "compare-turns.ts (1/3)",
+    "compare-source-control-socket.ts",
+    "compare-review-guide-socket.ts",
+    "compare-mcp-calls-socket.ts",
+    "compare-mcp-delegation-socket.ts",
+    "compare-turns.ts (2/3)",
+    "compare-turns.ts (3/3)"
+  ],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-29T19:49:57.076Z"
+}
