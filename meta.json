@@ -1,0 +1,25 @@
+{
+  "sourceCommit": "65f8c3f9b77ef961ef2db98d63e5f0dcb1cdfd69",
+  "branch": "ci/rust-provider-fixes",
+  "runId": "52612446183",
+  "runNumber": "31",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/52612446183",
+  "shortRun": true,
+  "scriptCount": 14,
+  "checkResult": "failure",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-claude-skills.ts",
+    "compare-providers.ts",
+    "exact-acp-antigravity.ts",
+    "exact-opencode-acp.ts",
+    "compare-recovery.ts (codex)",
+    "compare-turns.ts",
+    "compare-recovery.ts (claude 1/2)",
+    "compare-recovery.ts (claude 2/2)"
+  ],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-29T21:49:02.481Z"
+}
