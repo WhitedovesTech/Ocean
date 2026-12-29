@@ -1,0 +1,16 @@
+{
+  "sourceCommit": "87f5e013904f85b217d54dec60ec8337f612e79a",
+  "branch": "ci/rust-sqlite354",
+  "runId": "52605790401",
+  "runNumber": "27",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/52605790401",
+  "shortRun": true,
+  "scriptCount": 3,
+  "checkResult": "skipped",
+  "buildResult": "success",
+  "status": "passed",
+  "failedScripts": [],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-29T20:35:36.242Z"
+}
