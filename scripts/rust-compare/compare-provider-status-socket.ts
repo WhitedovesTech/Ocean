@@ -1,0 +1,568 @@
+#!/usr/bin/env node
+// Gives the Node server and the Rust server the same provider instances, each
+// run by a scripted stand-in (`fake_cli`), and compares what each says of them
+// and how each ran them.
+//
+//   node scripts/rust-compare/compare-provider-status-socket.ts \
+//     --rust-bin <ocean-server.exe> --fake <fake_cli.exe> --work-dir <new folder>
+//
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- Standalone CLI comparison harness.
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import { type Json, type Kind, openWorkspace } from "./socket-servers.ts";
+
+const { connect, start, run, args, outcomeOf, sleep, project } = openWorkspace("provider-status");
+const fakeBin = args[args.indexOf("--fake") + 1];
+if (!args.includes("--fake") || !fakeBin || !NodeFS.existsSync(fakeBin)) {
+  throw new Error("Pass --fake <fake_cli.exe>");
+}
+
+const reasoning = ["low", "medium", "high"].map((reasoningEffort) => ({
+  reasoningEffort,
+  description: reasoningEffort,
+}));
+const codexModel = (model: string, extra: Json = {}) => ({
+  id: model,
+  model,
+  displayName: model.toUpperCase(),
+  description: "",
+  hidden: false,
+  isDefault: false,
+  defaultReasoningEffort: "low",
+  supportedReasoningEfforts: reasoning,
+  ...extra,
+});
+
+/** A signed-in Codex with models, skills and limits. */
+function codexReplies(change: Json = {}): Json {
+  return {
+    initialize: {
+      result: {
+        userAgent: "Ocean/0.159.0 (Windows 11; x86_64)",
+        codexHome: NodePath.join(run, "no-catalog-cache"),
+        platformFamily: "windows",
+        platformOs: "windows",
+      },
+    },
+    "account/read": {
+      result: {
+        account: { type: "apiKey" },
+        requiresOpenaiAuth: true,
+      },
+    },
+    "skills/list": {
+      result: {
+        data: [
+          {
+            cwd: project,
+            errors: [],
+            skills: [
+              {
+                name: "review",
+                path: "C:/skills/review",
+                enabled: true,
+                description: "Reviews a change",
+                scope: "user",
+                interface: { displayName: "Review", shortDescription: "Review it" },
+              },
+              {
+                name: "off",
+                path: "C:/skills/off",
+                enabled: false,
+                description: "",
+                scope: "repo",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    "model/list": {
+      result: {
+        data: [
+          codexModel("gpt-5.6-sol", { isDefault: true, inputModalities: ["text", "audio"] }),
+          codexModel("gpt-6-astra", {
+            serviceTiers: [{ id: "priority", name: "Fast", description: "Faster" }],
+            defaultServiceTier: "priority",
+            availableAccessPrograms: { cyber: ["standard", "daybreakBlue"] },
+          }),
+        ],
+        nextCursor: "second",
+      },
+      pages: {
+        second: {
+          result: {
+            data: [codexModel("gpt-6-luna", { additionalSpeedTiers: ["fast"] })],
+            nextCursor: null,
+          },
+        },
+      },
+    },
+    "config/read": { result: { config: {}, origins: {} } },
+    "account/rateLimits/read": {
+      result: {
+        accountId: "workspace-1",
+        rateLimits: {
+          limitId: "codex",
+          planType: "pro",
+          primary: { usedPercent: 25, resetsAt: 1_893_456_000, windowDurationMins: 300 },
+          secondary: { usedPercent: 101, resetsAt: 1_893_456_000 },
+          individualLimit: {
+            limit: "100",
+            used: "40",
+            remainingPercent: 60,
+            resetsAt: 1_893_456_000,
+          },
+        },
+        rateLimitResetCredits: {
+          availableCount: 2,
+          credits: [
+            {
+              id: "credit-1",
+              grantedAt: 1_800_000_000,
+              resetType: "codexRateLimits",
+              status: "available",
+              expiresAt: 1_893_456_000,
+            },
+          ],
+        },
+      },
+    },
+    "configRequirements/read": {
+      result: { requirements: { allowedSandboxModes: ["read-only", "workspace-write"] } },
+    },
+    ...change,
+  };
+}
+
+const claudeControl = (account: Json, change: Json = {}): Json => ({
+  initialize: {
+    commands: [
+      { name: "init", description: "Make a CLAUDE.md", argumentHint: "" },
+      { name: "Compact", description: "Again", argumentHint: "<how>" },
+      { name: " ", description: "blank", argumentHint: "" },
+    ],
+    agents: [],
+    output_style: "default",
+    available_output_styles: [],
+    models: [],
+    account,
+    pid: 1,
+  },
+  get_usage: {
+    rate_limits_available: true,
+    rate_limits: {
+      five_hour: { utilization: 12.5, resets_at: "2030-01-01T00:00:00+00:00" },
+      seven_day: { utilization: 130, resets_at: null },
+      model_scoped: [{ display_name: "Claude Opus 5.6", utilization: 3, resets_at: null }],
+      spend: {
+        enabled: true,
+        used: { amount_minor: 250, currency: "USD", exponent: 2 },
+        limit: { amount_minor: 1000, currency: "USD", exponent: 2 },
+      },
+      extra_usage: { is_enabled: true, monthly_limit: 0, used_credits: 0, utilization: 0 },
+    },
+  },
+  get_settings: { effective: {}, sources: [] },
+  ...change,
+});
+
+interface Instance {
+  readonly driver: "codex" | "claudeAgent";
+  readonly scenario?: Json;
+  readonly config?: Json;
+  readonly entry?: Json;
+}
+
+const instances: Record<string, Instance> = {
+  codex: {
+    driver: "codex",
+    scenario: { version: "codex-cli 0.159.0", replies: codexReplies() },
+  },
+  claudeAgent: {
+    driver: "claudeAgent",
+    scenario: {
+      version: "2.1.301 (Claude Code)",
+      control: claudeControl({
+        email: "someone@example.invalid",
+        subscriptionType: "Claude Max Subscription",
+        tokenSource: "claude.ai",
+      }),
+    },
+  },
+  codexSubscription: {
+    driver: "codex",
+    entry: { displayName: "Work", accentColor: "#112233" },
+    config: { homePath: NodePath.join(run, "work-home"), customModels: ["my-model"] },
+    scenario: {
+      version: "codex-cli 0.150.0",
+      replies: codexReplies({
+        initialize: {
+          result: {
+            userAgent: "Ocean/0.150.0 (Windows)",
+            codexHome: NodePath.join(run, "no-catalog-cache"),
+            platformFamily: "windows",
+            platformOs: "windows",
+          },
+        },
+        "account/read": {
+          result: {
+            account: { type: "chatgpt", email: "work@example.invalid", planType: "plus" },
+            requiresOpenaiAuth: true,
+          },
+        },
+        "config/read": {
+          result: { config: { service_tier: "fast", daybreak: true }, origins: {} },
+        },
+      }),
+    },
+  },
+  codexSignedOut: {
+    driver: "codex",
+    scenario: {
+      version: "codex-cli 0.159.0",
+      replies: codexReplies({
+        "account/read": { result: { account: null, requiresOpenaiAuth: true } },
+      }),
+    },
+  },
+  codexRouted: {
+    driver: "codex",
+    scenario: {
+      version: "codex-cli 0.140.0",
+      replies: codexReplies({
+        initialize: {
+          result: {
+            userAgent: "Ocean/0.140.0",
+            codexHome: NodePath.join(run, "no-catalog-cache"),
+            platformFamily: "windows",
+            platformOs: "windows",
+          },
+        },
+        "config/read": {
+          result: {
+            config: {
+              model_provider: "proxy",
+              model_providers: { proxy: { base_url: "https://user:key@proxy.invalid/v1?x=1" } },
+              features: { api_key_cyber_access_programs: false },
+            },
+            origins: {},
+          },
+        },
+        "configRequirements/read": { result: { requirements: null } },
+      }),
+    },
+  },
+  codexUsageRefused: {
+    driver: "codex",
+    scenario: {
+      version: "codex-cli 0.159.0",
+      replies: codexReplies({
+        "account/rateLimits/read": { error: { code: -32001, message: "no usage here" } },
+        "config/read": { error: { code: -32002, message: "unreadable config" } },
+      }),
+    },
+  },
+  codexRefused: {
+    driver: "codex",
+    scenario: {
+      version: "codex-cli 0.159.0",
+      replies: codexReplies({
+        "account/read": { error: { code: -32000, message: "account store is broken" } },
+      }),
+    },
+  },
+  codexExits: {
+    driver: "codex",
+    scenario: { version: "codex-cli 0.159.0", exit: 3, stderr: "cannot start" },
+  },
+  codexMissing: { driver: "codex" },
+  codexOff: { driver: "codex", entry: { enabled: false } },
+  claudeSignedOut: {
+    driver: "claudeAgent",
+    scenario: {
+      version: "2.1.280 (Claude Code)",
+      control: claudeControl({ tokenSource: "none", apiKeySource: "none" }),
+    },
+  },
+  claudeKey: {
+    driver: "claudeAgent",
+    config: { customModels: [{ slug: "my-claude", name: "Mine" }] },
+    entry: {
+      environment: [
+        { name: "ANTHROPIC_BASE_URL", value: "https://gateway.invalid/v1", sensitive: false },
+      ],
+    },
+    scenario: {
+      version: "2.1.111 (Claude Code)",
+      control: claudeControl(
+        { tokenSource: "none", apiKeySource: "ANTHROPIC_API_KEY" },
+        {
+          initialize: {
+            commands: [],
+            account: { tokenSource: "none", apiKeySource: "ANTHROPIC_API_KEY" },
+            models: [
+              { value: "default", displayName: "Default", description: "" },
+              {
+                value: "vendor/big-model",
+                displayName: "Big",
+                description: "",
+                supportsEffort: true,
+                supportedEffortLevels: ["low", "high"],
+              },
+              {
+                value: "opus",
+                resolvedModel: "vendor/routed-20270101",
+                displayName: "Opus",
+                description: "",
+              },
+            ],
+          },
+          get_settings: {
+            effective: {},
+            sources: [
+              { source: "userSettings", settings: { maxEffortLevel: "medium" } },
+              {
+                source: "projectSettings",
+                settings: { modelSettings: { sonnet: { maxEffortLevel: "low" } } },
+              },
+            ],
+          },
+          get_usage: { rate_limits_available: false, rate_limits: null },
+        },
+      ),
+    },
+  },
+  claudeSilentUsage: {
+    driver: "claudeAgent",
+    scenario: {
+      version: "2.1.321 (Claude Code)",
+      control: claudeControl(
+        { subscriptionType: "team", apiProvider: "firstParty" },
+        { get_usage: { error: "not here" } },
+      ),
+    },
+  },
+  claudeRefused: {
+    driver: "claudeAgent",
+    scenario: {
+      version: "2.1.301 (Claude Code)",
+      control: { initialize: { error: "no account" } },
+    },
+  },
+  claudeBroken: {
+    driver: "claudeAgent",
+    scenario: { version: "2.1.301", versionExit: 2, versionDelayMs: 2_000, control: {} },
+  },
+  claudeMissing: { driver: "claudeAgent" },
+  claudeLimited: {
+    driver: "claudeAgent",
+    config: { launchArgs: '--settings {"disableAutoMode":"disable"}' },
+    entry: { enabled: false },
+  },
+  claudeOff: { driver: "claudeAgent", entry: { enabled: false } },
+};
+
+// Folders whose Claude settings do, and do not, turn auto mode off.
+for (const [folder, file, text] of [
+  ["limited", "settings.json", '{ "permissions": { "disableAutoMode": "disable" } }'],
+  ["locally", "settings.local.json", '{ "disableAutoMode": "disable" }'],
+  // Claude Code reads plain JSON only, so these two set no limit.
+  ["comma", "settings.json", '{ "disableAutoMode": "disable", }'],
+  ["comment", "settings.local.json", '// mine\n{ "disableAutoMode": "disable" }'],
+  ["broken", "settings.json", "{ not json"],
+  ["plain", "settings.json", "{}"],
+] as const) {
+  NodeFS.mkdirSync(NodePath.join(run, folder, ".claude"), { recursive: true });
+  NodeFS.writeFileSync(NodePath.join(run, folder, ".claude", file), text);
+}
+
+const fakeFolder = (id: string) => NodePath.join(run, "fakes", id);
+const program = (id: string) =>
+  NodePath.join(fakeFolder(id), instances[id]!.driver === "codex" ? "codex.exe" : "claude.exe");
+
+for (const [id, instance] of Object.entries(instances)) {
+  NodeFS.mkdirSync(fakeFolder(id), { recursive: true });
+  if (instance.scenario === undefined) continue;
+  NodeFS.copyFileSync(fakeBin, program(id));
+  NodeFS.writeFileSync(
+    program(id).replace(/\.exe$/, ".scenario.json"),
+    JSON.stringify(instance.scenario),
+  );
+}
+
+const settings = {
+  enableProviderUpdateChecks: false,
+  providerInstances: Object.fromEntries(
+    Object.entries(instances).map(([id, instance]) => [
+      id,
+      {
+        driver: instance.driver,
+        ...instance.entry,
+        config: { ...instance.config, binaryPath: program(id) },
+      },
+    ]),
+  ),
+};
+
+const stateOf = (kind: Kind) =>
+  NodePath.join(run, kind === "node" ? NodePath.join("node", "userdata") : "rust-state");
+
+/** Times are the run's own; the folders differ only in the state folder's name. */
+function normalise(kind: Kind, value: unknown): unknown {
+  const state = stateOf(kind);
+  const text = JSON.stringify(value, (key, part: unknown) =>
+    key === "checkedAt" && typeof part === "string" ? "<time>" : part,
+  );
+  return JSON.parse(
+    (text ?? "null")
+      .split(JSON.stringify(state).slice(1, -1))
+      .join("<state>")
+      .split(state.replaceAll("\\", "\\\\\\\\"))
+      .join("<state>"),
+  );
+}
+
+/** How a stand-in was run and what it was told, without ids or order. */
+function journal(kind: Kind, id: string): string[] {
+  const file = program(id).replace(/\.exe$/, ".log.jsonl");
+  if (!NodeFS.existsSync(file)) return [];
+  const lines = NodeFS.readFileSync(file, "utf8")
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const entry = JSON.parse(line) as { in?: Json } & Json;
+      if (entry.in) {
+        const { id: _id, request_id: _request, ...rest } = entry.in;
+        return JSON.stringify(normalise(kind, { in: rest }));
+      }
+      return JSON.stringify(normalise(kind, entry));
+    });
+  NodeFS.rmSync(file);
+  return [...new Set(lines)].toSorted();
+}
+
+interface Seen {
+  readonly providers: Record<string, unknown>;
+  readonly order: string[];
+  readonly journals: Record<string, string[]>;
+  readonly pushed: Record<string, unknown>;
+  readonly invalid: unknown;
+  readonly limits: Record<string, unknown>;
+}
+
+async function see(kind: Kind): Promise<Seen> {
+  const state = stateOf(kind);
+  // The Rust server makes its state folder itself and refuses one it did not.
+  if (kind === "rust") await (await start(kind, 0)).stop();
+  NodeFS.mkdirSync(state, { recursive: true });
+  NodeFS.writeFileSync(NodePath.join(state, "settings.json"), JSON.stringify(settings));
+  const server = await start(kind, 0);
+  try {
+    const socket = await connect(server);
+    const config = socket.send("subscribeServerConfig", {});
+    const refresh = socket.send("server.refreshProviders", {});
+    const [reply] = await socket.until(refresh, (queue) => queue.length > 0, "refresh");
+    // A server that refuses the request lists nothing, which fails below.
+    const listed =
+      (reply as { exit?: { value?: { providers?: Json[] } } }).exit?.value?.providers ?? [];
+    const mine = listed.filter((provider) => String(provider.instanceId) in instances);
+    // The checks of the start and of the request have both finished by now.
+    await sleep(2_000);
+    const events = socket.events(config);
+    const pushedList = events
+      .flatMap((event) =>
+        event.type === "providerStatuses"
+          ? [(event.payload as { providers: Json[] }).providers]
+          : [],
+      )
+      .at(-1);
+    const limits: Record<string, unknown> = {};
+    const asked: ReadonlyArray<readonly [string, string, string]> = [
+      ["project settings", "claudeAgent", "limited"],
+      ["local settings", "claudeAgent", "locally"],
+      ["plain folder", "claudeAgent", "plain"],
+      ["broken settings", "claudeAgent", "broken"],
+      ["trailing comma", "claudeAgent", "comma"],
+      ["comment", "claudeAgent", "comment"],
+      ["launch settings", "claudeLimited", "plain"],
+      ["launch over project", "claudeLimited", "limited"],
+      ["codex", "codex", "limited"],
+      ["unknown instance", "nobody", "limited"],
+      ["blank folder", "claudeAgent", " "],
+    ];
+    for (const [name, instanceId, folder] of asked) {
+      limits[name] = outcomeOf(
+        await socket.call("server.getProviderRuntimeModeLimits", {
+          instanceId,
+          cwd: folder === " " ? folder : NodePath.join(run, folder),
+        }),
+        (value) => (folder === " " && value !== null ? "<refused>" : value),
+      );
+    }
+    const invalid = outcomeOf(
+      await socket.call("server.refreshProviders", { instanceId: 7 }),
+      (value) => (value === null ? null : "<refused>"),
+    );
+    socket.close();
+    return {
+      providers: Object.fromEntries(
+        mine.map((provider) => [String(provider.instanceId), normalise(kind, provider)]),
+      ),
+      order: mine.map((provider) => String(provider.instanceId)),
+      journals: Object.fromEntries(Object.keys(instances).map((id) => [id, journal(kind, id)])),
+      pushed: Object.fromEntries(
+        (pushedList ?? [])
+          .filter((provider) => String(provider.instanceId) in instances)
+          .map((provider) => [String(provider.instanceId), normalise(kind, provider)]),
+      ),
+      invalid,
+      limits,
+    };
+  } finally {
+    await server.stop();
+  }
+}
+
+/** The first differences between two values, by path. */
+function differences(path: string, node: unknown, rust: unknown, found: string[] = []): string[] {
+  if (found.length >= 6) return found;
+  const object = (value: unknown) => value !== null && typeof value === "object";
+  if (object(node) && object(rust) && Array.isArray(node) === Array.isArray(rust)) {
+    const keys = new Set([...Object.keys(node as Json), ...Object.keys(rust as Json)]);
+    for (const key of keys) {
+      differences(`${path}.${key}`, (node as Json)[key], (rust as Json)[key], found);
+    }
+  } else if (node !== rust) {
+    found.push(`${path}: node=${JSON.stringify(node)} rust=${JSON.stringify(rust)}`);
+  }
+  return found;
+}
+
+let passed = 0;
+let failed = 0;
+function check(name: string, node: unknown, rust: unknown) {
+  const found = differences(name, node, rust);
+  if (found.length === 0) {
+    passed++;
+    console.log(`PASS ${name}`);
+  } else {
+    failed++;
+    console.log(`FAIL ${name}\n  ${found.join("\n  ").slice(0, 1_500)}`);
+  }
+}
+
+const node = await see("node");
+const rust = await see("rust");
+for (const id of Object.keys(instances)) {
+  check(`snapshot ${id}`, node.providers[id], rust.providers[id]);
+  check(`pushed ${id}`, node.pushed[id], rust.pushed[id]);
+  if (instances[id]!.scenario) check(`run ${id}`, node.journals[id], rust.journals[id]);
+}
+for (const name of Object.keys(node.limits)) {
+  check(`limits ${name}`, node.limits[name], rust.limits[name]);
+}
+check("order", node.order, rust.order);
+check("refused payload", node.invalid, rust.invalid);
+console.log(`\nProvider status socket comparison: ${passed} passed, ${failed} failed.`);
+process.exit(failed === 0 ? 0 : 1);

@@ -9,6 +9,13 @@
     {
       "bundles": ["desktop"],
       "license": "MIT",
+      "name": "fff-search (file and content search in the server)",
+      "sourceUrl": "https://github.com/dmtrKovalenko/fff.nvim",
+      "noticeFile": "third-party-licenses/fff-search.txt"
+    },
+    {
+      "bundles": ["desktop"],
+      "license": "MIT",
       "name": "Apple Speech engine (adapted from @react-native-ai/apple)",
       "sourceUrl": "https://github.com/callstackincubator/ai",
       "generatedNotices": [
