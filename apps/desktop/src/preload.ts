@@ -247,6 +247,9 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   resolveSshPasswordPrompt: (requestId, password) =>
     ipcRenderer.invoke(IpcChannels.RESOLVE_SSH_PASSWORD_PROMPT_CHANNEL, { requestId, password }),
   getServerExposureState: () => ipcRenderer.invoke(IpcChannels.GET_SERVER_EXPOSURE_STATE_CHANNEL),
+  getServerProgramState: () => ipcRenderer.invoke(IpcChannels.GET_SERVER_PROGRAM_STATE_CHANNEL),
+  setServerProgram: (program) =>
+    ipcRenderer.invoke(IpcChannels.SET_SERVER_PROGRAM_CHANNEL, program),
   setServerExposureMode: (mode) =>
     ipcRenderer.invoke(IpcChannels.SET_SERVER_EXPOSURE_MODE_CHANNEL, mode),
   setTailscaleServeEnabled: (input) =>
