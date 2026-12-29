@@ -145,3 +145,26 @@ it("sends negotiated PCM16 in merged frames and accepts acknowledgements without
   await expect(final).resolves.toBe("hello");
   expect(onText).not.toHaveBeenCalled();
 });
+
+it("hands over the words already received when a provider stream fails", async () => {
+  const socket = new TestSocket();
+  const onError = vi.fn();
+  const stream = openSpeechStream({
+    url: "wss://environment.test/ws/voice",
+    provider: "gemini",
+    options: DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+    signal: new AbortController().signal,
+    canSend: () => true,
+    onText: () => {},
+    onError,
+    createSocket: () => socket as unknown as WebSocket,
+  });
+  socket.dispatchEvent(new Event("open"));
+  socket.receive({ type: "ready" });
+  stream.feed(new Float32Array([0.1]));
+  socket.receive({ type: "update", revision: 1, text: { committed: "we ship", tentative: "now" } });
+  socket.dispatchEvent(new Event("close"));
+
+  expect(onError.mock.calls[0]?.[0]).toMatchObject({ partialTranscript: "we ship now" });
+  await expect(stream.finish()).rejects.toMatchObject({ partialTranscript: "we ship now" });
+});

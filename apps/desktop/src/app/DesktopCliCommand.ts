@@ -355,11 +355,13 @@ export const make = Effect.gen(function* () {
     Effect.mapError(() => fail("Could not read your PATH, so it was left unchanged.")),
   );
   const writeUserPath = (value: string) =>
-    native((store) => store.write(value)).pipe(
-      Effect.catch(() => powershell({ OCEAN_SET: "1", OCEAN_PATH: value })),
-      Effect.asVoid,
-      Effect.mapError(() => fail("Could not update your PATH.")),
-    );
+    environment.leaveSystemAlone
+      ? Effect.fail(fail("This test start leaves your PATH alone."))
+      : native((store) => store.write(value)).pipe(
+          Effect.catch(() => powershell({ OCEAN_SET: "1", OCEAN_PATH: value })),
+          Effect.asVoid,
+          Effect.mapError(() => fail("Could not update your PATH.")),
+        );
 
   const isExecutableFile = Effect.fn("DesktopCliCommand.isExecutableFile")(
     function* (target: string) {
@@ -721,7 +723,8 @@ export const make = Effect.gen(function* () {
 
   const installOnFirstLaunch: DesktopCliCommand["Service"]["installOnFirstLaunch"] = Effect.gen(
     function* () {
-      if (!environment.isPackaged || (yield* exists(firstLaunchMarker))) return;
+      if (!environment.isPackaged || environment.leaveSystemAlone) return;
+      if (yield* exists(firstLaunchMarker)) return;
       // Mark first so a failed or removed install is never retried behind the user's back.
       yield* fs.writeFileString(firstLaunchMarker, "");
       if (!freshInstall) {

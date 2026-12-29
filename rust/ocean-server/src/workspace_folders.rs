@@ -1,0 +1,478 @@
+//! The repositories inside a project folder, read from disk as Node's
+//! `workspace/WorkspaceFolders.ts` finds them, and the folders someone added.
+
+use std::{
+    collections::HashSet,
+    fs,
+    path::{Path, PathBuf},
+};
+
+use serde_json::{Value, json};
+
+use crate::{node_paths, project_file, settings::strip_jsonc_comments_and_trailing_commas};
+
+pub(crate) const MAX_TRACKED: usize = 128;
+const NAME_MAX: usize = 128;
+
+fn real(path: &Path) -> PathBuf {
+    crate::path_safety::canonicalize_strip_verbatim(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// `root` or a path inside it.
+pub(crate) fn within(path: &Path, root: &Path) -> bool {
+    let key = |path: &Path| {
+        let text = path.to_string_lossy().replace('\\', "/");
+        let text = text.trim_end_matches('/').to_string();
+        if cfg!(windows) {
+            text.to_lowercase()
+        } else {
+            text
+        }
+    };
+    let (path, root) = (key(path), key(root));
+    path == root || path.starts_with(&format!("{root}/"))
+}
+
+fn bounded(name: &str) -> String {
+    name.trim()
+        .chars()
+        .take(NAME_MAX)
+        .collect::<String>()
+        .trim_end()
+        .to_string()
+}
+
+fn base_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// The submodule paths a `.gitmodules` file declares, with `/` separators.
+pub(crate) fn gitmodules_paths(text: &str) -> Vec<String> {
+    let lines: Vec<&str> = text
+        .split('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+        .collect();
+    let mut paths: Vec<(String, String)> = Vec::new();
+    let mut section: Option<String> = None;
+    let mut index = 0;
+    while index < lines.len() {
+        let mut rest = lines[index];
+        // Git allows a key, or another section, after a header on one line.
+        while let Some(inner) = rest.trim_start().strip_prefix('[') {
+            let mut quoted = false;
+            let mut escaped = false;
+            let Some(end) = inner.char_indices().find_map(|(at, c)| {
+                if escaped {
+                    escaped = false;
+                } else if c == '\\' && quoted {
+                    escaped = true;
+                } else if c == '"' {
+                    quoted = !quoted;
+                } else if c == ']' && !quoted {
+                    return Some(at);
+                }
+                None
+            }) else {
+                break;
+            };
+            section = submodule_name(&inner[..end]);
+            rest = &inner[end + 1..];
+        }
+        let entry = rest.trim_start().split_once('=').filter(|(key, _)| {
+            let key = key.trim_end();
+            key.starts_with(|c: char| c.is_ascii_alphabetic())
+                && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        });
+        if let Some((key, raw)) = entry {
+            // Git drops unquoted blanks at either end, ends at an unquoted
+            // comment and joins a line that ends in a backslash.
+            let mut raw: Vec<char> = raw.chars().collect();
+            let mut value = String::new();
+            let mut blank = String::new();
+            let mut quoted = false;
+            let mut at = 0;
+            while at < raw.len() {
+                let c = raw[at];
+                at += 1;
+                if !quoted && matches!(c, ' ' | '\t' | '\r') {
+                    if !value.is_empty() {
+                        blank.push(c);
+                    }
+                    continue;
+                }
+                if !quoted && (c == '#' || c == ';') {
+                    break;
+                }
+                value.push_str(&blank);
+                blank.clear();
+                if c == '"' {
+                    quoted = !quoted;
+                } else if c != '\\' {
+                    value.push(c);
+                } else if at == raw.len() {
+                    index += 1;
+                    raw.extend(lines.get(index).copied().unwrap_or_default().chars());
+                } else {
+                    let next = raw[at];
+                    at += 1;
+                    value.push(match next {
+                        'n' => '\n',
+                        't' => '\t',
+                        'b' => '\u{8}',
+                        other => other,
+                    });
+                }
+            }
+            if let Some(name) = &section
+                && key.trim_end().eq_ignore_ascii_case("path")
+            {
+                let value = value.trim_end_matches('/').to_string();
+                match paths.iter_mut().find(|(known, _)| known == name) {
+                    Some(found) => found.1 = value,
+                    None => paths.push((name.clone(), value)),
+                }
+            }
+        }
+        index += 1;
+    }
+    paths
+        .into_iter()
+        .map(|(_, path)| path)
+        .filter(|path| !path.is_empty())
+        .collect()
+}
+
+/// `submodule.name`, `submodule "name"` or both.
+fn submodule_name(header: &str) -> Option<String> {
+    let rest = header
+        .get(..9)
+        .filter(|start| start.eq_ignore_ascii_case("submodule"))
+        .map(|_| &header[9..])?;
+    let (dotted, rest) = match rest.strip_prefix('.') {
+        Some(rest) => {
+            let end = rest
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '-'))
+                .unwrap_or(rest.len());
+            (Some(rest[..end].to_lowercase()), &rest[end..])
+        }
+        None => (None, rest),
+    };
+    let quoted = if rest.is_empty() {
+        None
+    } else {
+        let inner = rest.trim_start().strip_prefix('"')?.strip_suffix('"')?;
+        if inner.len() + 2 > rest.len() || !rest.starts_with(char::is_whitespace) {
+            return None;
+        }
+        let mut name = String::new();
+        let mut chars = inner.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => name.push(chars.next()?),
+                '"' => return None,
+                other => name.push(other),
+            }
+        }
+        Some(name)
+    };
+    match (dotted, quoted) {
+        (Some(dotted), Some(quoted)) => Some(format!("{dotted}.{quoted}")),
+        (dotted, quoted) => dotted.or(quoted),
+    }
+}
+
+/// Only a regular file is read.
+fn read_file(path: &Path) -> Option<String> {
+    fs::metadata(path)
+        .ok()
+        .filter(fs::Metadata::is_file)
+        .and_then(|_| fs::read_to_string(path).ok())
+}
+
+fn declared(folder: &Path) -> Vec<String> {
+    read_file(&folder.join(".gitmodules"))
+        .map(|text| gitmodules_paths(&text))
+        .unwrap_or_default()
+}
+
+/// Whether a folder above declares this one as its submodule.
+fn declared_submodule(folder: &Path) -> bool {
+    let Some(parent) = folder
+        .ancestors()
+        .skip(1)
+        .find(|parent| parent.join(".git").exists())
+    else {
+        return false;
+    };
+    let Ok(relative) = folder.strip_prefix(parent) else {
+        return false;
+    };
+    declared(parent).contains(&relative.to_string_lossy().replace('\\', "/"))
+}
+
+/// Whether the folder has a history of its own: not a linked worktree or a
+/// submodule of another repository.
+fn owns_history(folder: &Path) -> bool {
+    let git = folder.join(".git");
+    let Ok(meta) = fs::metadata(&git) else {
+        return false;
+    };
+    if meta.is_dir() {
+        return true;
+    }
+    // Git itself only reads gitfiles up to 1 MiB.
+    if !meta.is_file() || meta.len() > 1024 * 1024 {
+        return false;
+    }
+    let Some(target) = fs::read_to_string(&git).ok().and_then(|text| {
+        let target = text
+            .strip_prefix("gitdir: ")?
+            .trim_end_matches(['\r', '\n']);
+        (!target.is_empty()).then(|| target.to_string())
+    }) else {
+        return false;
+    };
+    let checkout = real(folder);
+    let git_dir = node_paths::resolve(&checkout, &target);
+    // A linked worktree's metadata names the repository that owns its history.
+    if git_dir.join("commondir").exists() {
+        return false;
+    }
+    git_dir.join("HEAD").is_file()
+        && git_dir.join("objects").is_dir()
+        && git_dir.join("refs").is_dir()
+        && !declared_submodule(&checkout)
+}
+
+/// Folders to look into, links included, in name order.
+fn folder_names(folder: &Path, hidden: bool) -> Option<Vec<String>> {
+    let mut names: Vec<String> = fs::read_dir(folder)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| !kind.is_file()))
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| {
+            name != ".git" && name != "node_modules" && (hidden || !name.starts_with('.'))
+        })
+        .collect();
+    names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    Some(names)
+}
+
+/// The folders the first `.code-workspace` file that reads lists.
+fn listed(root: &Path) -> Vec<(PathBuf, String)> {
+    let mut files: Vec<String> = fs::read_dir(root)
+        .map(|found| {
+            found
+                .filter_map(Result::ok)
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .filter(|name| name.ends_with(".code-workspace"))
+                .collect()
+        })
+        .unwrap_or_default();
+    files.sort();
+    for name in files {
+        let Some(text) = read_file(&root.join(name)) else {
+            continue;
+        };
+        let Ok(document) =
+            serde_json::from_str::<Value>(&strip_jsonc_comments_and_trailing_commas(&text))
+        else {
+            continue;
+        };
+        let Some(folders) = document["folders"].as_array() else {
+            continue;
+        };
+        return folders
+            .iter()
+            .filter_map(|folder| {
+                let path = folder["path"].as_str().filter(|path| !path.is_empty())?;
+                let resolved = node_paths::resolve(root, path);
+                if resolved.to_string_lossy() != resolved.to_string_lossy().trim() {
+                    return None;
+                }
+                let given = bounded(folder["name"].as_str().unwrap_or_default());
+                let name = if given.is_empty() {
+                    bounded(&base_name(&resolved))
+                } else {
+                    given
+                };
+                Some((resolved, name))
+            })
+            .collect();
+    }
+    Vec::new()
+}
+
+/// A folder the server found, as the project stores it.
+fn discovered(path: &Path, name: &str) -> Value {
+    json!({"path": path.to_string_lossy(), "name": name, "discovered": true})
+}
+
+/// The repositories inside the project folder, less those its `ocean.json`
+/// leaves out. A folder outside it is never found this way, since tracking one
+/// grants agents a place they could not reach before.
+pub(crate) fn discover(root: &Path) -> Vec<Value> {
+    let ignored: Vec<PathBuf> = read_file(&root.join("ocean.json"))
+        .map(|text| project_file::ignored_repositories(&text))
+        .unwrap_or_default()
+        .iter()
+        .map(|entry| node_paths::resolve(root, entry))
+        .collect();
+    let dropped = |folder: &Path| ignored.iter().any(|entry| within(folder, entry));
+    if ignored.iter().any(|entry| within(root, entry)) {
+        return Vec::new();
+    }
+    let Some(names) = folder_names(root, true) else {
+        return Vec::new();
+    };
+    // Mix clones its git dependencies into `deps`.
+    let mix = root.join("mix.exs").exists();
+    let mut children: Vec<(PathBuf, String)> = Vec::new();
+    for name in names.iter().filter(|name| !mix || *name != "deps") {
+        let folder = root.join(name);
+        let has_git = folder.join(".git").exists();
+        if has_git && owns_history(&folder) {
+            children.push((folder, bounded(name)));
+            continue;
+        }
+        if has_git || name.starts_with('.') {
+            continue;
+        }
+        // Wrappers keep repositories under folders such as `src` or `packages`.
+        for nested in folder_names(&folder, false).unwrap_or_default() {
+            let nested = folder.join(nested);
+            if owns_history(&nested) {
+                let name = bounded(&base_name(&nested));
+                children.push((nested, name));
+            }
+        }
+    }
+    let submodules = declared(root);
+    let real_root = real(root);
+    let mut seen = HashSet::new();
+    let mut found = Vec::new();
+    for (folder, name) in listed(root).into_iter().chain(children) {
+        let actual = real(&folder);
+        // The folder itself and its parents are never tracked, however a link
+        // names them.
+        if within(&real_root, &actual) || !seen.insert(actual.to_string_lossy().to_lowercase()) {
+            continue;
+        }
+        let relative = folder
+            .strip_prefix(root)
+            .map(|path| path.to_string_lossy().replace('\\', "/"));
+        if relative.is_ok_and(|relative| submodules.contains(&relative)) {
+            continue;
+        }
+        // A link to a repository elsewhere is not inside the project, and a
+        // worktree a workspace file lists follows another repository.
+        if folder.join(".git").exists()
+            && !dropped(&folder)
+            && owns_history(&folder)
+            && within(&actual, &real_root)
+        {
+            found.push(discovered(&folder, &name));
+        }
+    }
+    found
+}
+
+/// The found repositories, then the folders someone added, which keep their
+/// place when both do not fit.
+pub(crate) fn merge(found: Vec<Value>, tracked: &[Value]) -> Vec<Value> {
+    let paths: HashSet<&str> = found.iter().filter_map(|f| f["path"].as_str()).collect();
+    let added: Vec<Value> = tracked
+        .iter()
+        .filter(|folder| {
+            folder["discovered"] != true
+                && folder["path"]
+                    .as_str()
+                    .is_some_and(|path| !paths.contains(path))
+        })
+        .take(MAX_TRACKED)
+        .cloned()
+        .collect();
+    let room = MAX_TRACKED - added.len();
+    found.into_iter().take(room).chain(added).collect()
+}
+
+/// `normalizeTrackedFolders`: the added folders checked. `known` are those
+/// already tracked, which may have gone missing since.
+pub(crate) fn normalize_added(
+    root: &Path,
+    folders: &[Value],
+    known: &[Value],
+) -> Result<Vec<Value>, String> {
+    let real_root = real(root);
+    let mut normalized: Vec<Value> = Vec::new();
+    let mut seen = HashSet::new();
+    for folder in folders.iter().filter(|folder| folder["discovered"] != true) {
+        let written = folder["path"].as_str().unwrap_or_default();
+        if !Path::new(written).is_absolute() {
+            return Err(format!(
+                "Tracked folder '{written}' must be an absolute path."
+            ));
+        }
+        let path = node_paths::resolve(root, written);
+        let actual = real(&path);
+        if within(root, &path) || within(&real_root, &actual) {
+            let own = path == root || actual == real_root;
+            return Err(if own {
+                "The project's own folder is always part of it; track other folders.".to_string()
+            } else {
+                format!(
+                    "Tracked folder '{}' contains the project's own folder.",
+                    path.display()
+                )
+            });
+        }
+        if !seen.insert(actual) {
+            return Err(format!(
+                "Tracked folder '{}' is listed twice.",
+                path.display()
+            ));
+        }
+        normalized.push(json!({
+            "path": path.to_string_lossy(),
+            "name": folder["name"].as_str().unwrap_or_default().trim(),
+        }));
+    }
+    if normalized.len() > MAX_TRACKED {
+        return Err(format!(
+            "A project tracks at most {MAX_TRACKED} added folders; {} were given.",
+            normalized.len()
+        ));
+    }
+    for folder in &normalized {
+        let path = folder["path"].as_str().unwrap_or_default();
+        if !known.iter().any(|known| known["path"] == path) && !Path::new(path).is_dir() {
+            return Err(format!("'{path}' is not a folder on this machine."));
+        }
+    }
+    Ok(normalized)
+}
+
+/// Whether a project works in repositories besides its own folder.
+pub(crate) fn has_repositories(tracked: &Value) -> bool {
+    tracked.as_array().is_some_and(|folders| {
+        folders.iter().any(|folder| {
+            folder["path"]
+                .as_str()
+                .is_some_and(|path| Path::new(path).join(".git").exists())
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::gitmodules_paths;
+
+    #[test]
+    fn reads_submodule_paths_as_git_does() {
+        let text = "[submodule \"a b\"] path = one # note\n[submodule.Two]\n\tPath = \"t ; w\" \n[other]\npath = no\n";
+        assert_eq!(gitmodules_paths(text), ["one", "t ; w"]);
+    }
+}
