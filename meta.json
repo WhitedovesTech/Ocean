@@ -1,0 +1,16 @@
+{
+  "sourceCommit": "0195ad1e80b82db6ad047f0b1fb889108c6ffccf",
+  "branch": "ci/rust-small",
+  "runId": "52833498880",
+  "runNumber": "75",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/52833498880",
+  "shortRun": true,
+  "scriptCount": 1,
+  "checkResult": "skipped",
+  "buildResult": "success",
+  "status": "passed",
+  "failedScripts": [],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-30T20:38:51.144Z"
+}
