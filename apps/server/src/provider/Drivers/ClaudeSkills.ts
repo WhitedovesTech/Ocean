@@ -12,7 +12,7 @@ import { SKILL_MENTION_PATTERN } from "@ocean/shared/composerInlineTokens";
 
 import { expandHomePath } from "@ocean/provider-core/server/pathExpansion";
 
-import { claudeAccountConfigPath, readClaudeOauthAccount } from "../claudeResetCredits.ts";
+import { claudeAccountConfigPath, readClaudeOauthAccount } from "../claudeAccount.ts";
 import { parseGitfileTarget } from "../../project/worktreeContainer.ts";
 import { quoteColonPlainScalars, quoteSpecialValues } from "./skillFrontmatter.ts";
 

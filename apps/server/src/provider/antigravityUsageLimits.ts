@@ -8,10 +8,8 @@ import * as HostProcess from "@ocean/shared/HostProcess";
 import { compareSemverVersions } from "@ocean/shared/semver";
 import { resolveSpawnCommand } from "@ocean/shared/shell";
 import { sortUsageWindows } from "@ocean/shared/usageLimits";
-import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -61,9 +59,6 @@ const UsageOutput = Schema.Struct({
   }),
 });
 const decodeUsageOutput = Schema.decodeUnknownOption(Schema.fromJsonString(UsageOutput));
-const decodeTokenEmail = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ id_token_email: Schema.optional(Schema.String) })),
-);
 
 const WINDOWS: Record<
   string,
@@ -140,7 +135,6 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   >;
 }) {
   const fs = yield* FileSystem.FileSystem;
-  const digest = yield* Digest.Digest;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const platform = yield* HostProcess.Platform;
@@ -157,15 +151,10 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     if (allowUnified && (yield* fs.exists(path.join(profile, marker)))) return unified;
     return (yield* fs.exists(path.join(profile, legacy))) ? legacy : undefined;
   });
-  const tokenIdentity = Effect.fn("AntigravityUsage.tokenIdentity")(function* (file: string) {
-    const text = yield* fs.readFileString(file);
-    // The CLI can report an address absent from the file. Keep it only for these exact contents.
-    const fingerprint = Hex.encode(
-      yield* digest.digest(Digest.sha256, new TextEncoder().encode(text)),
-    );
-    const email =
-      Option.getOrUndefined(decodeTokenEmail(text))?.id_token_email?.trim() || undefined;
-    return { email, fingerprint };
+  // The sign-in file is never read: its size and time say whether it was replaced.
+  const tokenFingerprint = Effect.fn("AntigravityUsage.tokenFingerprint")(function* (file: string) {
+    const info = yield* fs.stat(file);
+    return `${info.size}:${Option.getOrUndefined(info.mtime)?.getTime() ?? 0}`;
   });
   let lastRead:
     | {
@@ -216,10 +205,10 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     const dir = path.join(usageHome, ".gemini", "antigravity-cli");
     yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 });
     const copy = path.join(dir, token);
+    const fingerprint = yield* tokenFingerprint(path.join(profile, token));
     yield* fs.copyFile(path.join(profile, token), copy);
     yield* fs.chmod(copy, 0o600);
     if (token === unified) yield* fs.writeFileString(path.join(dir, marker), "");
-    const stored = yield* tokenIdentity(copy);
     const env = antigravityUsageEnvironment(platform, input.environment, usageHome, caBundlePath);
     const args = ["--log-file", logFile, "usage", "--json"];
     const resolved = yield* resolveSpawnCommand(executable.executablePath, args, { env });
@@ -241,11 +230,10 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       { concurrency: "unbounded" },
     );
 
-    // The CLI used a private copy. A session may have replaced the original while it ran,
-    // even when neither credential carries an email.
+    // The CLI used a private copy. A session may have replaced the original while it ran.
     if (
       (yield* activeToken) !== token ||
-      (yield* tokenIdentity(path.join(profile, token))).fingerprint !== stored.fingerprint
+      (yield* tokenFingerprint(path.join(profile, token))) !== fingerprint
     ) {
       lastRead = undefined;
       return yield* Effect.fail("credentialChanged" as const);
@@ -254,15 +242,14 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       const limits = antigravityUsageOutputToLimits(stdout.text, checkedAt);
       if (!limits.windows.length) return limits;
 
-      // The JSON omits identity; prefer this invocation's auth log over a token file without an email.
+      // The JSON omits identity, so the address is the one this run's sign-in logged.
       const log = yield* collectUint8StreamText({
         stream: fs.stream(logFile, { bytesToRead: 256 * 1024 }),
       }).pipe(Effect.orElseSucceed(() => undefined));
-      const email =
-        log?.text.match(
-          /server_oauth\.go:\d+\] applyAuthResult: email=([^,\s@]+@[^,\s@]+), authMethod=/u,
-        )?.[1] ?? stored.email;
-      lastRead = { token, fingerprint: stored.fingerprint, email };
+      const email = log?.text.match(
+        /server_oauth\.go:\d+\] applyAuthResult: email=([^,\s@]+@[^,\s@]+), authMethod=/u,
+      )?.[1];
+      lastRead = { token, fingerprint, email };
       return { ...limits, cliEmail: email };
     }
     if (/please sign in/i.test(stderr.text)) {
@@ -310,10 +297,10 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       if (input.authMethod !== "oauth-personal" && input.authMethod !== "oauth-business")
         return undefined;
       const token = yield* activeToken;
-      const stored = token ? yield* tokenIdentity(path.join(profile, token)) : undefined;
-      return lastRead && lastRead.token === token && lastRead.fingerprint === stored?.fingerprint
+      const fingerprint = token ? yield* tokenFingerprint(path.join(profile, token)) : undefined;
+      return lastRead && lastRead.token === token && lastRead.fingerprint === fingerprint
         ? lastRead.email
-        : stored?.email;
+        : undefined;
     }).pipe(Effect.orElseSucceed(() => undefined)),
     clear: Effect.gen(function* () {
       lastRead = undefined;

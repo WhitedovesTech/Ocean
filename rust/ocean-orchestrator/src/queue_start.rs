@@ -1,0 +1,521 @@
+//! Starting the next queued message (`startNextQueuedRun`). It is not a command:
+//! it writes after `queue.resume` or `queued-run.start` commits.
+
+use serde_json::{Map, Value, json};
+
+use crate::{
+    Env, PendingEffect, PendingEvent, Plan, Refusal, State, ids, limits,
+    messages::{
+        Delivery, checkpoint_cwd, model_switch_since,
+        queue_switch::{self, QueuedSwitch},
+        work_started_at,
+    },
+    not_supported,
+    rules::*,
+    state::Table,
+};
+
+/// Why the queue is being started.
+#[derive(Debug, Default, Clone)]
+pub struct QueueStart<'a> {
+    /// The run a user asked to start now.
+    pub queued_run_id: Option<&'a str>,
+    /// A person asked for the queue to run.
+    pub user_started: bool,
+    /// The run whose end starts the queue.
+    pub ended_run_id: Option<&'a str>,
+    /// The run whose failure starts the queue.
+    pub failed_run_id: Option<&'a str>,
+    /// The latest executed run is the one that just ended.
+    pub latest_run_ended: bool,
+}
+
+/// Holds every queued message until the user resumes. Buffered provider wakes
+/// and fresh scheduled runs would be exempt; neither is ported.
+fn hold_queue(
+    runs: &[Value],
+    messages: &[Value],
+    thread_id: &str,
+    env: &mut Env<'_>,
+) -> Result<Plan, Refusal> {
+    let queued: Vec<&Value> = runs
+        .iter()
+        .filter(|run| text(run, "status") == "queued")
+        .collect();
+    if queued.iter().any(|run| {
+        flag(run, "freshContext")
+            || by_id(messages, text(run, "userMessageId"))
+                .is_some_and(is_buffered_provider_notification)
+    }) {
+        return Err(not_supported(
+            "holding a queue with notifications or fresh runs",
+        ));
+    }
+    let now = env.now_iso();
+    let events = queued
+        .into_iter()
+        .map(|run| {
+            let mut payload = run.clone();
+            payload["queueHeld"] = json!(true);
+            PendingEvent {
+                event_id: format!("event:{}", env.ids.uuid_v7()),
+                thread_id: thread_id.to_string(),
+                event_type: "run.updated".to_string(),
+                occurred_at: now.clone(),
+                payload,
+                run_id: Some(text(run, "id").to_string()),
+                node_id: None,
+                driver: None,
+                provider_instance_id: Some(text(run, "providerInstanceId").to_string()),
+                raw_event_id: None,
+                cleanup: None,
+            }
+        })
+        .collect();
+    Ok(Plan {
+        events,
+        ..Plan::default()
+    })
+}
+
+/// What the start writes, or nothing when the queue cannot start yet.
+pub fn start_next_queued_run(
+    state: &dyn State,
+    thread_id: &str,
+    options: &QueueStart<'_>,
+    env: &mut Env<'_>,
+) -> Result<Plan, Refusal> {
+    let mut plan = queued_start(state, thread_id, options, env)?;
+    crate::delegated_delivery::as_notices(state, &mut plan)?;
+    Ok(plan)
+}
+
+fn queued_start(
+    state: &dyn State,
+    thread_id: &str,
+    options: &QueueStart<'_>,
+    env: &mut Env<'_>,
+) -> Result<Plan, Refusal> {
+    let nothing = Ok(Plan::default());
+    let Some(thread) = state.thread(thread_id)? else {
+        return nothing;
+    };
+    let stored_runs = state.rows(thread_id, Table::Runs)?;
+    let waiting = stored_runs
+        .iter()
+        .any(|run| text(run, "status") == "queued" && !flag(run, "queueHeld"));
+    if set(&thread, "archivedAt")
+        || set(&thread, "deletedAt")
+        || !waiting
+        || stored_runs.iter().any(is_active_run)
+    {
+        return nothing;
+    }
+    let runs = hold_run_awaiting_capture(state, stored_runs)?;
+    if runs.iter().any(is_active_run)
+        || thread
+            .get("handoff")
+            .is_some_and(|h| !h.is_null() && text(h, "state") != "failed")
+    {
+        return nothing;
+    }
+    let messages = state.rows(thread_id, Table::Messages)?;
+    let run = match options.queued_run_id {
+        Some(id) => by_id(&runs, id).filter(|run| text(run, "status") == "queued"),
+        None => queued_runs_in_delivery_order(&runs, &messages)
+            .into_iter()
+            .find(|run| !flag(run, "queueHeld")),
+    };
+    let Some(run) = run else {
+        return nothing;
+    };
+    let message = by_id(&messages, text(run, "userMessageId"))
+        .ok_or_else(|| not_supported("a queued run without its message"))?;
+    if has_unported_notification(message) {
+        return Err(not_supported(
+            "starting a queued task result or launch notice",
+        ));
+    }
+    if text(message, "text").trim_start().starts_with("/goal") {
+        return Err(not_supported("goal commands"));
+    }
+    let follows_current = follows_current_conversation(Some(message));
+    let selection = if follows_current {
+        thread["modelSelection"].clone()
+    } else {
+        run["modelSelection"].clone()
+    };
+    let instance_id = text(&selection, "instanceId").to_string();
+    let turn_items = state.rows(thread_id, Table::TurnItems)?;
+    // A limited provider would fail and consume every waiting message.
+    if usage_limit_holds_queue(
+        &runs,
+        &turn_items,
+        &state.rows(thread_id, Table::ProviderSessions)?,
+        &instance_id,
+        (!options.user_started).then_some(env.now_ms),
+    ) {
+        return nothing;
+    }
+    // Waits without a hold: lowering the thread's mode starts the queue again.
+    if env.settings.ceiling.as_ref().is_some_and(|ceiling| {
+        limits::above(text(&thread, "runtimeMode"), &ceiling.max_runtime_mode)
+    }) {
+        return nothing;
+    }
+    let latest = latest_executed_run(&runs);
+    let latest_id = latest.map(|run| text(run, "id"));
+    let ended_run_id = if options.latest_run_ended {
+        latest_id
+    } else {
+        options.ended_run_id
+    };
+    let failed_run_id = match latest {
+        Some(run) if options.latest_run_ended && text(run, "status") == "failed" => latest_id,
+        _ => options.failed_run_id,
+    };
+    let worktree_missing = ended_run_id.is_some()
+        && latest_id == ended_run_id
+        && latest.is_some_and(|run| {
+            !set(run, "startedAt")
+                && run
+                    .get("workspacePreparation")
+                    .is_some_and(|p| text(p, "type") == "worktree")
+        })
+        && !set(&thread, "worktreePath");
+    let provider_failed = latest.is_some_and(|run| {
+        Some(text(run, "id")) == failed_run_id
+            && text(run, "providerInstanceId") == instance_id
+            && latest_root_failure(run, &turn_items)
+                .is_some_and(|failure| text(failure, "class") != "validation_error")
+    });
+    if worktree_missing
+        || provider_failed
+        || limits::provider_disabled(env, text(&thread, "projectId"), &instance_id)
+    {
+        return hold_queue(&runs, &messages, thread_id, env);
+    }
+    if set(run, "freshContext") {
+        return Err(not_supported("starting a fresh session"));
+    }
+    if text(&thread, "historyOrigin") == "v1_import"
+        && !runs.iter().any(|run| text(run, "status") == "completed")
+    {
+        return Err(not_supported(
+            "starting an imported thread's queued message",
+        ));
+    }
+    if state
+        .rows(thread_id, Table::ContextTransfers)?
+        .iter()
+        .any(|transfer| text(transfer, "status") == "pending")
+    {
+        return Err(not_supported("a fork or merge-back still being applied"));
+    }
+    let mut run_now = run.clone();
+    run_now["modelSelection"] = selection.clone();
+    run_now["providerInstanceId"] = json!(instance_id);
+
+    // A run that started while this one waited takes the earlier place.
+    let ordinal_of_run = int(run, "ordinal");
+    let started_ahead = runs.iter().any(|other| {
+        text(other, "status") != "queued"
+            && int(other, "ordinal") > ordinal_of_run
+            && turn_items.iter().any(|item| {
+                matches!(text(item, "type"), "user_message" | "notification")
+                    && text(item, "runId") == text(other, "id")
+            })
+    });
+    let ordinal = if started_ahead {
+        next_run_ordinal(&runs)
+    } else {
+        ordinal_of_run
+    };
+    let run_id = text(run, "id");
+    let root_node_id = opt_text(run, "rootNodeId");
+    let attempt_id = opt_text(run, "activeAttemptId");
+    let provider_thread_id = opt_text(run, "providerThreadId");
+    let (Some(root_node_id), Some(attempt_id), Some(provider_thread_id)) =
+        (root_node_id, attempt_id, provider_thread_id)
+    else {
+        return Err(not_supported("a queued run without its execution records"));
+    };
+    let nodes = state.rows(thread_id, Table::Nodes)?;
+    let attempts = state.rows(thread_id, Table::Attempts)?;
+    let provider_threads = state.rows(thread_id, Table::ProviderThreads)?;
+    let scopes = state.rows(thread_id, Table::CheckpointScopes)?;
+    let root_node = by_id(&nodes, root_node_id);
+    let attempt = by_id(&attempts, attempt_id);
+    let stored_thread = by_id(&provider_threads, provider_thread_id);
+    let (Some(root_node), Some(attempt), Some(stored_thread)) = (root_node, attempt, stored_thread)
+    else {
+        return Err(not_supported("a queued run without its execution records"));
+    };
+    let stored_scope = by_id(&scopes, text(root_node, "checkpointScopeId"));
+    // Node holds back a start while the thread's rewind is still running.
+    if let Some(rewind) = opt_text(&thread, "rollbackRequestId")
+        && state.command_has_unsettled_effect(rewind)?
+    {
+        return Err(not_supported("starting the queue around a rewind"));
+    }
+
+    // A queued message that follows the conversation moves to its active session.
+    let active_thread = by_id(&provider_threads, text(&thread, "activeProviderThreadId"));
+    if runs.iter().any(|r| flag(r, "freshContext")) {
+        return Err(not_supported("starting the queue after a fresh session"));
+    }
+    let switches = active_thread.is_some_and(|p| text(p, "providerInstanceId") != instance_id)
+        || text(stored_thread, "providerInstanceId") != instance_id
+        || runs.iter().any(|other| {
+            text(other, "status") != "queued" && text(other, "providerInstanceId") != instance_id
+        });
+    let target = match active_thread {
+        Some(active) if follows_current => active,
+        _ => stored_thread,
+    };
+
+    let info = env
+        .providers
+        .get(&instance_id)
+        .ok_or_else(|| not_supported("a provider instance that is not registered"))?;
+    let now = env.now_iso();
+    let cwd = match stored_scope {
+        Some(scope) if opt_text(scope, "cwd") == opt_text(&thread, "worktreePath") => {
+            text(scope, "cwd").to_string()
+        }
+        _ => checkpoint_cwd(state, env, &thread)?
+            .ok_or_else(|| not_supported("a thread whose workspace folder is unknown"))?,
+    };
+    // The thread may have moved between worktree and checkout while this waited.
+    let reusable_scope = stored_scope.filter(|scope| text(scope, "cwd") == cwd);
+    let target_id = text(target, "id").to_string();
+    let scope = match reusable_scope {
+        Some(scope) => scope.clone(),
+        None => json!({
+            "id": ids::checkpoint_scope(thread_id, "root"),
+            "threadId": thread_id,
+            "runId": run_id,
+            "nodeId": root_node_id,
+            "parentScopeId": null,
+            "providerThreadId": target_id,
+            "kind": "root_run",
+            "ordinalWithinParent": 0,
+            "advancesAppRunCount": true,
+            "cwd": cwd,
+            "createdAt": now,
+        }),
+    };
+    let session_id = match opt_text(target, "providerSessionId") {
+        Some(id) => id.to_string(),
+        None if info
+            .capabilities
+            .get("sessions")
+            .is_some_and(|s| flag(s, "supportsMultipleProviderThreadsPerSession")) =>
+        {
+            ids::shared_provider_session(&instance_id)
+        }
+        None => ids::thread_provider_session(&instance_id, thread_id, &env.ids.uuid_v4()),
+    };
+    let mut provider_thread = target.clone();
+    provider_thread["providerSessionId"] = json!(session_id);
+    if text(target, "status") != "error" {
+        provider_thread["status"] = json!("not_loaded");
+    }
+    if !set(target, "firstRunOrdinal") {
+        provider_thread["firstRunOrdinal"] = json!(ordinal);
+    }
+    provider_thread["lastRunOrdinal"] = json!(ordinal);
+    provider_thread["updatedAt"] = json!(now);
+
+    // A queued send after an interrupted turn, or one released from a hold, was
+    // asked for by name.
+    let delivery = match ended_run_id {
+        Some(ended)
+            if !flag(run, "queueHeld")
+                && !turn_items.iter().any(|item| {
+                    text(item, "type") == "run_interrupt_request"
+                        && text(item, "status") == "completed"
+                        && text(item, "runId") == ended
+                }) =>
+        {
+            Delivery::AutomaticQueue
+        }
+        _ => Delivery::ExplicitQueue,
+    };
+    if switches {
+        return queue_switch::start(
+            state,
+            env,
+            QueuedSwitch {
+                thread: &thread,
+                run,
+                message,
+                selection: &selection,
+                ordinal,
+                delivery,
+                cwd: &cwd,
+                scope: reusable_scope,
+            },
+        );
+    }
+    let subagents = state.rows(thread_id, Table::Subagents)?;
+    let mut starting = run_now.clone();
+    starting["providerThreadId"] = json!(target_id);
+    starting["ordinal"] = json!(ordinal);
+    starting["status"] = json!("starting");
+    starting["queuePosition"] = Value::Null;
+    starting["startedAt"] = Value::Null;
+    starting["contextHandoffId"] = Value::Null;
+    if let Some(started) = work_started_at(&runs, &subagents, message, delivery) {
+        starting["workStartedAt"] = started;
+    }
+
+    let message_id = text(message, "id");
+    let existing = turn_items.iter().find(|item| {
+        text(item, "type") == "user_message"
+            && text(item, "runId") == run_id
+            && text(item, "messageId") == message_id
+    });
+    let mut item = match existing {
+        Some(item) => item.clone(),
+        None => {
+            let mut item = json!({
+                "id": ids::user_turn_item(message_id),
+                "threadId": thread_id,
+                "runId": run_id,
+                "nodeId": root_node_id,
+                "providerThreadId": target_id,
+                "providerTurnId": null,
+                "nativeItemRef": null,
+                "parentItemId": null,
+                "ordinal": ordinal * 100,
+                "status": "completed",
+                "title": null,
+                "type": "user_message",
+                "messageId": message_id,
+                "text": message["text"],
+                "attachments": message["attachments"],
+                "createdBy": message["createdBy"],
+                "creationSource": message["creationSource"],
+            });
+            let extra: Map<String, Value> = [
+                "context",
+                "scheduledTaskId",
+                "senderThreadId",
+                "linkedSender",
+                "idleCompaction",
+            ]
+            .iter()
+            .filter_map(|key| {
+                message
+                    .get(*key)
+                    .map(|value| ((*key).to_string(), value.clone()))
+            })
+            .collect();
+            if let Some(object) = item.as_object_mut() {
+                object.extend(extra);
+            }
+            item
+        }
+    };
+    item["providerThreadId"] = json!(target_id);
+    item["inputIntent"] = json!("queued_turn");
+    item["status"] = json!("completed");
+    item["startedAt"] = json!(now);
+    item["completedAt"] = json!(now);
+    item["updatedAt"] = json!(now);
+    if let Some(switch) = model_switch_since(&runs, &turn_items, &selection, None) {
+        item["modelSwitch"] = switch;
+    }
+
+    // Node allocates the effect's unique part before the events' ids.
+    let effect_nonce = env.ids.uuid_v7();
+    let mut plan = Plan::default();
+    let mut event = |env: &mut Env<'_>,
+                     event_type: &str,
+                     run_id: Option<&str>,
+                     node_id: Option<&str>,
+                     payload: Value| {
+        plan.events.push(PendingEvent {
+            event_id: format!("event:{}", env.ids.uuid_v7()),
+            thread_id: thread_id.to_string(),
+            event_type: event_type.to_string(),
+            occurred_at: env.now_iso(),
+            payload,
+            run_id: run_id.map(str::to_string),
+            node_id: node_id.map(str::to_string),
+            driver: None,
+            provider_instance_id: Some(instance_id.clone()),
+            raw_event_id: None,
+            cleanup: None,
+        });
+    };
+    if !model_selections_equal(&thread["modelSelection"], &selection) {
+        let mut payload = thread.clone();
+        payload["providerInstanceId"] = json!(instance_id);
+        payload["modelSelection"] = selection.clone();
+        payload["updatedAt"] = json!(now);
+        let kind = if instance_id == text(&thread, "providerInstanceId") {
+            "thread.model-selection-updated"
+        } else {
+            "thread.provider-switched"
+        };
+        event(env, kind, None, None, payload);
+    }
+    if reusable_scope.is_none()
+        || text(stored_thread, "id") != target_id
+        || text(attempt, "providerInstanceId") != instance_id
+    {
+        let mut scope_payload = scope.clone();
+        scope_payload["providerThreadId"] = json!(target_id);
+        event(
+            env,
+            "checkpoint-scope.created",
+            Some(run_id),
+            Some(root_node_id),
+            scope_payload,
+        );
+        let mut node = root_node.clone();
+        node["providerThreadId"] = json!(target_id);
+        node["checkpointScopeId"] = scope["id"].clone();
+        event(env, "node.updated", Some(run_id), Some(root_node_id), node);
+        let mut new_attempt = attempt.clone();
+        new_attempt["providerInstanceId"] = json!(instance_id);
+        new_attempt["providerThreadId"] = json!(target_id);
+        event(
+            env,
+            "run-attempt.updated",
+            Some(run_id),
+            Some(root_node_id),
+            new_attempt,
+        );
+    }
+    event(env, "provider-thread.updated", None, None, provider_thread);
+    event(
+        env,
+        "turn-item.updated",
+        Some(run_id),
+        Some(root_node_id),
+        notification_turn_item(item, message),
+    );
+    event(
+        env,
+        "run.updated",
+        Some(run_id),
+        Some(root_node_id),
+        starting,
+    );
+
+    // A restart can return this run to the queue after its earlier start was
+    // cancelled, so the effect id is unique.
+    let command_id = format!("command:system:start-queued:{run_id}");
+    plan.effects.push(PendingEffect {
+        effect_id: format!("effect:{command_id}:provider-turn.start:{run_id}:event:{effect_nonce}"),
+        command_id,
+        thread_id: thread_id.to_string(),
+        effect_type: "provider-turn.start".to_string(),
+        payload: json!({ "type": "provider-turn.start", "runId": run_id }),
+        available_at: None,
+    });
+    Ok(plan)
+}

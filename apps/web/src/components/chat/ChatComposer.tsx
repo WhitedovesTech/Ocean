@@ -207,6 +207,7 @@ import {
 } from "../../speech/useEnvironmentSpeechInput";
 import {
   ComposerDictationLevelPill,
+  ComposerLiveWords,
   ComposerSpeechControls,
   ComposerSpeechNotice,
 } from "./ComposerSpeechButton";
@@ -5282,6 +5283,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 {composerAttachmentMediaRow}
                 {composerAttachmentFileList}
               </div>
+
+              {dictationLevelFloats ? (
+                <ComposerLiveWords ownerKey={questionAttachmentTarget ?? composerDraftTargetKey} />
+              ) : null}
 
               <div
                 className={cn(
