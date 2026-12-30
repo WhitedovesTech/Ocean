@@ -168,7 +168,7 @@ function PullRequestBodySegmentView({
             ? { extensions: context.extensions }
             : {})}
         lineBreaks={lineBreaks}
-        sourceControlMedia
+        sourceControlContent
         sourceControlMediaRepository={repository}
         onTaskListChange={
           onTaskListChange && segment.kind === "markdown"
@@ -269,6 +269,7 @@ export function PullRequestMarkdown({
   lineBreaks,
   className,
   onTaskListChange,
+  remoteContent = true,
 }: {
   text: string;
   cwd: string;
@@ -276,12 +277,30 @@ export function PullRequestMarkdown({
   threadRef?: ScopedThreadRef | null;
   lineBreaks?: boolean;
   className?: string;
+  /** False for text whose author may have seen private files: nothing in it loads on its own. */
+  remoteContent?: boolean;
   /** `markerOffset` is into `text`. Checkboxes stay read-only without it. */
   onTaskListChange?: ((input: { markerOffset: number; checked: boolean }) => void) | undefined;
 }) {
-  const segments = splitPullRequestBody(text);
   const context = useContext(PullRequestMarkdownContext);
   const resolvedThreadRef = threadRef ?? context?.threadRef ?? undefined;
+  if (!remoteContent) {
+    // Not split into segments: an attachment or video among them would load its media.
+    return (
+      <ChatMarkdown
+        text={text}
+        cwd={cwd}
+        threadRef={resolvedThreadRef}
+        environmentId={environmentId}
+        {...(context ? { extensions: context.extensions } : {})}
+        lineBreaks={lineBreaks ?? context?.lineBreaks ?? false}
+        {...(className ? { className } : {})}
+        parseRawHtml={false}
+        remoteContent={false}
+      />
+    );
+  }
+  const segments = splitPullRequestBody(text);
   return (
     <div
       className={cn(

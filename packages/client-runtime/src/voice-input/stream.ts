@@ -21,6 +21,8 @@ export function openSpeechStream(input: {
   readonly audioEncoding?: SpeechAudioEncoding;
   /** False asks the environment to acknowledge audio without transcript text. */
   readonly partialText?: boolean;
+  /** A cloud provider the environment streams to, instead of its local model. */
+  readonly provider?: "gemini";
   readonly signal: AbortSignal;
   readonly canSend: () => boolean;
   readonly onText: (text: SpeechStreamText) => void;
@@ -46,6 +48,8 @@ export function openSpeechStream(input: {
   let closed = false;
   let isReady = false;
   let revision = -1;
+  /** The words received so far, which a failed cloud stream still delivers. */
+  let heard = "";
   let timer: ReturnType<typeof setTimeout>;
   const cleanup = () => {
     clearTimeout(timer);
@@ -83,6 +87,7 @@ export function openSpeechStream(input: {
     if (closed) return;
     closed = true;
     cleanup();
+    if (input.provider && notify && heard) Object.assign(error, { partialTranscript: heard });
     rejectFinal(error);
     socket.close();
     if (notify) input.onError(error);
@@ -119,6 +124,7 @@ export function openSpeechStream(input: {
         JSON.stringify({
           type: "start",
           options: input.options,
+          ...(input.provider ? { provider: input.provider } : {}),
           ...(input.audioEncoding === "pcm16" ? { audioEncoding: "pcm16" } : {}),
           ...(input.partialText === false ? { partialText: false } : {}),
         }),
@@ -142,7 +148,10 @@ export function openSpeechStream(input: {
           revision = message.revision;
           inFlight.shift();
           clearTimeout(timer);
-          if (message.text) input.onText(message.text);
+          if (message.text) {
+            heard = `${message.text.committed} ${message.text.tentative}`.trim();
+            input.onText(message.text);
+          }
           pump();
           if (inFlight.length || finishSent) armTimeout();
           break;
@@ -154,6 +163,7 @@ export function openSpeechStream(input: {
           socket.close();
           break;
         case "error":
+          if (message.text !== undefined) heard = message.text;
           fail(new Error(message.message));
       }
     } catch (error) {
