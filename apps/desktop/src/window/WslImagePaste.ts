@@ -1,5 +1,6 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- execFile bounds binary stdout from the native Windows clipboard helper.
 import * as NodeChildProcess from "node:child_process";
+import { withoutPsModulePath } from "@ocean/shared/windowsSystem";
 import type { WebContents } from "electron";
 
 // WSLg offers Windows screenshots as text on X11 or only image/bmp on Wayland.
@@ -47,7 +48,12 @@ export function takeWslImagePaste(contents: WebContents): Promise<Uint8Array | n
     NodeChildProcess.execFile(
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-STA", "-Command", readImage],
-      { encoding: "buffer", timeout: 5000, maxBuffer: 50 * 1024 * 1024 },
+      {
+        encoding: "buffer",
+        env: withoutPsModulePath(process.env),
+        timeout: 5000,
+        maxBuffer: 50 * 1024 * 1024,
+      },
       (error, png) => resolve(!error && png.length > 0 ? png : null),
     );
   }).finally(() => inFlight.delete(contents));
