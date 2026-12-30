@@ -1,0 +1,16 @@
+{
+  "sourceCommit": "86239050b028803f0bdfcf18741c5487e26667af",
+  "branch": "ci/rust-taskfolders",
+  "runId": "52840210654",
+  "runNumber": "80",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/52840210654",
+  "shortRun": true,
+  "scriptCount": 6,
+  "checkResult": "success",
+  "buildResult": "success",
+  "status": "passed",
+  "failedScripts": [],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-30T21:27:24.792Z"
+}
