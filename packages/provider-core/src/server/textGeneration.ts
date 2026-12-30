@@ -99,6 +99,8 @@ export interface ReviewGuideGenerationInput {
   description: string;
   baseBranch: string;
   baseCommit: string;
+  /** The change written out: stat.txt, log.txt, diff.patch and layer-<number>.diff. */
+  changeDirectory: string;
   settledReview: string;
   instructions?: string | undefined;
   stack?: ReadonlyArray<ReviewGuideStackLayer> | undefined;
