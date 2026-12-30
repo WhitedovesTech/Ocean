@@ -10,7 +10,11 @@ import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 import { acquireServiceSelectionLock } from "./cloud/serviceSelectionLock.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./cloud/userManagerOom.ts";
-import { windowsSystem32Path } from "@ocean/shared/windowsSystem";
+import {
+  isWindowsPowerShellCommand,
+  windowsSystem32Path,
+  withoutPsModulePath,
+} from "@ocean/shared/windowsSystem";
 import { isNoCopyOnWrite, markNoCopyOnWrite, onBtrfs, setNoCopyOnWrite } from "./noCopyOnWrite.ts";
 
 import type {
@@ -786,7 +790,7 @@ async function startOnlineDatabaseBackup(
   // SQLite keeps -wal beside the resolved file, not beside a symlink to it.
   let dbPath = pending.dbPath;
   const mainCopy = databaseBackupFile(stagingDir, "");
-  let originalSize: number;
+  let snapshotSize: number;
   const release = () => {
     try {
       snapshot?.close();
@@ -803,7 +807,11 @@ async function startOnlineDatabaseBackup(
     snapshot.exec("BEGIN");
     snapshot.prepare("SELECT count(*) FROM sqlite_schema").get();
     if (clone) await checkpointUpToSnapshot(NodeSqlite.DatabaseSync, dbPath, signal);
-    originalSize = (await NodeFSP.stat(dbPath)).size;
+    // A checkpoint mid-copy can truncate the file to the snapshot's page count when a vacuum shrank it.
+    const pages = snapshot
+      .prepare("SELECT page_count * page_size AS bytes FROM pragma_page_count, pragma_page_size")
+      .get();
+    snapshotSize = Math.min((await NodeFSP.stat(dbPath)).size, Number(pages?.bytes));
     // The space check only covers a clone, so a failed one must not become a full copy here.
     await copyWithoutOpening(dbPath, mainCopy, signal, clone ? ["--reflink=always"] : []);
     await syncFile(mainCopy);
@@ -821,7 +829,7 @@ async function startOnlineDatabaseBackup(
       await syncFile(walCopy);
       release();
       // The WAL can supply both page one and the latest event even if older pages are missing.
-      if ((await NodeFSP.stat(mainCopy)).size < originalSize) {
+      if ((await NodeFSP.stat(mainCopy)).size < snapshotSize) {
         throw new Error("The database copy is shorter than the original.");
       }
       const live = databaseHead(dbPath);
@@ -1465,11 +1473,16 @@ export async function stateDirOwned(baseDir: string): Promise<boolean> {
   // oxlint-disable-next-line ocean/no-global-process-runtime -- Standalone launcher has no Effect runtime.
   const platform = process.platform;
   const { command, args, env } = legacyOwnerStartTimeCommand(pid, platform, process.env);
+  const childEnv = { ...process.env, ...env };
   const output = await new Promise<string | undefined>((resolve) =>
     NodeChildProcess.execFile(
       command,
       args,
-      { env: { ...process.env, ...env }, timeout: 2_000, maxBuffer: 16_384 },
+      {
+        env: isWindowsPowerShellCommand(command) ? withoutPsModulePath(childEnv) : childEnv,
+        timeout: 2_000,
+        maxBuffer: 16_384,
+      },
       (error, stdout) => resolve(error === null ? stdout : undefined),
     ),
   );

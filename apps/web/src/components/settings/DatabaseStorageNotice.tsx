@@ -78,14 +78,18 @@ export function DatabaseStorageNotice({
         permissions[environmentIds.indexOf(recommendation.environmentId)] === true,
     }));
   if (visible.length === 0) return null;
+  // A server that cannot reclaim names no command either.
+  const byCommand = visible.some(
+    (recommendation) => !recommendation.reclaimable && recommendation.status.compactCommand !== "",
+  );
   return (
     <SettingsSection id="storage-database" title={gt`Database`}>
       <SettingsRow
         title={gt`Reclaim freed database space`}
         description={
-          visible.every((recommendation) => recommendation.reclaimable)
-            ? gt`These databases still hold space freed by history cleanup.`
-            : gt`These databases still hold space freed by history cleanup. Run the command on each machine to reclaim it. It restarts the background service. Quit the desktop app first if it hosts the environment.`
+          byCommand
+            ? gt`These databases still hold space freed by history cleanup. Run the command on each machine to reclaim it. It restarts the background service. Quit the desktop app first if it hosts the environment.`
+            : gt`These databases still hold space freed by history cleanup.`
         }
       />
       {visible.map(({ environmentId, status, label, reclaimable }) => {
@@ -105,6 +109,13 @@ export function DatabaseStorageNotice({
             label={label}
             status={status}
             dismiss={dismiss}
+          />
+        ) : status.compactCommand === "" ? (
+          <SettingsRow
+            key={environmentId}
+            title={gt`${{ amount: formatGiB(status.reclaimableBytes) }} on ${{ environment: label }}`}
+            description={gt`Reclaiming this space is not available on this server yet.`}
+            control={dismiss}
           />
         ) : (
           <SettingsRow
