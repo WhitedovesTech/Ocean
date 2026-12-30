@@ -1,0 +1,21 @@
+{
+  "sourceCommit": "84bf3286ee37a67776554e21b667686ac9788fbb",
+  "branch": "ci/rust-join3fix",
+  "runId": "52813321437",
+  "runNumber": "55",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/52813321437",
+  "shortRun": true,
+  "scriptCount": 9,
+  "checkResult": "failure",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-project-search-socket.ts"
+  ],
+  "unstableScripts": [
+    "compare-mcp-projects-socket.ts",
+    "compare-browser-socket.ts"
+  ],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-30T18:53:19.039Z"
+}
