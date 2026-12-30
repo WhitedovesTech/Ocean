@@ -3258,11 +3258,13 @@ export const layerVcsStatusAndWorkspaceWsRpc = VcsStatusAndWorkspaceWsRpcGroup.t
     const vcsStatusBroadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
     const review = yield* ReviewService.ReviewService;
     const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+    const knownWorkspaces = yield* KnownWorkspaces.KnownWorkspaces;
     return VcsStatusAndWorkspaceWsRpcGroup.of({
       [WS_METHODS.subscribeVcsStatus]: (input) => vcsStatusBroadcaster.streamStatus(input),
       [WS_METHODS.reviewGetDiffPreview]: (input) => review.getDiffPreview(input),
       [WS_METHODS.projectsListEntries]: (input) =>
-        workspaceEntries.list(input).pipe(
+        knownWorkspaces.assertSearchable(input.cwd).pipe(
+          Effect.andThen(workspaceEntries.list(input)),
           Effect.mapError(
             (cause) =>
               new ProjectListEntriesError({
@@ -3453,6 +3455,7 @@ const layerWsRpc = (
         const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
         const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+        const knownWorkspaces = yield* KnownWorkspaces.KnownWorkspaces;
         const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
         const taskFolders = yield* TaskFolders.TaskFolders;
         const layoutCommandApprovalWrites =
@@ -4610,7 +4613,8 @@ const layerWsRpc = (
               ),
             ),
           [WS_METHODS.projectsSearchEntries]: (input) =>
-            workspaceEntries.search(input).pipe(
+            knownWorkspaces.assertSearchable(input.cwd).pipe(
+              Effect.andThen(workspaceEntries.search(input)),
               Effect.mapError(
                 (cause) =>
                   new ProjectSearchEntriesError({
@@ -4623,7 +4627,8 @@ const layerWsRpc = (
               ),
             ),
           [WS_METHODS.projectsSearchContents]: (input) =>
-            workspaceEntries.searchContents(input).pipe(
+            knownWorkspaces.assertSearchable(input.cwd).pipe(
+              Effect.andThen(workspaceEntries.searchContents(input)),
               Effect.mapError(
                 (cause) =>
                   new ProjectSearchContentsError({
@@ -4636,7 +4641,8 @@ const layerWsRpc = (
               ),
             ),
           [WS_METHODS.projectsListIgnoredFiles]: (input) =>
-            workspaceEntries.listIgnoredFiles(input).pipe(
+            knownWorkspaces.assertSearchable(input.cwd).pipe(
+              Effect.andThen(workspaceEntries.listIgnoredFiles(input)),
               Effect.mapError(
                 (cause) =>
                   new ProjectListEntriesError({

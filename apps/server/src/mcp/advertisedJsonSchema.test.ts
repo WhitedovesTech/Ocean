@@ -136,3 +136,16 @@ it("advertises null for ocean_queue beforeRunId, which moves a queued message to
     anyOf: [{ type: "string" }, { type: "null" }],
   });
 });
+
+it("advertises null for the nested model selection ids ocean_thread_import accepts as null", () => {
+  expect(
+    advertisedOptions(ProjectToolkit.tools.ocean_thread_import, ["modelSelection"]),
+  ).toMatchObject({
+    properties: {
+      provider: { anyOf: [{ type: "string" }, { type: "null" }] },
+      instanceId: { anyOf: [{ type: "string" }, { type: "null" }] },
+      model: { type: "string" },
+    },
+    required: ["model"],
+  });
+});
