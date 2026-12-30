@@ -1,0 +1,16 @@
+{
+  "sourceCommit": "c82e8d2d867abe8be6985f3bbb6c81b6aa6e91b9",
+  "branch": "ci/rust-agents",
+  "runId": "52806813565",
+  "runNumber": "50",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/52806813565",
+  "shortRun": true,
+  "scriptCount": 3,
+  "checkResult": "success",
+  "buildResult": "success",
+  "status": "passed",
+  "failedScripts": [],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-30T18:16:46.283Z"
+}
