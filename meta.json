@@ -1,0 +1,16 @@
+{
+  "sourceCommit": "f8cda68b65b1a8bbb697352a1aabb4672adf80be",
+  "branch": "ci/rust-server-fixes-2",
+  "runId": "52830289136",
+  "runNumber": "71",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/52830289136",
+  "shortRun": true,
+  "scriptCount": 3,
+  "checkResult": "skipped",
+  "buildResult": "success",
+  "status": "passed",
+  "failedScripts": [],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-30T20:19:26.776Z"
+}
