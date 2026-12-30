@@ -9,6 +9,7 @@ import {
   getEnvironmentSpeechStatus,
   getEnvironmentSpeechStreamUrl,
   openSpeechStream,
+  partialTranscriptOf,
   throwIfVoiceTranscriptionAborted,
   transcribeEnvironmentPcm,
   type VoiceInputFailure,
@@ -27,7 +28,8 @@ import * as Schema from "effect/Schema";
 import { readAppleSpeechLocales, resolveAppleSpeechLocale } from "./appleSpeech";
 import { createBrowserPcmCapture } from "./browserPcmCapture";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
-import { msg } from "gt-react";
+import { toastManager } from "../components/ui/toast";
+import { getMessages, msg } from "gt-react";
 import { messageFromError, translatableMessage } from "@ocean/client-runtime/errors";
 
 const isVoiceTranscriptionError = Schema.is(VoiceTranscriptionError);
@@ -106,9 +108,46 @@ export function createBrowserVoiceInputPlatform(input: {
         options,
       );
       throwIfVoiceTranscriptionAborted(options.signal);
-      return {
+      const cloud = {
         locale: effectiveSpeechLanguage(cloudSpeechLanguages, recordingOptions.speechLanguage),
         transcribe: transcribeRecording,
+      };
+      // Gemini shows words while the person speaks; the other providers take the recording.
+      if (input.cloudProvider !== "gemini" || !canStream()) return cloud;
+      await recording;
+      if (!canStream()) return cloud;
+      const url = await runEnvironmentSpeech(
+        getEnvironmentSpeechStreamUrl(input.prepared),
+        options,
+      );
+      if (!canStream()) return cloud;
+      return {
+        ...cloud,
+        streaming: openSpeechStream({
+          url,
+          provider: "gemini",
+          canSend: input.hasAudioConsent,
+          options: recordingOptions,
+          audioEncoding: "pcm16",
+          // Live words are the point of this provider, even where the editor hides local ones.
+          partialText: true,
+          signal: options.signal,
+          onText: input.onText,
+          onError: (error) => {
+            const partialTranscript = partialTranscriptOf(error);
+            // The composer's error chip holds a short label; say why the words stopped.
+            void getMessages().then((m) =>
+              toastManager.add({
+                type: "error",
+                title: partialTranscript
+                  ? m(msg("Dictation stopped. Your words so far are in the draft."))
+                  : m(msg("Live dictation failed")),
+                description: error.message,
+              }),
+            );
+            input.onError({ ...messageFromError(error), partialTranscript });
+          },
+        }),
       };
     }
     const status = await runEnvironmentSpeech(getEnvironmentSpeechStatus(input.prepared), options);
