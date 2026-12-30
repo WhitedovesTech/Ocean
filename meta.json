@@ -1,0 +1,40 @@
+{
+  "sourceCommit": "adaca17361fe81d805212916e207ea7060a29c37",
+  "branch": "ci/rust-joined",
+  "runId": "52820738371",
+  "runNumber": "62",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/52820738371",
+  "shortRun": false,
+  "scriptCount": 127,
+  "checkResult": "success",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-agent-tools.ts",
+    "compare-mcp-socket.ts",
+    "compare-malformed-socket.ts",
+    "compare-pull-requests-socket.ts",
+    "compare-rate-limits-socket.ts",
+    "compare-speed-socket.ts",
+    "compare-stacked-action-socket.ts",
+    "compare-turns.ts (1/3)",
+    "compare-discovery-socket.ts",
+    "compare-pull-checkout-socket.ts",
+    "compare-pull-writes-socket.ts",
+    "compare-secret-tokens-socket.ts",
+    "compare-source-control-socket.ts",
+    "compare-review-guide-socket.ts",
+    "compare-agent-tools.ts (over MCP)",
+    "compare-mcp-delegation-socket.ts",
+    "compare-mcp-pulls-socket.ts",
+    "compare-watch-socket.ts",
+    "compare-pull-sync-socket.ts",
+    "compare-turns.ts (2/3)",
+    "compare-turns.ts (3/3)"
+  ],
+  "unstableScripts": [
+    "compare-mcp-projects-socket.ts"
+  ],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-30T20:06:45.347Z"
+}
