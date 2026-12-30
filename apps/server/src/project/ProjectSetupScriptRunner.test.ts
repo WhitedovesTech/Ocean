@@ -372,6 +372,16 @@ const setup = Effect.fn(function* (
 });
 
 describe("ProjectSetupScriptRunner", () => {
+  it.effect("quotes OCEAN_WORKTREE_PATH with to nuon for Nushell", () =>
+    Effect.gen(function* () {
+      const { writes, emitOutput } = yield* setup({ shell: "nu" });
+      yield* emitOutput("\x1b[?2004h");
+      const submitted = yield* Queue.take(writes);
+      assert.include(submitted, "cd ($env.OCEAN_WORKTREE_PATH | to nuon);");
+      assert.notInclude(submitted, "cd $env.OCEAN_WORKTREE_PATH;");
+    }),
+  );
+
   it.effect("writes immediately when the spawned fallback is PowerShell", () =>
     Effect.gen(function* () {
       const { writes } = yield* setup({
