@@ -267,7 +267,7 @@ function wrapCommandForCompletion(
       return [
         "$env.LAST_EXIT_CODE = 0",
         "let __oceanf = try { mktemp --tmpdir-path $env.OCEAN_WORKTREE_PATH --suffix .nu .ocean-setup-XXXXXXXX } catch {|e| print -e $e.msg; null }",
-        `if $__oceanf == null { $env.LAST_EXIT_CODE = 1 } else { try { [$"rm --permanent ($__oceanf | to nuon)" "${escaped}"] | str join (char newline) | save --force --raw $__oceanf; ^$nu.current-exe --login --commands $"cd $env.OCEAN_WORKTREE_PATH; source ($__oceanf | to nuon)" } catch {|e| if $e != null and $e.exit_code? == null { print -e $e.msg }; if $env.LAST_EXIT_CODE == 0 { $env.LAST_EXIT_CODE = 1 } } }`,
+        `if $__oceanf == null { $env.LAST_EXIT_CODE = 1 } else { try { [$"rm --permanent ($__oceanf | to nuon)" "${escaped}"] | str join (char newline) | save --force --raw $__oceanf; ^$nu.current-exe --login --commands $"cd ($env.OCEAN_WORKTREE_PATH | to nuon); source ($__oceanf | to nuon)" } catch {|e| if $e != null and $e.exit_code? == null { print -e $e.msg }; if $env.LAST_EXIT_CODE == 0 { $env.LAST_EXIT_CODE = 1 } } }`,
         "let __oceanc = $env.LAST_EXIT_CODE",
         "try { if $__oceanf != null and ($__oceanf | path exists) { rm --permanent $__oceanf } } catch {|e| print -e $e.msg }",
         `print $"\\n${sentinel}($__oceanc)"`,

@@ -3459,7 +3459,6 @@ const layerWsRpc = (
           yield* LayoutCommandApprovalWrites.LayoutCommandApprovalWrites;
         const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
-        const usageLimitSources = yield* UsageLimitSources.UsageLimitSources;
         const sourceControlDiscovery = yield* SourceControlDiscovery.SourceControlDiscovery;
         const secretCheck = yield* SecretCheck.SecretCheck;
         const otlpEndpointCheck = yield* OtlpEndpointCheck.OtlpEndpointCheck;
@@ -4207,7 +4206,6 @@ const layerWsRpc = (
           [WS_METHODS.providerConsumeResetCredit]:
             /* Request instrumentation already owns the span; keep this helper in that context. */
             Effect.fnUntraced(function* (input) {
-              if ("sourceId" in input) return yield* usageLimitSources.consumeResetCredit(input);
               const instance = yield* providerInstances.getInstance(input.instanceId);
               if (instance === undefined || !instance.enabled) {
                 return yield* new ProviderSetupError({

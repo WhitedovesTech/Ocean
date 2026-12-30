@@ -7,6 +7,8 @@ on:
   push:
     branches:
       - "ci/**"
+      # These run rust-compare.yml instead.
+      - "!ci/rust-*"
   pull_request:
     paths-ignore:
       - "**.md"

@@ -50,6 +50,16 @@ export async function runCliCommand() {
   } else if (command === "__peer-name-lookup") {
     const { runPeerNameLookupWorker } = await import("./peer/peerNameLookupWorker.ts");
     runPeerNameLookupWorker();
+  } else if (command === "__device-worker") {
+    const [baseDir, stateDir] = process.argv.slice(3);
+    if (!baseDir || !stateDir) throw new Error("The device worker needs its data folders.");
+    const { runDeviceWorker } = await import("./device/deviceWorker.ts");
+    runDeviceWorker({ baseDir, stateDir });
+  } else if (command === "__cleanup-worker") {
+    const stateDir = process.argv[3];
+    if (!stateDir) throw new Error("The cleanup worker needs its data folder.");
+    const { runCleanupWorker } = await import("./speech/cleanup/cleanupWorker.ts");
+    runCleanupWorker({ stateDir });
   } else if (command === "__speech-worker") {
     const mode = process.argv[3];
     if (mode === "synthesis") {
