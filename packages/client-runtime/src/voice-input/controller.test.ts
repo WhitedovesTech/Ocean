@@ -604,4 +604,22 @@ describe("VoiceInputController", () => {
     expect(harness.controller.currentState.error).toBe("Audio route changed");
     expect(harness.deleted).toEqual(["file:///voice.m4a", "file:///reset-empty.m4a"]);
   });
+
+  it("keeps the words a live transcription delivered before it failed", async () => {
+    const harness = createHarness({
+      getTranscriber: () => ({
+        prepare: async () => preparedStreamingTranscription(async () => ""),
+      }),
+    });
+    await harness.controller.start();
+    await harness.controller.interruptRecording({
+      message: "Gemini reached a usage limit.",
+      partialTranscript: "half a sentence",
+    });
+
+    expect(harness.commits).toEqual([
+      { text: "hello half a sentence", selection: { start: 21, end: 21 } },
+    ]);
+    expect(harness.controller.currentState.error).toBe("Gemini reached a usage limit.");
+  });
 });

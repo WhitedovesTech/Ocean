@@ -1,5 +1,6 @@
 import {
   AuthOrchestrationOperateScope,
+  CloudSpeechError,
   SPEECH_STREAM_PATH,
   SPEECH_STREAM_MAX_CHUNK_BYTES,
   SpeechStreamCommand,
@@ -51,6 +52,11 @@ export const runSpeechSocket = Effect.fn("speech.runSocket")(function* (
         const command = yield* decodeCommand(data);
         if (command.type === "start") {
           if (stream) return yield* fail("Speech stream already started.");
+          // Never transcribe on the local model when a cloud provider was asked for.
+          if (command.provider)
+            return yield* fail(
+              new CloudSpeechError({ provider: command.provider, reason: "not-supported" }).message,
+            );
           stream = yield* speech
             .startStream(command.options, {
               audioEncoding: command.audioEncoding,
