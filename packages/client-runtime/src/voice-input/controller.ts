@@ -71,7 +71,18 @@ export type VoiceInputState = {
 
 export type VoiceInputFailure = ReturnType<typeof messageFromError> & {
   readonly code?: VoiceInputErrorCode | undefined;
+  /** Words transcribed before the failure, which still belong in the draft. */
+  readonly partialTranscript?: string | undefined;
 };
+
+export function partialTranscriptOf(error: unknown): string | undefined {
+  return typeof error === "object" &&
+    error !== null &&
+    "partialTranscript" in error &&
+    typeof error.partialTranscript === "string"
+    ? error.partialTranscript
+    : undefined;
+}
 
 export function resolveVoiceInputState(state: VoiceInputState, m: M): VoiceInputState {
   return state.i18nMessage === undefined
@@ -598,7 +609,20 @@ export class VoiceInputController {
     if (this.state.phase !== "recording") return;
     this.rememberRecordingUri(completedUri);
     this.recordingUri = completedUri ?? this.recordingUri;
+    this.keepPartialTranscript(failure.partialTranscript);
     return this.discardRecording(failure);
+  }
+
+  // Inserted without `onDraftCommitted`: a cut-off dictation must not send itself.
+  private keepPartialTranscript(transcript: string | undefined): void {
+    const { capturedDraft, transcription } = this;
+    if (!transcript || !capturedDraft || !transcription) return;
+    const { locale } = transcription;
+    const commit = (draft: VoiceDraftSnapshot | null, edit?: "paste") =>
+      resolveTranscriptCommit(capturedDraft, draft, transcript, locale, edit);
+    const result = commit(this.dependencies.readDraft());
+    if (result.kind === "commit")
+      this.dependencies.commitDraft(result.text, result.selection, commit);
   }
 
   appMovedToBackground(): Promise<void> | void {
@@ -713,6 +737,7 @@ export class VoiceInputController {
           ));
       } catch (error) {
         if (this.isCurrent(operationToken)) {
+          this.keepPartialTranscript(partialTranscriptOf(error));
           if (
             this.dependencies.retryFailedRecording &&
             errorCode(error) !== "preparation-failed" &&
