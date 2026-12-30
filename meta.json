@@ -1,0 +1,27 @@
+{
+  "sourceCommit": "53c5f4d571d09f3f17104298049e669786041f3e",
+  "branch": "ci/rust-voice",
+  "runId": "52857657524",
+  "runNumber": "90",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/52857657524",
+  "shortRun": false,
+  "scriptCount": 146,
+  "checkResult": "success",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-unsigned.ts",
+    "compare-git-socket.ts",
+    "compare-malformed-socket.ts",
+    "compare-stacked-action-socket.ts",
+    "compare-turns.ts (1/3)",
+    "compare-pull-checkout-socket.ts",
+    "compare-source-control-socket.ts",
+    "compare-mcp-delegation-socket.ts",
+    "compare-turns.ts (2/3)",
+    "compare-turns.ts (3/3)"
+  ],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-30T23:47:24.594Z"
+}
