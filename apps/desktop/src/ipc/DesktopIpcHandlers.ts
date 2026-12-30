@@ -22,6 +22,7 @@ import {
   setServerExposureMode,
   setTailscaleServeEnabled,
 } from "./methods/serverExposure.ts";
+import { getServerProgramState, setServerProgram } from "./methods/serverProgram.ts";
 import {
   bootstrapSshBearerSession,
   disconnectSshEnvironment,
@@ -152,6 +153,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(fetchSshSessionState);
   yield* ipc.handle(resolveSshPasswordPrompt);
 
+  yield* ipc.handle(getServerProgramState);
+  yield* ipc.handle(setServerProgram);
   yield* ipc.handle(getServerExposureState);
   yield* ipc.handle(setServerExposureMode);
   yield* ipc.handle(setTailscaleServeEnabled);
