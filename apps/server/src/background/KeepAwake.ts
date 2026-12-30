@@ -17,7 +17,11 @@ import * as NodeSqliteClient from "@ocean/shared/nodeSqliteClient";
 
 import { PULL_REQUEST_WATCH_CANDIDATE_CONDITION } from "../orchestration-v2/pullRequestWatch.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
-import { windowsPowerShellPath } from "@ocean/shared/windowsSystem";
+import {
+  isWindowsPowerShellCommand,
+  windowsPowerShellPath,
+  withoutPsModulePath,
+} from "@ocean/shared/windowsSystem";
 import { forkParked } from "../serverActivation.ts";
 import * as Settings from "../serverSettings.ts";
 import { holdWindowsSleepInhibitorNative } from "./windowsKeepAwake.ts";
@@ -284,7 +288,8 @@ export const layer = Layer.effectDiscard(
         Effect.map((release) => release.toLowerCase().includes("microsoft")),
         Effect.orElseSucceed(() => false),
       ));
-    const command = inhibitorCommand(platform, process.pid, isWsl, yield* HostProcess.Environment);
+    const hostEnv = yield* HostProcess.Environment;
+    const command = inhibitorCommand(platform, process.pid, isWsl, hostEnv);
     if (command === undefined) return;
     const settings = yield* Settings.ServerSettingsService;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -311,6 +316,9 @@ export const layer = Layer.effectDiscard(
           stdin: command.stdin,
           stdout: "pipe",
           stderr: "pipe",
+          ...(isWindowsPowerShellCommand(command.command)
+            ? { env: withoutPsModulePath(hostEnv), extendEnv: false }
+            : {}),
         }),
       );
       const stderr = yield* child.stderr.pipe(

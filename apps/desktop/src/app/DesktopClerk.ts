@@ -1,6 +1,7 @@
 import { createClerkBridge } from "@clerk/electron";
 import * as NodeURL from "node:url";
 import { storage } from "@clerk/electron/storage";
+import * as Electron from "electron";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -168,6 +169,11 @@ export const make = Effect.gen(function* () {
   yield* electronApp.on("open-url", (event: { preventDefault: () => void }, url: string) => {
     if (handleOpenUrl(url)) event.preventDefault();
   });
+
+  // The bridge takes over the app's links at every launch and has no option not to.
+  if (environment.leaveSystemAlone) {
+    Electron.app.setAsDefaultProtocolClient = () => false;
+  }
 
   yield* Effect.acquireRelease(
     Effect.try({
