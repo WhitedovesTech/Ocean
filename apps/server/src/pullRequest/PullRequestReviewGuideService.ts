@@ -144,6 +144,67 @@ const make = Effect.gen(function* () {
     };
   });
 
+  // The writer is given no shell, so what it would have asked Git is written out beside the checkout.
+  const writeChange = Effect.fn("PullRequestReviewGuideService.writeChange")(function* (input: {
+    readonly cwd: string;
+    readonly directory: string;
+    readonly baseCommit: string;
+    readonly number: number;
+    readonly stack: ReadonlyArray<ReviewGuideStackLayer>;
+  }) {
+    const failed = (cause: unknown) =>
+      new PullRequestOperationError({
+        operation: "generateReviewGuide",
+        detail: "Could not write out the change to read.",
+        cause,
+      });
+    const range = `${input.baseCommit}...HEAD`;
+    const diff = (args: ReadonlyArray<string>) => [
+      "-c",
+      "core.quotePath=false",
+      "diff",
+      ...PATCH_RENDER_PREFIX_ARGS,
+      "--no-color",
+      "--no-ext-diff",
+      "--no-textconv",
+      ...args,
+    ];
+    const files = [
+      { name: "stat.txt", args: diff(["--stat=200", range]) },
+      {
+        name: "log.txt",
+        args: ["-c", "log.showSignature=false", "log", "--oneline", `${input.baseCommit}..HEAD`],
+      },
+      { name: "diff.patch", args: diff([range]) },
+      ...input.stack.flatMap((layer) =>
+        layer.number === input.number || layer.headSha === null
+          ? []
+          : [{ name: `layer-${layer.number}.diff`, args: diff(["HEAD", layer.headSha]) }],
+      ),
+    ];
+    yield* fileSystem.makeDirectory(input.directory).pipe(Effect.mapError(failed));
+    yield* Effect.forEach(
+      files,
+      ({ name, args }) =>
+        git
+          .execute({
+            operation: "PullRequestReviewGuideService.writeChange",
+            cwd: input.cwd,
+            args,
+            timeoutMs: 60_000,
+            maxOutputBytes: 64 * 1024 * 1024,
+          })
+          .pipe(
+            Effect.flatMap(({ stdout }) =>
+              fileSystem
+                .writeFileString(`${input.directory}/${name}`, stdout)
+                .pipe(Effect.mapError(failed)),
+            ),
+          ),
+      { discard: true },
+    );
+  });
+
   const checkoutHead = Effect.fn("PullRequestReviewGuideService.checkoutHead")(function* (
     workspaceRoot: string,
     locator: RepositoryIdentity["locator"],
@@ -334,22 +395,26 @@ const make = Effect.gen(function* () {
       ),
     );
     const path = `${directory}/checkout`;
-    yield* git.execute({
-      operation: "PullRequestReviewGuideService.addWorktree",
-      cwd: workspaceRoot,
-      // Scratch checkout for reading the change: repository hooks (installs, LFS) only slow or fail it.
-      args: [
-        "-c",
-        "core.hooksPath=/dev/null",
-        "worktree",
-        "add",
-        "--detach",
-        "--quiet",
-        path,
-        resolvedHead.commitSha,
-      ],
-      timeoutMs: 5 * 60_000,
-    });
+    // Scratch checkout for reading the change: repository hooks (installs, LFS) only slow or fail it.
+    yield* git
+      .execute({
+        operation: "PullRequestReviewGuideService.addWorktree",
+        cwd: workspaceRoot,
+        args: [
+          // A link the change commits stays a plain file, so reading it goes nowhere else.
+          "-c",
+          "core.symlinks=false",
+          "worktree",
+          "add",
+          "--detach",
+          "--quiet",
+          "--",
+          path,
+          resolvedHead.commitSha,
+        ],
+        timeoutMs: 5 * 60_000,
+      })
+      .pipe(Effect.provideService(GitVcsDriver.RepositoryHooks, { _tag: "none" }));
     yield* Effect.addFinalizer(() =>
       git
         .removeWorktree({ cwd: workspaceRoot, path, force: true })
@@ -360,7 +425,16 @@ const make = Effect.gen(function* () {
       cwd: path,
       args: ["merge-base", baseTip.commitSha, "HEAD"],
     });
-    return { path, baseCommit: mergeBase.stdout.trim(), stack: layers };
+    const baseCommit = mergeBase.stdout.trim();
+    const changeDirectory = `${directory}/change`;
+    yield* writeChange({
+      cwd: path,
+      directory: changeDirectory,
+      baseCommit,
+      stack: layers,
+      number: detail.number,
+    });
+    return { path, baseCommit, changeDirectory, stack: layers };
   });
 
   const readChange = Effect.fn("PullRequestReviewGuideService.readChange")(function* (
@@ -434,6 +508,7 @@ const make = Effect.gen(function* () {
           {
             generated: textGeneration.generateReviewGuide({
               ...reviewGuideInputFromPullRequest(detail, activity, checkout.baseCommit),
+              changeDirectory: checkout.changeDirectory,
               cwd: checkout.path,
               projectCwd: workspaceRoot,
               modelSelection,
