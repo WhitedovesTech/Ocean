@@ -10,7 +10,11 @@ import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 import { acquireServiceSelectionLock } from "./cloud/serviceSelectionLock.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./cloud/userManagerOom.ts";
-import { windowsSystem32Path } from "@ocean/shared/windowsSystem";
+import {
+  isWindowsPowerShellCommand,
+  windowsSystem32Path,
+  withoutPsModulePath,
+} from "@ocean/shared/windowsSystem";
 import { isNoCopyOnWrite, markNoCopyOnWrite, onBtrfs, setNoCopyOnWrite } from "./noCopyOnWrite.ts";
 
 import type {
@@ -1465,11 +1469,16 @@ export async function stateDirOwned(baseDir: string): Promise<boolean> {
   // oxlint-disable-next-line ocean/no-global-process-runtime -- Standalone launcher has no Effect runtime.
   const platform = process.platform;
   const { command, args, env } = legacyOwnerStartTimeCommand(pid, platform, process.env);
+  const childEnv = { ...process.env, ...env };
   const output = await new Promise<string | undefined>((resolve) =>
     NodeChildProcess.execFile(
       command,
       args,
-      { env: { ...process.env, ...env }, timeout: 2_000, maxBuffer: 16_384 },
+      {
+        env: isWindowsPowerShellCommand(command) ? withoutPsModulePath(childEnv) : childEnv,
+        timeout: 2_000,
+        maxBuffer: 16_384,
+      },
       (error, stdout) => resolve(error === null ? stdout : undefined),
     ),
   );

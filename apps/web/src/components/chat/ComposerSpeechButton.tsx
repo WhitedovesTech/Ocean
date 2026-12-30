@@ -14,7 +14,9 @@ import {
   IDLE_VOICE_STATE,
   SILENT_LEVEL_HISTORY,
   useRetainedVoiceInputSession,
+  useVoiceInputSessionActivity,
   useVoiceInputSessionSnapshot,
+  type VoiceInputSessionActivity,
 } from "~/speech/voiceInputSession";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
@@ -287,6 +289,30 @@ export function ComposerDictationLevel(props: {
         !props.live && "opacity-50",
       )}
     />
+  );
+}
+
+const selectPreview = (activity: VoiceInputSessionActivity) => activity.preview;
+
+/**
+ * The words heard so far, where the provider sends them while you speak. It takes its own space in
+ * the composer, so nothing sits under it, and reads the words itself, so the composer does not
+ * re-render with each one.
+ */
+export function ComposerLiveWords(props: { ownerKey: string }) {
+  const { session } = useRetainedVoiceInputSession(useVoiceTranscriptionDestination());
+  const preview = useVoiceInputSessionActivity(session, props.ownerKey, selectPreview);
+  if (!preview?.committed && !preview?.tentative) return null;
+  return (
+    // Three lines; older ones leave at the top, so the newest words stay in view.
+    <p
+      data-chat-composer-live-words="true"
+      className="mb-2 flex max-h-15 flex-col justify-end overflow-hidden text-sm leading-5"
+    >
+      <span>
+        {preview.committed} <span className="text-muted-foreground">{preview.tentative}</span>
+      </span>
+    </p>
   );
 }
 
