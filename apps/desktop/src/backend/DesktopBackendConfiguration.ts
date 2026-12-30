@@ -541,6 +541,20 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
     const backendExposure = yield* serverExposure.backendConfig;
     const hostEnv = yield* HostProcess.Environment;
 
+    // The Rust server listens on this computer only. With network access on the
+    // Node server is started instead, on the same data folder.
+    const rust =
+      environment.serverProgram === "rust" &&
+      backendExposure.bindHost === DesktopServerExposure.DESKTOP_LOOPBACK_HOST;
+    if (environment.serverProgram === "rust" && !rust) {
+      yield* Effect.logInfo(
+        "network access is on: starting the Node server, as the Rust server does not listen on the network",
+        { bindHost: backendExposure.bindHost },
+      );
+    }
+    // The Rust server does not run Tailscale Serve itself, so the app does, as
+    // it does for a WSL server.
+    const hostServes = rust;
     const bootstrap = {
       mode: "desktop" as const,
       noBrowser: true,
@@ -550,7 +564,7 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       desktopBootstrapToken: input.bootstrapToken,
       desktopBootstrapSecret: input.bootstrapSecret,
       shellEnvironmentPrepared: input.shellEnvironmentPrepared,
-      tailscaleServeEnabled: backendExposure.tailscaleServeEnabled,
+      tailscaleServeEnabled: !hostServes && backendExposure.tailscaleServeEnabled,
       tailscaleServePort: backendExposure.tailscaleServePort,
       desktopTelemetryFd: 4,
       desktopTelemetryControlFd: 5,
@@ -564,21 +578,42 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       ...buildObservabilityFragment(input.observabilitySettings),
     };
 
+    // The Rust server takes the same start settings, pipes and environment. It
+    // runs the parts still in Node through this app's own executable, and serves
+    // browsers the web client from where this app keeps it, also inside the
+    // server archive.
+    const program = rust
+      ? {
+          executablePath: environment.rustServerPath,
+          args: ["--bootstrap-fd", "3", "--web-dir", environment.clientAssetsDir],
+          entryPath: environment.rustServerPath,
+          env: {
+            OCEAN_SPEECH_WORKER: environment.backendEntryPath,
+            OCEAN_SPEECH_NODE: process.execPath,
+          },
+        }
+      : {
+          executablePath: process.execPath,
+          // Packaged builds have a separate cache; --require prevents cache settings leaking to provider subprocesses.
+          args: [
+            ...(environment.isPackaged ? ["--require", environment.compileCachePath] : []),
+            environment.backendEntryPath,
+            "--bootstrap-fd",
+            "3",
+          ],
+          entryPath: environment.backendEntryPath,
+          env: { ELECTRON_RUN_AS_NODE: "1" },
+        };
+
     return {
-      executablePath: process.execPath,
-      // Packaged builds have a separate cache; --require prevents cache settings leaking to provider subprocesses.
-      args: [
-        ...(environment.isPackaged ? ["--require", environment.compileCachePath] : []),
-        environment.backendEntryPath,
-        "--bootstrap-fd",
-        "3",
-      ],
-      entryPath: environment.backendEntryPath,
+      executablePath: program.executablePath,
+      args: program.args,
+      entryPath: program.entryPath,
       cwd: environment.backendCwd,
       env: {
         ...backendChildEnvPatch(),
         __COMPAT_LAYER: withoutWindowsDetectorLayers(hostEnv.__COMPAT_LAYER),
-        ELECTRON_RUN_AS_NODE: "1",
+        ...program.env,
         OCEAN_DESKTOP_SHELL_DISCOVERY_PENDING: "1",
         OCEAN_CLI_PATH: Option.getOrUndefined(input.cliPath),
         [DESKTOP_HOST_SCOPE_ENV]: input.hostScope,
@@ -587,6 +622,14 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       bootstrap,
       bootstrapDelivery: "fd3",
       httpBaseUrl: backendExposure.httpBaseUrl,
+      ...(hostServes
+        ? {
+            hostTailscaleServe: {
+              tailscaleServeEnabled: backendExposure.tailscaleServeEnabled,
+              tailscaleServePort: backendExposure.tailscaleServePort,
+            },
+          }
+        : {}),
       captureOutput: true,
       preflightFailure: Option.none(),
     } satisfies DesktopBackendManager.DesktopBackendStartConfig;

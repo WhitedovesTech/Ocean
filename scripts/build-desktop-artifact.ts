@@ -43,6 +43,7 @@ import {
   selectCliRuntimeExternalDependencies,
 } from "./lib/cli-external-packages.ts";
 import { loadRepoEnv } from "./lib/public-config.ts";
+import { addRustServerLicenseNotices } from "./lib/third-party-licenses.ts";
 import { selectDesktopRuntimeExternalDependencies } from "./lib/desktop-external-packages.ts";
 import { resolveCatalogDependencies } from "./lib/resolve-catalog.ts";
 import { resolveTaggedSourceVersion } from "./lib/tagged-source-version.ts";
@@ -491,6 +492,24 @@ export class ResourceMonitorBuildOutputMissingError extends Schema.TaggedError<R
 ) {
   override get message(): string {
     return `Resource monitor build for ${this.rustTarget} did not produce ${this.binaryPath}.`;
+  }
+}
+
+export class RustLicenseNoticesError extends Schema.TaggedError<RustLicenseNoticesError>()(
+  "RustLicenseNoticesError",
+  { cause: Schema.Defect() },
+) {
+  override get message(): string {
+    return `Could not add the Rust server's license notices. ${this.cause instanceof Error ? this.cause.message : String(this.cause)}`;
+  }
+}
+
+export class RustServerBuildOutputMissingError extends Schema.TaggedError<RustServerBuildOutputMissingError>()(
+  "RustServerBuildOutputMissingError",
+  { binaryPath: Schema.String },
+) {
+  override get message(): string {
+    return `The Rust server build did not produce ${this.binaryPath}.`;
   }
 }
 
@@ -1111,6 +1130,11 @@ export const WSL_RUNTIME_EXTRA_RESOURCES = [
   WSL_RUNTIME_ARCHIVE_EXTRA_RESOURCE,
   WSL_RUNTIME_ARCHIVE_HASH_EXTRA_RESOURCE,
 ] as const;
+/** The Rust server, beside the Node one the app starts by default. */
+export const WINDOWS_RUST_SERVER_EXTRA_RESOURCE = {
+  from: "apps/desktop/prod-resources/rust-server",
+  to: "rust-server",
+} as const;
 export const DESKTOP_EXTRA_RESOURCES = [
   {
     from: "apps/desktop/prod-resources/cursor-sdk",
@@ -2467,6 +2491,56 @@ export const stageLinuxCaptureHelper = Effect.fn("stageLinuxCaptureHelper")(func
   }
 });
 
+/** Builds the Rust server for Windows x64, the only build it is made for. */
+export const stageRustServer = Effect.fn("stageRustServer")(function* (input: {
+  readonly repoRoot: string;
+  readonly stageResourcesDir: string;
+  readonly platform: typeof BuildPlatform.Type;
+  readonly arch: typeof BuildArch.Type;
+  readonly verbose: boolean;
+}) {
+  if (input.platform !== "win" || input.arch !== "x64") return;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  // Its toolchain file is found from this folder.
+  const workspace = path.join(input.repoRoot, "rust");
+  const rustTarget = "x86_64-pc-windows-msvc";
+  const spawnCommand = yield* resolveSpawnCommand("cargo", [
+    "build",
+    "--locked",
+    "--release",
+    "--package",
+    "ocean-server",
+    "--bin",
+    "ocean-server",
+    "--target",
+    rustTarget,
+  ]);
+  yield* runCommand(
+    ChildProcess.make(spawnCommand.command, spawnCommand.args, {
+      cwd: workspace,
+      shell: spawnCommand.shell,
+    }),
+    { label: "cargo build Rust server", verbose: input.verbose },
+  );
+  const targetDir = yield* Config.String("CARGO_TARGET_DIR").pipe(
+    Config.withDefault(path.join(workspace, "target")),
+  );
+  const binaryPath = path.resolve(workspace, targetDir, rustTarget, "release", "ocean-server.exe");
+  if (!(yield* fs.exists(binaryPath))) {
+    return yield* new RustServerBuildOutputMissingError({ binaryPath });
+  }
+  const destination = path.join(input.stageResourcesDir, "rust-server");
+  yield* fs.makeDirectory(destination, { recursive: true });
+  yield* fs.copyFile(binaryPath, path.join(destination, "ocean-server.exe"));
+  // The search library Node ships, which the Rust server loads from its own folder.
+  const libraryPath = path.join(path.dirname(binaryPath), "fff_c.dll");
+  if (!(yield* fs.exists(libraryPath))) {
+    return yield* new RustServerBuildOutputMissingError({ binaryPath: libraryPath });
+  }
+  yield* fs.copyFile(libraryPath, path.join(destination, "fff_c.dll"));
+});
+
 export const stageResourceMonitor = Effect.fn("stageResourceMonitor")(function* (input: {
   readonly repoRoot: string;
   readonly stageResourcesDir: string;
@@ -2960,6 +3034,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       ...(platform === "linux" ? LINUX_BROWSER_SECRET_EXTRA_RESOURCES : []),
       ...(platform === "mac" ? MAC_APPLE_SPEECH_EXTRA_RESOURCES : []),
       ...(platform === "win" ? WINDOWS_SERVER_EXTRA_RESOURCES : []),
+      ...(platform === "win" && arch === "x64" ? [WINDOWS_RUST_SERVER_EXTRA_RESOURCE] : []),
       ...(platform === "win" && wslRuntimeBundled ? WSL_RUNTIME_EXTRA_RESOURCES : []),
     ],
   };
@@ -3272,6 +3347,21 @@ export const stageWindowsServerSidecar = Effect.fn("stageWindowsServerSidecar")(
   const serverStageDir = path.join(input.stageRoot, "server");
   yield* fs.makeDirectory(path.join(serverStageDir, "apps/server"), { recursive: true });
   yield* fs.copy(input.serverDistDir, path.join(serverStageDir, "apps/server/dist"));
+  // The same condition as stageRustServer: only these packages carry ocean-server.exe.
+  if (input.arch === "x64") {
+    yield* Effect.log("[desktop-artifact] Adding the Rust server's license notices...");
+    yield* Effect.tryPromise({
+      try: () =>
+        addRustServerLicenseNotices({
+          repoRoot: input.repoRoot,
+          manifestFile: path.join(
+            serverStageDir,
+            "apps/server/dist/client/third-party-licenses.json",
+          ),
+        }),
+      catch: (cause) => new RustLicenseNoticesError({ cause }),
+    });
+  }
 
   const sidecarDependencies = {
     ...input.runtimeExternalDependencies,
@@ -4086,6 +4176,13 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   if (options.platform !== "win") {
     yield* fs.copy(distDirs.serverDist, path.join(stageAppDir, "apps/server/dist"));
   }
+  yield* stageRustServer({
+    repoRoot,
+    stageResourcesDir,
+    platform: options.platform,
+    arch: options.arch,
+    verbose: options.verbose,
+  });
   yield* stageResourceMonitor({
     repoRoot,
     stageResourcesDir,

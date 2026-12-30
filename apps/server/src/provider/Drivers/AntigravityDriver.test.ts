@@ -189,7 +189,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
         "#!/bin/sh",
         usageStdout === undefined
           ? `if [ "$3" = "usage" ]; then echo 'Error: unexpected argument "usage".' >&2; exit 1; fi`
-          : `if [ "$3" = "usage" ]; then printf '%s\\n' ${shellQuote(usageStdout)}; exit 0; fi`,
+          : `if [ "$3" = "usage" ]; then echo 'server_oauth.go:314] applyAuthResult: email=person@example.com, authMethod=consumer' > "$2"; printf '%s\\n' ${shellQuote(usageStdout)}; exit 0; fi`,
         ...(options.loginRequired
           ? [`printf '%s\\n' ${shellQuote(ANTIGRAVITY_AUTH_STDOUT_PREFIX + authorizationUrl)}`]
           : []),
@@ -328,7 +328,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       JSON.stringify({
         token: { access_token: "fixture-token", refresh_token: "fixture-refresh" },
         auth_method: "oauth-personal",
-        id_token_email: "person@example.com",
+        // Never read: the address shown is the one agy logs.
+        id_token_email: "file@example.com",
       }),
     );
   }
