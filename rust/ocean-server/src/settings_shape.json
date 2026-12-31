@@ -1,0 +1,1424 @@
+{
+  "struct": [
+    [
+      "favorites",
+      {
+        "array": {
+          "struct": [
+            ["provider", null],
+            ["model", null]
+          ]
+        }
+      },
+      [null]
+    ],
+    [
+      "providerModelPreferences",
+      {
+        "record": {
+          "struct": [
+            [
+              "hiddenModels",
+              {
+                "array": null
+              },
+              [[]]
+            ],
+            [
+              "modelOrder",
+              {
+                "array": null
+              },
+              [[]]
+            ]
+          ]
+        }
+      },
+      [null]
+    ],
+    [
+      "worktreeCleanup",
+      {
+        "union": [
+          {
+            "struct": [["mode", null]]
+          },
+          {
+            "struct": [
+              ["mode", null],
+              [
+                "rules",
+                {
+                  "struct": [
+                    ["worktreeKeepWhen", null, ["uncommitted-changes"]],
+                    ["worktreeAfterDays", null],
+                    ["worktreeSettledAfterDays", null, [null]],
+                    ["worktreeOnMerge", null],
+                    ["worktreeOnDelete", null],
+                    ["worktreeUnchanged", null]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      },
+      [null]
+    ],
+    [
+      "storageCleanup",
+      {
+        "struct": [
+          ["worktreeKeepWhen", null, ["uncommitted-changes"]],
+          ["worktreeAfterDays", null, [null]],
+          ["worktreeSettledAfterDays", null, [null]],
+          ["worktreeOnMerge", null, [false]],
+          ["worktreeOnDelete", null, [false]],
+          ["worktreeUnchanged", null, [false]],
+          ["browserArtifactsAfterDays", null, [null]],
+          ["logsAfterDays", null, [null]]
+        ]
+      },
+      [
+        {
+          "worktreeKeepWhen": "uncommitted-changes",
+          "worktreeAfterDays": null,
+          "worktreeSettledAfterDays": null,
+          "worktreeOnMerge": false,
+          "worktreeOnDelete": false,
+          "worktreeUnchanged": false,
+          "browserArtifactsAfterDays": null,
+          "logsAfterDays": null
+        }
+      ]
+    ],
+    ["worktreesDirectory", null, [""]],
+    ["fastWorktreeCheckout", null, [false]],
+    [
+      "previousWorktreesDirectories",
+      {
+        "array": null
+      },
+      [[]]
+    ],
+    ["responseStreamingMode", null, ["paragraph"]],
+    [
+      "agentFeedback",
+      {
+        "struct": [["mode", null, ["off"]]]
+      },
+      [
+        {
+          "mode": "off"
+        }
+      ]
+    ],
+    ["enableProviderUpdateChecks", null, [true]],
+    ["autoUpdateProviders", null, [false]],
+    ["continueThreadsAfterServerUpdate", null, [true]],
+    ["keepAwakeWhileAgentsWork", null, [true]],
+    ["requireConnectDeviceApproval", null, [false]],
+    ["enableAgentBrowserAccess", null, [true]],
+    ["enablePreviewTunnel", null, [true]],
+    [
+      "cloudSpeechCredentials",
+      {
+        "struct": [
+          [
+            "openai",
+            {
+              "struct": [
+                ["provider", null],
+                ["reference", null]
+              ]
+            },
+            [""]
+          ],
+          [
+            "xai",
+            {
+              "struct": [
+                ["provider", null],
+                ["reference", null]
+              ]
+            },
+            [""]
+          ],
+          [
+            "openrouter",
+            {
+              "struct": [
+                ["provider", null],
+                ["reference", null]
+              ]
+            },
+            [""]
+          ],
+          [
+            "elevenlabs",
+            {
+              "struct": [
+                ["provider", null],
+                ["reference", null]
+              ]
+            },
+            [""]
+          ],
+          [
+            "gemini",
+            {
+              "struct": [
+                ["provider", null],
+                ["reference", null]
+              ]
+            },
+            [""]
+          ]
+        ]
+      },
+      [
+        {
+          "openai": "",
+          "xai": "",
+          "openrouter": "",
+          "elevenlabs": "",
+          "gemini": ""
+        }
+      ]
+    ],
+    ["speechModelId", null, ["handy-computer/parakeet-unified-en-0.6b-gguf"]],
+    ["speechAcceleration", null, ["auto"]],
+    ["speechModelUnloadTimeout", null, ["min_15"]],
+    [
+      "speechProjectCustomWords",
+      {
+        "array": {
+          "struct": [
+            ["term", null],
+            [
+              "aliases",
+              {
+                "array": null
+              }
+            ]
+          ]
+        }
+      },
+      [[]]
+    ],
+    [
+      "speechPostProcessingModelSelection",
+      {
+        "struct": [
+          ["provider", null],
+          ["instanceId", null],
+          ["model", null],
+          [
+            "options",
+            {
+              "union": [
+                {
+                  "array": {
+                    "struct": [
+                      ["id", null],
+                      ["value", null]
+                    ]
+                  }
+                },
+                {
+                  "array": {
+                    "struct": [
+                      ["id", null],
+                      ["value", null]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        ]
+      },
+      [null]
+    ],
+    [
+      "projectAgentBrowserAccessOverrides",
+      {
+        "record": null
+      },
+      [{}]
+    ],
+    ["defaultAutoPull", null, [false]],
+    [
+      "defaultProjectScripts",
+      {
+        "array": {
+          "struct": [
+            ["id", null],
+            ["name", null],
+            ["command", null],
+            ["icon", null],
+            ["runOnWorktreeCreate", null],
+            ["runOnSettle", null],
+            ["stopOnSettle", null],
+            ["async", null],
+            ["previewUrl", null],
+            ["autoOpenPreview", null]
+          ]
+        }
+      },
+      [[]]
+    ],
+    [
+      "projectScriptOverrides",
+      {
+        "record": {
+          "array": {
+            "struct": [
+              ["id", null],
+              ["name", null],
+              ["command", null],
+              ["icon", null],
+              ["runOnWorktreeCreate", null],
+              ["runOnSettle", null],
+              ["stopOnSettle", null],
+              ["async", null],
+              ["previewUrl", null],
+              ["autoOpenPreview", null]
+            ]
+          }
+        }
+      },
+      [{}]
+    ],
+    [
+      "projectAutoPullOverrides",
+      {
+        "record": null
+      },
+      [{}]
+    ],
+    [
+      "defaultModelSelection",
+      {
+        "struct": [
+          ["provider", null],
+          ["instanceId", null],
+          ["model", null],
+          [
+            "options",
+            {
+              "union": [
+                {
+                  "array": {
+                    "struct": [
+                      ["id", null],
+                      ["value", null]
+                    ]
+                  }
+                },
+                {
+                  "array": {
+                    "struct": [
+                      ["id", null],
+                      ["value", null]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        ]
+      },
+      [null]
+    ],
+    [
+      "fallbackModelSelection",
+      {
+        "struct": [
+          ["provider", null],
+          ["instanceId", null],
+          ["model", null],
+          [
+            "options",
+            {
+              "union": [
+                {
+                  "array": {
+                    "struct": [
+                      ["id", null],
+                      ["value", null]
+                    ]
+                  }
+                },
+                {
+                  "array": {
+                    "struct": [
+                      ["id", null],
+                      ["value", null]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        ]
+      },
+      [null]
+    ],
+    ["defaultRuntimeMode", null, ["full-access"]],
+    [
+      "projectSettingsOverrides",
+      {
+        "record": {
+          "struct": [
+            [
+              "worktreeCleanup",
+              {
+                "union": [
+                  {
+                    "struct": [["mode", null]]
+                  },
+                  {
+                    "struct": [
+                      ["mode", null],
+                      [
+                        "rules",
+                        {
+                          "struct": [
+                            ["worktreeKeepWhen", null, ["uncommitted-changes"]],
+                            ["worktreeAfterDays", null],
+                            ["worktreeSettledAfterDays", null, [null]],
+                            ["worktreeOnMerge", null],
+                            ["worktreeOnDelete", null],
+                            ["worktreeUnchanged", null]
+                          ]
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              }
+            ],
+            [
+              "defaultModelSelection",
+              {
+                "struct": [
+                  ["provider", null],
+                  ["instanceId", null],
+                  ["model", null],
+                  [
+                    "options",
+                    {
+                      "union": [
+                        {
+                          "array": {
+                            "struct": [
+                              ["id", null],
+                              ["value", null]
+                            ]
+                          }
+                        },
+                        {
+                          "array": {
+                            "struct": [
+                              ["id", null],
+                              ["value", null]
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ],
+            ["defaultRuntimeMode", null],
+            ["defaultThreadEnvMode", null],
+            ["newWorktreesStartFromOrigin", null],
+            ["worktreeSubmodules", null],
+            ["defaultAutoPull", null],
+            [
+              "defaultProjectScripts",
+              {
+                "array": {
+                  "struct": [
+                    ["id", null],
+                    ["name", null],
+                    ["command", null],
+                    ["icon", null],
+                    ["runOnWorktreeCreate", null],
+                    ["runOnSettle", null],
+                    ["stopOnSettle", null],
+                    ["async", null],
+                    ["previewUrl", null],
+                    ["autoOpenPreview", null]
+                  ]
+                }
+              }
+            ],
+            ["enableAgentBrowserAccess", null],
+            ["enableAgentDeviceAccess", null],
+            [
+              "textGenerationModelSelection",
+              {
+                "struct": [
+                  ["provider", null],
+                  ["instanceId", null],
+                  ["model", null],
+                  [
+                    "options",
+                    {
+                      "union": [
+                        {
+                          "array": {
+                            "struct": [
+                              ["id", null],
+                              ["value", null]
+                            ]
+                          }
+                        },
+                        {
+                          "array": {
+                            "struct": [
+                              ["id", null],
+                              ["value", null]
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ],
+            ["threadTitleInstructions", null],
+            [
+              "sourceControlWriterModelSelection",
+              {
+                "struct": [
+                  ["provider", null],
+                  ["instanceId", null],
+                  ["model", null],
+                  [
+                    "options",
+                    {
+                      "union": [
+                        {
+                          "array": {
+                            "struct": [
+                              ["id", null],
+                              ["value", null]
+                            ]
+                          }
+                        },
+                        {
+                          "array": {
+                            "struct": [
+                              ["id", null],
+                              ["value", null]
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "reviewGuideModelSelection",
+              {
+                "struct": [
+                  ["provider", null],
+                  ["instanceId", null],
+                  ["model", null],
+                  [
+                    "options",
+                    {
+                      "union": [
+                        {
+                          "array": {
+                            "struct": [
+                              ["id", null],
+                              ["value", null]
+                            ]
+                          }
+                        },
+                        {
+                          "array": {
+                            "struct": [
+                              ["id", null],
+                              ["value", null]
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ],
+            ["reviewGuideInstructions", null],
+            [
+              "sourceControlWritingStyle",
+              {
+                "union": [
+                  {
+                    "struct": [
+                      ["mode", null, ["repo_conventions"]],
+                      ["customInstructions", null, [""]],
+                      ["followChangeRequestTemplates", null, [true]]
+                    ]
+                  },
+                  {
+                    "struct": [
+                      ["mode", null],
+                      ["customInstructions", null],
+                      ["followChangeRequestTemplates", null]
+                    ]
+                  }
+                ]
+              }
+            ],
+            ["removeAgentCreditsOnMerge", null],
+            ["branchNamingMode", null],
+            ["branchNamePrefix", null],
+            ["branchNameInstructions", null],
+            ["pullRequestMergeMethod", null],
+            ["sidebarAutoSettleOnMerge", null],
+            ["sidebarAutoSettleAfterDays", null],
+            ["sidebarAutoSettleKeepPullRequests", null],
+            ["continueThreadsAfterServerUpdate", null],
+            ["responseStreamingMode", null],
+            [
+              "speechProjectCustomWords",
+              {
+                "array": {
+                  "struct": [
+                    ["term", null],
+                    [
+                      "aliases",
+                      {
+                        "array": null
+                      }
+                    ]
+                  ]
+                }
+              }
+            ],
+            [
+              "providerInstances",
+              {
+                "record": {
+                  "struct": [["enabled", null]]
+                }
+              }
+            ],
+            [
+              "mcpServers",
+              {
+                "record": {
+                  "struct": [
+                    ["enabled", null, [true]],
+                    [
+                      "transport",
+                      {
+                        "union": [
+                          {
+                            "struct": [
+                              ["type", null],
+                              ["command", null],
+                              [
+                                "args",
+                                {
+                                  "array": null
+                                },
+                                [[]]
+                              ],
+                              [
+                                "env",
+                                {
+                                  "array": {
+                                    "struct": [
+                                      ["name", null],
+                                      ["value", null, [""]],
+                                      ["sensitive", null, [false]],
+                                      ["valueRedacted", null],
+                                      [
+                                        "storedAs",
+                                        {
+                                          "struct": [
+                                            ["server", null],
+                                            ["variable", null]
+                                          ]
+                                        }
+                                      ]
+                                    ]
+                                  }
+                                },
+                                [[]]
+                              ]
+                            ]
+                          },
+                          {
+                            "struct": [
+                              ["type", null],
+                              ["url", null],
+                              [
+                                "headers",
+                                {
+                                  "array": {
+                                    "struct": [
+                                      ["name", null],
+                                      ["value", null, [""]],
+                                      ["sensitive", null, [false]],
+                                      ["valueRedacted", null],
+                                      [
+                                        "storedAs",
+                                        {
+                                          "struct": [
+                                            ["server", null],
+                                            ["variable", null]
+                                          ]
+                                        }
+                                      ]
+                                    ]
+                                  }
+                                },
+                                [[]]
+                              ],
+                              [
+                                "oauth",
+                                {
+                                  "struct": [
+                                    ["clientId", null],
+                                    ["issuer", null],
+                                    ["tokenEndpoint", null],
+                                    [
+                                      "clientSecret",
+                                      {
+                                        "struct": [
+                                          ["value", null, [""]],
+                                          ["sensitive", null, [false]],
+                                          ["valueRedacted", null],
+                                          [
+                                            "storedAs",
+                                            {
+                                              "struct": [["server", null]]
+                                            }
+                                          ]
+                                        ]
+                                      }
+                                    ]
+                                  ]
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              }
+            ],
+            [
+              "disabledSkills",
+              {
+                "record": null
+              }
+            ]
+          ],
+          "rest": null
+        }
+      },
+      [{}]
+    ],
+    ["projectSettingsFolded", null, [false]],
+    ["providerDisplayNamesMigrated", null, [false]],
+    ["enableAgentDeviceAccess", null, [false]],
+    ["enableDeviceSupport", null, [false]],
+    ["deviceOnboardingCompleted", null, [false]],
+    ["githubStarPromptDismissed", null, [false]],
+    [
+      "deviceHosts",
+      {
+        "array": {
+          "struct": [
+            ["kind", null, ["ssh"]],
+            ["id", null],
+            ["label", null],
+            ["target", null],
+            ["identityFile", null],
+            ["port", null]
+          ]
+        }
+      },
+      [[]]
+    ],
+    [
+      "easDeviceHosts",
+      {
+        "array": {
+          "struct": [
+            ["kind", null],
+            ["id", null],
+            ["label", null],
+            ["appId", null],
+            [
+              "accessToken",
+              {
+                "struct": [
+                  ["provider", null],
+                  ["reference", null]
+                ]
+              },
+              [""]
+            ],
+            ["maxSessionMinutes", null, [30]],
+            ["idleMinutes", null, [10]],
+            ["maxConcurrentSessions", null, [2]]
+          ]
+        }
+      },
+      [[]]
+    ],
+    [
+      "simlockDeviceHosts",
+      {
+        "array": {
+          "struct": [
+            ["kind", null],
+            ["id", null],
+            ["label", null],
+            ["gatewayUrl", null],
+            [
+              "agentToken",
+              {
+                "struct": [
+                  ["provider", null],
+                  ["reference", null]
+                ]
+              },
+              [""]
+            ],
+            ["maxLeases", null, [2]],
+            ["maxLeaseMinutes", null, [60]]
+          ]
+        }
+      },
+      [[]]
+    ],
+    ["simlockDeviceHostsEnabled", null, [false]],
+    ["sidebarAutoSettleAfterDays", null, [7]],
+    ["compactIdleThreads", null, [false]],
+    ["idleCompaction", null],
+    ["snoozeLimitedThreads", null, [false]],
+    ["autoResumeLimitedThreads", null, [false]],
+    [
+      "snoozePresets",
+      {
+        "array": {
+          "union": [
+            {
+              "struct": [
+                ["kind", null],
+                ["minutes", null]
+              ]
+            },
+            {
+              "struct": [
+                ["kind", null],
+                ["day", null],
+                ["time", null]
+              ]
+            }
+          ]
+        }
+      },
+      [
+        [
+          {
+            "kind": "after",
+            "minutes": 60
+          },
+          {
+            "kind": "after",
+            "minutes": 180
+          },
+          {
+            "kind": "at",
+            "day": "today",
+            "time": "18:00"
+          },
+          {
+            "kind": "at",
+            "day": "tomorrow",
+            "time": "09:00"
+          },
+          {
+            "kind": "at",
+            "day": "monday",
+            "time": "09:00"
+          }
+        ]
+      ]
+    ],
+    [
+      "hiddenThreadTags",
+      {
+        "array": null
+      },
+      [[]]
+    ],
+    ["hideTaggedThreads", null, [false]],
+    ["guestSharingEnabled", null, [false]],
+    ["threadGroupsEnabled", null, [false]],
+    ["workflowsEnabled", null, [false]],
+    ["workflowSkippedRunsKept", null, [500]],
+    ["promptSuggestionsEnabled", null, [true]],
+    ["backgroundCompactionEnabled", null, [false]],
+    ["mcpGatewayEnabled", null, [false]],
+    [
+      "eagerMcpServers",
+      {
+        "array": null
+      },
+      [[]]
+    ],
+    [
+      "dismissedMcpSignIns",
+      {
+        "array": null
+      },
+      [[]]
+    ],
+    [
+      "disabledAgentMcpServers",
+      {
+        "array": null
+      },
+      [[]]
+    ],
+    ["sidebarAutoSettleKeepPullRequests", null, [false]],
+    ["sidebarAutoSettleOnMerge", null, [true]],
+    [
+      "backgroundActivity",
+      {
+        "struct": [
+          ["schemaVersion", null, [1]],
+          ["profile", null, ["balanced"]],
+          ["baseProfile", null],
+          [
+            "overrides",
+            {
+              "struct": [
+                ["automaticGitFetchInterval", null],
+                ["providerHealthRefreshInterval", null],
+                ["hostPowerMonitorActiveInterval", null],
+                ["hostPowerMonitorIdleInterval", null],
+                ["pauseWhenHostLocked", null],
+                ["pauseWhenHostLowPower", null],
+                ["pauseWhenClientLowPower", null],
+                ["pauseWhenOnBattery", null]
+              ]
+            },
+            [{}]
+          ]
+        ]
+      },
+      [
+        {
+          "schemaVersion": 1,
+          "profile": "balanced",
+          "overrides": {}
+        }
+      ]
+    ],
+    ["automaticGitFetchInterval", null, [30000]],
+    ["providerHealthRefreshInterval", null, [300000]],
+    ["backgroundActivityProfile", null, ["balanced"]],
+    ["defaultTheme", null, [""]],
+    ["defaultThemeSetAt", null, [""]],
+    ["defaultAppearance", null, [""]],
+    ["defaultAppearanceSetAt", null, [""]],
+    [
+      "defaultSidebarRowLayout",
+      {
+        "record": {
+          "array": null
+        }
+      },
+      [{}]
+    ],
+    ["defaultSidebarRowLayoutSetAt", null, [""]],
+    ["environmentIcon", null, [null]],
+    ["environmentName", null, [""]],
+    ["defaultThreadEnvMode", null, [null]],
+    ["newWorktreesStartFromOrigin", null, [true]],
+    ["worktreeSubmodules", null, [null]],
+    ["addProjectBaseDirectory", null, [""]],
+    ["ghqCloneLayout", null, [false]],
+    [
+      "textGenerationModelSelection",
+      {
+        "struct": [
+          ["instanceId", null],
+          ["model", null],
+          [
+            "options",
+            {
+              "union": [
+                {
+                  "array": {
+                    "struct": [
+                      ["id", null],
+                      ["value", null]
+                    ]
+                  }
+                },
+                {
+                  "array": {
+                    "struct": [
+                      ["id", null],
+                      ["value", null]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        ]
+      },
+      [
+        {
+          "instanceId": "codex",
+          "model": "gpt-6-luna",
+          "options": [
+            {
+              "id": "reasoningEffort",
+              "value": "low"
+            }
+          ]
+        }
+      ]
+    ],
+    ["threadTitleInstructions", null, [""]],
+    ["branchNamingMode", null, ["static"]],
+    ["branchNamePrefix", null, ["ocean"]],
+    ["branchNameInstructions", null, [""]],
+    ["removeAgentCreditsOnMerge", null, [false]],
+    [
+      "sourceControlWritingStyle",
+      {
+        "union": [
+          {
+            "struct": [
+              ["mode", null, ["repo_conventions"]],
+              ["customInstructions", null, [""]],
+              ["followChangeRequestTemplates", null, [true]]
+            ]
+          },
+          {
+            "struct": [
+              ["mode", null],
+              ["customInstructions", null],
+              ["followChangeRequestTemplates", null]
+            ]
+          }
+        ]
+      },
+      [
+        {
+          "mode": "repo_conventions",
+          "customInstructions": "",
+          "followChangeRequestTemplates": true
+        }
+      ]
+    ],
+    [
+      "sourceControlWriterModelSelection",
+      {
+        "struct": [
+          ["provider", null],
+          ["instanceId", null],
+          ["model", null],
+          [
+            "options",
+            {
+              "union": [
+                {
+                  "array": {
+                    "struct": [
+                      ["id", null],
+                      ["value", null]
+                    ]
+                  }
+                },
+                {
+                  "array": {
+                    "struct": [
+                      ["id", null],
+                      ["value", null]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        ]
+      },
+      [null]
+    ],
+    ["reviewGuidesEnabled", null, [false]],
+    [
+      "reviewGuideModelSelection",
+      {
+        "struct": [
+          ["provider", null],
+          ["instanceId", null],
+          ["model", null],
+          [
+            "options",
+            {
+              "union": [
+                {
+                  "array": {
+                    "struct": [
+                      ["id", null],
+                      ["value", null]
+                    ]
+                  }
+                },
+                {
+                  "array": {
+                    "struct": [
+                      ["id", null],
+                      ["value", null]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        ]
+      },
+      [null]
+    ],
+    ["reviewGuideInstructions", null, [""]],
+    ["pullRequestMergeMethod", null, [null]],
+    [
+      "providerInstances",
+      {
+        "record": {
+          "struct": [
+            ["driver", null],
+            ["displayName", null],
+            ["accentColor", null],
+            [
+              "environment",
+              {
+                "array": {
+                  "struct": [
+                    ["name", null],
+                    ["value", null, [""]],
+                    ["sensitive", null, [false]],
+                    ["valueRedacted", null],
+                    [
+                      "secret",
+                      {
+                        "struct": [
+                          ["provider", null],
+                          ["reference", null]
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              }
+            ],
+            ["enabled", null],
+            ["usageAccess", null],
+            ["config", null]
+          ]
+        }
+      },
+      [{}]
+    ],
+    [
+      "observability",
+      {
+        "struct": [
+          ["otlpTracesUrl", null, [""]],
+          ["otlpMetricsUrl", null, [""]],
+          ["otlpLogsUrl", null, [""]]
+        ]
+      },
+      [
+        {
+          "otlpTracesUrl": "",
+          "otlpMetricsUrl": "",
+          "otlpLogsUrl": ""
+        }
+      ]
+    ],
+    [
+      "sourceControlHosts",
+      {
+        "record": {
+          "record": null
+        }
+      },
+      [{}]
+    ],
+    [
+      "offeredSourceControlProviders",
+      {
+        "record": null
+      },
+      [{}]
+    ],
+    [
+      "usageLimitSources",
+      {
+        "record": {
+          "struct": [
+            ["kind", null],
+            ["label", null],
+            ["url", null],
+            [
+              "managementKey",
+              {
+                "struct": [
+                  ["provider", null],
+                  ["reference", null]
+                ]
+              },
+              [""]
+            ],
+            ["enabled", null, [true]]
+          ]
+        }
+      },
+      [{}]
+    ],
+    [
+      "textGenerators",
+      {
+        "record": {
+          "struct": [
+            ["kind", null],
+            ["label", null],
+            ["baseUrl", null],
+            [
+              "apiKey",
+              {
+                "struct": [
+                  ["provider", null],
+                  ["reference", null]
+                ]
+              },
+              [""]
+            ],
+            ["enabled", null, [true]]
+          ]
+        }
+      },
+      [{}]
+    ],
+    [
+      "secretProviders",
+      {
+        "record": {
+          "struct": [
+            ["kind", null],
+            ["label", null],
+            ["config", null]
+          ]
+        }
+      },
+      [{}]
+    ],
+    ["usageHistoryRetentionDays", null, [92]],
+    [
+      "usagePriceOverrides",
+      {
+        "record": {
+          "struct": [
+            ["inputCostPerMillionTokens", null],
+            ["outputCostPerMillionTokens", null],
+            ["cacheReadCostPerMillionTokens", null],
+            ["cacheWriteCostPerMillionTokens", null]
+          ]
+        }
+      },
+      [{}]
+    ],
+    [
+      "usageModelAliases",
+      {
+        "record": null
+      },
+      [{}]
+    ],
+    [
+      "usageModelFilter",
+      {
+        "struct": [
+          [
+            "include",
+            {
+              "array": {
+                "struct": [
+                  ["provider", null],
+                  ["model", null]
+                ]
+              }
+            }
+          ],
+          [
+            "exclude",
+            {
+              "array": {
+                "struct": [
+                  ["provider", null],
+                  ["model", null]
+                ]
+              }
+            }
+          ]
+        ]
+      }
+    ],
+    [
+      "mcpServers",
+      {
+        "record": {
+          "struct": [
+            ["enabled", null, [true]],
+            [
+              "transport",
+              {
+                "union": [
+                  {
+                    "struct": [
+                      ["type", null],
+                      ["command", null],
+                      [
+                        "args",
+                        {
+                          "array": null
+                        },
+                        [[]]
+                      ],
+                      [
+                        "env",
+                        {
+                          "array": {
+                            "struct": [
+                              ["name", null],
+                              ["value", null, [""]],
+                              ["sensitive", null, [false]],
+                              ["valueRedacted", null],
+                              [
+                                "storedAs",
+                                {
+                                  "struct": [
+                                    ["server", null],
+                                    ["variable", null]
+                                  ]
+                                }
+                              ]
+                            ]
+                          }
+                        },
+                        [[]]
+                      ]
+                    ]
+                  },
+                  {
+                    "struct": [
+                      ["type", null],
+                      ["url", null],
+                      [
+                        "headers",
+                        {
+                          "array": {
+                            "struct": [
+                              ["name", null],
+                              ["value", null, [""]],
+                              ["sensitive", null, [false]],
+                              ["valueRedacted", null],
+                              [
+                                "storedAs",
+                                {
+                                  "struct": [
+                                    ["server", null],
+                                    ["variable", null]
+                                  ]
+                                }
+                              ]
+                            ]
+                          }
+                        },
+                        [[]]
+                      ],
+                      [
+                        "oauth",
+                        {
+                          "struct": [
+                            ["clientId", null],
+                            ["issuer", null],
+                            ["tokenEndpoint", null],
+                            [
+                              "clientSecret",
+                              {
+                                "struct": [
+                                  ["value", null, [""]],
+                                  ["sensitive", null, [false]],
+                                  ["valueRedacted", null],
+                                  [
+                                    "storedAs",
+                                    {
+                                      "struct": [["server", null]]
+                                    }
+                                  ]
+                                ]
+                              }
+                            ]
+                          ]
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      },
+      [{}]
+    ],
+    [
+      "codexMcpToolApprovals",
+      {
+        "array": {
+          "struct": [
+            ["projectId", null],
+            ["instanceId", null],
+            ["server", null],
+            ["tool", null]
+          ]
+        }
+      },
+      [[]]
+    ],
+    [
+      "disabledSkills",
+      {
+        "array": null
+      },
+      [[]]
+    ]
+  ]
+}

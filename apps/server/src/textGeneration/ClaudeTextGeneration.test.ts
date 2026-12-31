@@ -121,6 +121,7 @@ const reviewGuideInput = {
   description: "",
   baseBranch: "main",
   baseCommit: "base",
+  changeDirectory: "change",
   settledReview: "",
   modelSelection: createModelSelection(
     ProviderInstanceId.make("claudeAgent"),
@@ -154,7 +155,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
           // The CLI loads no settings file of its own.
           argsMustContain: "--setting-sources  --disable-slash-commands",
           argsMustNotContain: "ENDPOINT",
-          expectedTools: "Read,Grep,Glob,Bash",
+          expectedTools: "Read,Grep,Glob",
           settingsLog,
           claudeConfig: { homePath: home, launchArgs: `--settings '${launchSettings}'` },
         },

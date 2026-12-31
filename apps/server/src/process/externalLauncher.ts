@@ -20,6 +20,7 @@ import { stripAppImageRuntimeEnv } from "@ocean/shared/appImageRuntimeEnv";
 import { resolveEditorCommand } from "@ocean/shared/editor";
 import * as HostProcess from "@ocean/shared/HostProcess";
 import { isCommandAvailable, resolveSpawnCommand } from "@ocean/shared/shell";
+import { isWindowsPowerShellCommand, withoutPsModulePath } from "@ocean/shared/windowsSystem";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -1239,9 +1240,10 @@ const launchProcess = Effect.fn("externalLauncher.launchProcess")(function* (
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   // Inherited ELECTRON_RUN_AS_NODE would make Electron apps opened by this launcher run as Node and exit.
   const { ELECTRON_RUN_AS_NODE: _runAsNode, ...env } = yield* HostProcess.Environment;
+  const childEnv = { ...stripAppImageRuntimeEnv(env), ...launch.options.env };
   const command = ChildProcess.make(launch.command, launch.args, {
     ...launch.options,
-    env: { ...stripAppImageRuntimeEnv(env), ...launch.options.env },
+    env: isWindowsPowerShellCommand(launch.command) ? withoutPsModulePath(childEnv) : childEnv,
     extendEnv: false,
   });
 
