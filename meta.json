@@ -1,0 +1,21 @@
+{
+  "sourceCommit": "41dbc2bebec45734f462c202852af9f7932fce5e",
+  "branch": "ci/rust-extras",
+  "runId": "53052551386",
+  "runNumber": "131",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/53052551386",
+  "shortRun": true,
+  "scriptCount": 14,
+  "checkResult": "failure",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-antigravity-socket.ts",
+    "compare-turns.ts (1/3)",
+    "compare-turns.ts (2/3)",
+    "compare-turns.ts (3/3)"
+  ],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-31T23:46:49.103Z"
+}
