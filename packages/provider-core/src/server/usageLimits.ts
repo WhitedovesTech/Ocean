@@ -61,8 +61,6 @@ const updateTimes = new WeakMap<ServerProviderUsageWindow, string>();
 // A usage or health check can omit the workspace id. Its windows are fresh, but
 // the retained id still dates from the last probe that supplied it.
 const retainedWorkspaceTime = new WeakMap<ServerProviderUsageLimits["windows"], string>();
-// A fallback credential can report its own limits after a workspace confirmed no budgets.
-export const workspaceUsage = new WeakMap<ServerProviderUsageLimits, ServerProviderUsageLimits>();
 
 export type UsageReport = ServerProvider & { readonly partial?: boolean };
 

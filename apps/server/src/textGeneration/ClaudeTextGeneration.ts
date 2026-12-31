@@ -37,25 +37,20 @@ import {
   hasClaudeManagedMcpConfig,
   makeClaudeEnvironment,
 } from "../provider/Drivers/ClaudeHome.ts";
-import { readClaudeUserSettings } from "../provider/Drivers/ClaudeSkills.ts";
-import { readClaudeLaunchArgSettings } from "../orchestration-v2/Adapters/ClaudeAdapterSupport.ts";
+import {
+  readClaudeLaunchArgSettings,
+  readClaudeUserSettings,
+} from "../provider/Drivers/ClaudeSkills.ts";
 import { resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 
 const CLAUDE_TIMEOUT_MS = 180_000;
-/** `--tools` takes bare names; patterns go in the allow list. */
-const CLAUDE_INVESTIGATION_TOOLS = "Read,Grep,Glob,Bash";
-/** In dontAsk mode every call outside this list, Bash included, is refused; investigationSettings keeps settings from adding to it. */
-const CLAUDE_INVESTIGATION_ALLOWED = [
-  "Read",
-  "Grep",
-  "Glob",
-  "Bash(git diff:*)",
-  "Bash(git log:*)",
-  "Bash(git show:*)",
-].join(",");
-// Denies override allows; block git --output/-o because allowed trailing args can otherwise write anywhere.
-const CLAUDE_INVESTIGATION_DENIED = ["Bash(git * --output*)", "Bash(git * -o *)"].join(",");
+/**
+ * No Bash: the text under review is untrusted, and no permission rule on `git` holds against
+ * options that read outside the checkout, run configured programs or write files. The change is
+ * written out for it to read instead.
+ */
+const CLAUDE_INVESTIGATION_TOOLS = "Read,Grep,Glob";
 
 /**
  * Settings for an investigation, which runs with `--setting-sources ""`: the user's settings file
@@ -346,15 +341,10 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
           ...(cliEffort ? ["--effort", cliEffort] : []),
           "--settings",
           settingsArgument,
+          // No allow rule: in dontAsk mode a read in cwd or an added folder still runs, and one
+          // anywhere else would ask, so it is refused.
           ...(investigate
-            ? [
-                "--tools",
-                CLAUDE_INVESTIGATION_TOOLS,
-                "--allowedTools",
-                CLAUDE_INVESTIGATION_ALLOWED,
-                "--disallowedTools",
-                CLAUDE_INVESTIGATION_DENIED,
-              ]
+            ? ["--tools", CLAUDE_INVESTIGATION_TOOLS, "--add-dir", investigate.readableDirectory]
             : ["--tools", ""]),
           ...(investigate ? ["--setting-sources", ""] : []),
           "--disable-slash-commands",
