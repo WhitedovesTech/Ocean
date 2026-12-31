@@ -17,6 +17,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { pathSetup, readUserLoginShell } from "@ocean/shared/shell";
+import { withoutPsModulePath } from "@ocean/shared/windowsSystem";
 
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopWslEnvironment from "../wsl/DesktopWslEnvironment.ts";
@@ -325,7 +326,12 @@ export const make = Effect.gen(function* () {
           ChildProcess.make(
             root ? `${root}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe` : "powershell.exe",
             ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_USER_PATH_SCRIPT],
-            { stdin: "ignore", stderr: "ignore", env: overrides, extendEnv: true },
+            {
+              stdin: "ignore",
+              stderr: "ignore",
+              env: withoutPsModulePath({ ...env, ...overrides }),
+              extendEnv: false,
+            },
           ),
         );
         const [stdout, exitCode] = yield* Effect.all(
@@ -355,11 +361,13 @@ export const make = Effect.gen(function* () {
     Effect.mapError(() => fail("Could not read your PATH, so it was left unchanged.")),
   );
   const writeUserPath = (value: string) =>
-    native((store) => store.write(value)).pipe(
-      Effect.catch(() => powershell({ OCEAN_SET: "1", OCEAN_PATH: value })),
-      Effect.asVoid,
-      Effect.mapError(() => fail("Could not update your PATH.")),
-    );
+    environment.leaveSystemAlone
+      ? Effect.fail(fail("This test start leaves your PATH alone."))
+      : native((store) => store.write(value)).pipe(
+          Effect.catch(() => powershell({ OCEAN_SET: "1", OCEAN_PATH: value })),
+          Effect.asVoid,
+          Effect.mapError(() => fail("Could not update your PATH.")),
+        );
 
   const isExecutableFile = Effect.fn("DesktopCliCommand.isExecutableFile")(
     function* (target: string) {
@@ -721,7 +729,8 @@ export const make = Effect.gen(function* () {
 
   const installOnFirstLaunch: DesktopCliCommand["Service"]["installOnFirstLaunch"] = Effect.gen(
     function* () {
-      if (!environment.isPackaged || (yield* exists(firstLaunchMarker))) return;
+      if (!environment.isPackaged || environment.leaveSystemAlone) return;
+      if (yield* exists(firstLaunchMarker)) return;
       // Mark first so a failed or removed install is never retried behind the user's back.
       yield* fs.writeFileString(firstLaunchMarker, "");
       if (!freshInstall) {

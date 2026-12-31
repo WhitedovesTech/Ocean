@@ -20,8 +20,18 @@ These destinations apply to dictation. With **Raw audio**, the recording can upl
   - **On this Mac (Apple Speech)** (macOS 26+ desktop): Transcribes locally on your Mac (silence filtering and filler removal unavailable; dictionary applies only with cleanup enabled).
   - **A connected environment**: Sends audio over your authenticated connection to transcribe locally on that host and discards the audio. Never silently fails over to another host.
   - **Cloud providers (OpenAI, Grok Voice Transcribe, OpenRouter, ElevenLabs)**: Configure an API key (or [secret reference](./secrets.md)) on an environment to forward recordings to that provider. For OpenRouter you can choose **Sign in with OpenRouter** instead of pasting a key. Dictation starts on a default OpenRouter model; each user can pick another from its live STT catalog in **Settings → Voice**, and Ocean requests zero data retention.
+  - **Gemini (live)**: Words appear while you speak. See [Live words with Gemini](#live-words-with-gemini).
 
 When a client sends an M4A recording for local transcription, the host needs FFmpeg on its PATH to decode it. Cloud dictation can forward M4A without FFmpeg.
+
+## Live words with Gemini
+
+1. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. In **Settings → Voice → Transcribe with**, choose **Gemini** under the environment that should hold the key, then paste it (or choose a [secret reference](./secrets.md) source where offered).
+
+While you record, the environment streams your audio and vocabulary hints to Google, and the words appear as you go. The key stays on the environment. Google charges the key under its own pricing; on its free tier, Google may use your audio to improve its products.
+
+If Google ends the session or refuses it, Ocean says why and keeps the words already received in your draft. Gemini live dictation needs an environment that supports it; others say it isn't available.
 
 ## Where settings live
 
