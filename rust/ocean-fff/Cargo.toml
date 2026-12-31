@@ -1,0 +1,19 @@
+[package]
+name = "ocean-fff"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+# Not `workspace = true`: this crate is where the C calls, and so `unsafe`, live.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[dependencies]
+libloading = "0.8"
+sha2 = "0.11"
