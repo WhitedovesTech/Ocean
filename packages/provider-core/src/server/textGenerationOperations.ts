@@ -44,6 +44,8 @@ export interface Request<S extends Schema.Top> {
         readonly timeoutMs: number;
         /** cwd holds the content under review; paths the user configured resolve here instead. */
         readonly projectCwd: string;
+        /** The one folder outside cwd the investigation reads. */
+        readonly readableDirectory: string;
       }
     | undefined;
 }
@@ -239,7 +241,11 @@ export function fromRunner(
       operation: "generateReviewGuide",
       cwd: input.cwd,
       modelSelection: input.modelSelection,
-      investigate: { timeoutMs: INVESTIGATION_TIMEOUT_MS, projectCwd: input.projectCwd },
+      investigate: {
+        timeoutMs: INVESTIGATION_TIMEOUT_MS,
+        projectCwd: input.projectCwd,
+        readableDirectory: input.changeDirectory,
+      },
       ...buildReviewGuidePrompt(input),
     });
   });

@@ -1,0 +1,117 @@
+// A stand-in for Claude Code's streaming mode: answers every message with a
+// short reply, and records how it was started and each control request. A
+// message that says "background" leaves a task running. No account or network.
+//
+//   FAKE_AGENT_LOG=<file> node fake-claude.mjs <claude's own arguments>
+import * as NodeFS from "node:fs";
+import * as NodeReadline from "node:readline";
+
+const argv = process.argv.slice(2);
+if (argv.includes("--version")) {
+  process.stdout.write("2.1.355 (Claude Code)\n");
+  process.exit(0);
+}
+if (!argv.includes("stream-json")) process.exit(1);
+
+/** The value of a flag, written as `--flag=value` or as two arguments. */
+const after = (flag) =>
+  argv.find((arg) => arg.startsWith(`${flag}=`))?.slice(flag.length + 1) ??
+  (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
+const session =
+  after("--session-id") ?? after("--resume") ?? "11111111-1111-4111-8111-111111111111";
+const log = process.env.FAKE_AGENT_LOG;
+const write = (entry) => log && NodeFS.appendFileSync(log, `${JSON.stringify(entry)}\n`);
+const send = (frame) =>
+  process.stdout.write(`${JSON.stringify({ ...frame, session_id: session })}\n`);
+/** A process nobody talks to, such as a capability check, is not recorded. */
+let held = [];
+let replies = 0;
+
+NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
+  const frame = JSON.parse(line);
+  if (frame.type === "control_request") {
+    const { subtype, ...request } = frame.request;
+    if (subtype !== "initialize") {
+      if (held) held.push({ control: subtype, ...request });
+      else write({ control: subtype, ...request });
+    }
+    send({
+      type: "control_response",
+      response: {
+        subtype: "success",
+        request_id: frame.request_id,
+        response: {
+          added: [],
+          removed: [],
+          errors: {},
+          commands: [],
+          agents: [],
+          models: [],
+          account: {},
+          output_style: "default",
+          available_output_styles: ["default"],
+        },
+      },
+    });
+    return;
+  }
+  if (frame.type !== "user") return;
+  if (held) {
+    write({ spawn: argv });
+    held.forEach(write);
+    held = undefined;
+  }
+  replies += 1;
+  const text = JSON.stringify(frame.message.content);
+  const id = (kind) => `${kind}-${process.pid}-${replies}`;
+  send({
+    type: "system",
+    subtype: "init",
+    cwd: process.cwd(),
+    tools: [],
+    mcp_servers: [],
+    model: after("--model") ?? "claude-sonnet-4-6",
+    permissionMode: after("--permission-mode") ?? "default",
+    slash_commands: [],
+    agents: [],
+    apiKeySource: "none",
+    claude_code_version: "2.1.355",
+    uuid: id("init"),
+  });
+  if (text.includes("background")) {
+    const task = { task_id: "bg1", task_type: "local_bash", description: "a long job" };
+    send({ type: "system", subtype: "task_started", ...task, uuid: id("task") });
+    send({ type: "system", subtype: "background_tasks_changed", tasks: [task], uuid: id("tasks") });
+  }
+  send({
+    type: "assistant",
+    message: {
+      model: "claude-sonnet-4-6",
+      id: id("msg"),
+      type: "message",
+      role: "assistant",
+      content: [{ type: "text", text: "made-up reply" }],
+      stop_reason: null,
+      stop_sequence: null,
+      usage: { input_tokens: 1, output_tokens: 1 },
+    },
+    parent_tool_use_id: null,
+    uuid: id("assistant"),
+  });
+  send({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    duration_ms: 1,
+    duration_api_ms: 1,
+    num_turns: 1,
+    result: "made-up reply",
+    stop_reason: "end_turn",
+    total_cost_usd: 0,
+    usage: { input_tokens: 1, output_tokens: 1 },
+    modelUsage: {},
+    permission_denials: [],
+    uuid: id("result"),
+  });
+});
+process.stdin.on("end", () => process.exit(0));

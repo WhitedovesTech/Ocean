@@ -903,6 +903,12 @@ it.effect.each([
       fs.remove(path.join(cwd, ".git", "ocean-checkpoint-indexes"), { recursive: true }),
   },
   {
+    name: "the listing of captured paths ends early",
+    reuses: false,
+    cutListing: true,
+    change: ({ write }: CaptureIndexChange) => write(".gitignore", "small.txt\n"),
+  },
+  {
     name: "the kept index uses another index version",
     reuses: true,
     change: ({ gitWithIndex, fs, path, cwd }: CaptureIndexChange) =>
@@ -942,6 +948,7 @@ it.effect.each([
     file = "nested/large.txt",
     workspace = "",
     newScope = false,
+    cutListing = false,
     reuses,
     setup,
     change,
@@ -961,6 +968,13 @@ it.effect.each([
               input.args.includes("read-tree")
             )
               rebuilt++;
+            const onStdoutChunk = input.onStdoutChunk;
+            if (cutListing && onStdoutChunk && input.args.includes("diff-tree")) {
+              return liveProcess.run({
+                ...input,
+                onStdoutChunk: (chunk) => onStdoutChunk(chunk.subarray(0, -1)),
+              });
+            }
             return input.args.includes("update-ref")
               ? liveProcess.run(input).pipe(Effect.tap(() => afterPublish))
               : liveProcess.run(input);
@@ -1861,6 +1875,55 @@ it.effect.each(["ignored", "ordinary", "ignored beside a large import"])(
     }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );
 
+it.effect("an undo keeps what was ignored when it started", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const driver = yield* GitVcsDriver.makeVcsDriverShape();
+    const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "ocean-undo-ignored-" });
+    const write = (file: string, contents: string) =>
+      fileSystem
+        .makeDirectory(path.dirname(path.join(cwd, file)), { recursive: true })
+        .pipe(Effect.andThen(fileSystem.writeFileString(path.join(cwd, file), contents)));
+    const read = (file: string) => fileSystem.readFileString(path.join(cwd, file));
+    yield* runGit(cwd, ["init"]);
+    yield* runGit(cwd, ["config", "user.email", "test@test.com"]);
+    yield* runGit(cwd, ["config", "user.name", "Test"]);
+    yield* runGit(cwd, ["config", "core.autocrlf", "false"]);
+    yield* write("config.local", "committed\n");
+    // These rules take two names back from the lists that live outside the tree.
+    yield* write(".gitignore", "!negated.env\n!global.env\n");
+    yield* runGit(cwd, ["add", "."]);
+    yield* runGit(cwd, ["commit", "-qm", "initial"]);
+    const checkpointRef = CheckpointRef.make("refs/ocean/checkpoints/ignored");
+    yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
+
+    yield* runGit(cwd, ["rm", "-q", "--cached", "config.local"]);
+    yield* write(".gitignore", "config.local\nlocal.env\nbuild/\n*.key\n");
+    yield* write(".git/info/exclude", "negated.env\n");
+    yield* write(".git/global-excludes", "global.env\n");
+    yield* runGit(cwd, ["config", "core.excludesFile", path.join(cwd, ".git", "global-excludes")]);
+    yield* write("new/own/.gitignore", "own.cache\n");
+    const ignored = [
+      "config.local",
+      "local.env",
+      "build/deep/out.bin",
+      "negated.env",
+      "global.env",
+      "new/mixed/secret.key",
+      "new/own/own.cache",
+    ];
+    for (const file of ignored) yield* write(file, `${file}\n`);
+    yield* write("new/mixed/doc.md", "new\n");
+
+    assert.isTrue(yield* driver.checkpoints.restoreCheckpoint({ cwd, checkpointRef }));
+
+    for (const file of ignored) assert.strictEqual(yield* read(file), `${file}\n`);
+    assert.isFalse(yield* fileSystem.exists(path.join(cwd, "new", "mixed", "doc.md")));
+    assert.isFalse(yield* fileSystem.exists(path.join(cwd, "new", "own", ".gitignore")));
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
 it.effect("restores empty checkpoints without changing paths outside the workspace", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -1913,7 +1976,10 @@ it.effect("restores empty checkpoints without changing paths outside the workspa
         yield* driver.checkpoints.restoreCheckpoint({ cwd, checkpointRef, fallbackToHead: false }),
       );
       assert.strictEqual(yield* fileSystem.readFileString(path.join(cwd, "ignored.txt")), "keep\n");
-      assert.isFalse(yield* fileSystem.exists(path.join(cwd, "untracked")));
+      // Ignored when the undo started, so it stays though the rule that hid it goes.
+      assert.deepStrictEqual(yield* fileSystem.readDirectory(path.join(cwd, "untracked")), [
+        "hidden.txt",
+      ]);
       if (nested) {
         assert.strictEqual(
           yield* fileSystem.readFileString(path.join(root, "outside.txt")),
@@ -1937,10 +2003,14 @@ it.effect("restores empty checkpoints without changing paths outside the workspa
       }
       yield* fileSystem.writeFileString(path.join(deepest, ".gitignore"), "hidden.txt\n");
       yield* fileSystem.writeFileString(path.join(deepest, "hidden.txt"), "remove\n");
-      const incomplete = yield* driver.checkpoints
-        .restoreCheckpoint({ cwd, checkpointRef, fallbackToHead: false })
-        .pipe(Effect.flip);
-      assert.strictEqual(incomplete._tag, "VcsProcessExitError");
+      // Each rule hid the next when the undo started, so all of them and the file stay.
+      assert.isTrue(
+        yield* driver.checkpoints.restoreCheckpoint({ cwd, checkpointRef, fallbackToHead: false }),
+      );
+      assert.strictEqual(
+        yield* fileSystem.readFileString(path.join(deepest, "hidden.txt")),
+        "remove\n",
+      );
       assert.strictEqual(
         yield* fileSystem.readFileString(path.join(cwd, "checkpoint.txt")),
         "checkpoint\n",
