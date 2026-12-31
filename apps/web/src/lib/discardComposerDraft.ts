@@ -12,11 +12,22 @@ import {
 import { showThreadUndoNotice } from "../hooks/showThreadUndoNotice";
 import * as ThreadUndo from "@ocean/client-runtime/state/thread-undo";
 import { releaseDraftAttachments } from "./attachmentUploadQueue";
+import { cancelRawRecordingMatching } from "../speech/voiceInputSession";
+
+function cancelPendingRecording(target: ComposerThreadTarget, key: string | null) {
+  const targetKey = composerTargetKey(target);
+  cancelRawRecordingMatching((owner) => {
+    if (owner === targetKey || owner === key) return true;
+    const promoted = useComposerDraftStore.getState().promotedDraftRedirects[owner];
+    return promoted !== undefined && composerTargetKey(promoted) === targetKey;
+  });
+}
 
 /** Drops a draft's content now, with no undo; staged uploads were already started, so release them. */
 export function discardComposerDraftContent(target: ComposerThreadTarget): void {
   const store = useComposerDraftStore.getState();
   const key = resolveComposerDraftKey(store, target);
+  cancelPendingRecording(target, key);
   cancelPreparingComposerImages(composerTargetKey(target));
   if (key !== null) cancelPreparingComposerImages(key);
   const draft = store.getComposerDraft(target);
@@ -32,6 +43,7 @@ export function discardComposerDraftContent(target: ComposerThreadTarget): void 
 export function discardComposerDraft(target: ComposerThreadTarget): void {
   const store = useComposerDraftStore.getState();
   const key = resolveComposerDraftKey(store, target);
+  cancelPendingRecording(target, key);
   const draft = key === null ? undefined : store.draftsByThreadKey[key];
   if (key === null) return;
   const session = store.draftThreadsByThreadKey[key];
