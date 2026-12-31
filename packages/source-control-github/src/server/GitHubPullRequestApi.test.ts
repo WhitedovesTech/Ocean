@@ -266,6 +266,7 @@ const rowDefaults = {
   isDraft: false,
   mergeable: "UNKNOWN",
   reviewDecision: null,
+  latestOpinionatedReviews: { nodes: [] },
   latestReviews: { nodes: [] },
   mergedAt: null,
   reviewRequests: { nodes: [] },
@@ -1037,6 +1038,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
         isDraft: false,
         mergeable: "MERGEABLE",
         reviewDecision: null,
+        latestOpinionatedReviews: { nodes: [] },
         latestReviews: {
           nodes: [
             {
@@ -1156,7 +1158,10 @@ layer("GitHubPullRequestApi.layer", (it) => {
   it.effect("sends Enterprise Server no pull request stack fields", () =>
     Effect.gen(function* () {
       const host = "ghe.example.com";
-      const summarized = coreResponse({ latestReviews: { nodes: [] } }).data.repository;
+      const summarized = coreResponse({
+        latestOpinionatedReviews: { nodes: [] },
+        latestReviews: { nodes: [] },
+      }).data.repository;
       mockedExecute
         // An empty first search sends the listing on to the repository's own list.
         .mockReturnValueOnce(Effect.succeed(emptySearch()))
@@ -1222,6 +1227,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
                       isDraft: false,
                       mergeable: "MERGEABLE",
                       reviewDecision: null,
+                      latestOpinionatedReviews: { nodes: [] },
                       latestReviews: { nodes: [] },
                       additions: 1,
                       deletions: 1,

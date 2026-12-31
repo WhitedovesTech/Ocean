@@ -1,5 +1,5 @@
 import { sourceControlClients } from "@ocean/client-runtime/source-control-clients";
-import { type AssetResource, EnvironmentId } from "@ocean/contracts";
+import { type AssetResource, EnvironmentId, ThreadId } from "@ocean/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";
@@ -20,7 +20,12 @@ function setup() {
 
 async function renderBody(
   host: string,
-  options: { lineBreaks?: boolean; repository?: string; text?: string } = {},
+  options: {
+    lineBreaks?: boolean;
+    remoteContent?: boolean;
+    repository?: string;
+    text?: string;
+  } = {},
 ) {
   const { repository = null, text = "first line\nsecond line", ...props } = options;
   const context = {
@@ -51,6 +56,29 @@ it.each(["gitlab"])("%s joins a single newline", async (host) => {
   await using screen = await renderBody(host);
   await expect.element(screen.getByText(/first line/)).toBeInTheDocument();
   expect(screen.container.querySelectorAll("p br")).toHaveLength(0);
+});
+
+it("keeps issue and PR paths out of the viewer's workspace", async () => {
+  setup();
+  const environmentId = EnvironmentId.make("local");
+  await using screen = await render(
+    <PullRequestMarkdown
+      text={[
+        "Check `~/.agents/skills` and `~/.cursor/skills`, then /tmp/example.ts.",
+        "[local](src/main.ts) and [online](https://example.com/docs)",
+        "![screenshot](./shot.png)",
+      ].join("\n\n")}
+      cwd="/repo"
+      environmentId={environmentId}
+      threadRef={{ environmentId, threadId: ThreadId.make("review") }}
+    />,
+  );
+  await expect.element(screen.getByRole("link", { name: "online" })).toBeInTheDocument();
+  expect(screen.container.textContent).toContain(
+    "Check ~/.agents/skills and ~/.cursor/skills, then /tmp/example.ts.",
+  );
+  expect(screen.container.querySelectorAll("a")).toHaveLength(1);
+  expect(requested.some((resource) => resource?._tag === "media-file")).toBe(false);
 });
 
 it("loads the body's host media in the pull request's repository, not the checkout's", async () => {
@@ -84,4 +112,17 @@ it("decodes a media link label's character references as the host does", async (
     text: "[Fix &amp; demo](https://example.com/shot.png)",
   });
   await expect.element(screen.getByRole("img", { name: "Fix & demo" })).toBeInTheDocument();
+});
+
+it("loads nothing by itself from text whose writer may have seen private files", async () => {
+  setup();
+  const asset = "https://github.com/user-attachments/assets/2f8c1a90-1b2c-4d5e-8f90-abcdef123456";
+  await using screen = await renderBody("github", {
+    remoteContent: false,
+    text: `seen ![pixel](https://leak.invalid/p.png?d=1) [there](https://leak.invalid/x)\n\n${asset}\n\n<img src="https://leak.invalid/raw.png">`,
+  });
+  await expect.element(screen.getByText(/seen/)).toBeInTheDocument();
+  await expect.element(screen.getByRole("link", { name: "there" })).toBeInTheDocument();
+  expect(screen.container.querySelectorAll("img, video, source")).toHaveLength(0);
+  expect(requested).toEqual([]);
 });

@@ -181,6 +181,15 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Server keeps `pinned` and `archived` from project.update. Older servers drop them. */
   projectOrganization: Schema.optionalKey(Schema.Boolean),
   threadWorkspaceMoves: Schema.optionalKey(Schema.Boolean),
+  /** The agent drivers this server can run. Absent means every driver. */
+  providerDrivers: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** False where a provider account cannot be signed in by Ocean itself. Absent means it can. */
+  managedProviderAccounts: Schema.optionalKey(Schema.Boolean),
+  /** False where the server runs no workflows, or makes no guest links. Absent means it does. */
+  workflows: Schema.optionalKey(Schema.Boolean),
+  guestLinks: Schema.optionalKey(Schema.Boolean),
+  /** The code hosts whose pull requests and issues this server reads. Absent means all of them. */
+  sourceControlHosts: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Server answers projects.listIgnoredFiles. */
   ignoredFileListing: Schema.optionalKey(Schema.Boolean),
   /** projects.listIgnoredFiles honors `query`. Older servers ignore it. */
@@ -251,6 +260,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   voicePcm16: Schema.optionalKey(Schema.Boolean),
   /** Both modes forward AAC to compatible providers. Decode also supports local STT and WAV-only providers. */
   voiceM4a: Schema.optionalKey(Schema.Literals(["passthrough", "decode"])),
+  /** False on a server that cannot read text aloud. Older servers omit it and can. */
+  voiceSynthesis: Schema.optionalKey(Schema.Boolean),
   /**
    * The server config's flags of the same names. A server that names them here lets a client
    * load the shell snapshot before the socket opens, and answers its `resumeFrom`.

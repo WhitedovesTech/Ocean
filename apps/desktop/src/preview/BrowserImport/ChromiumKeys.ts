@@ -3,6 +3,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import * as HostProcess from "@ocean/shared/HostProcess";
+import { withoutPsModulePath } from "@ocean/shared/windowsSystem";
 
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
@@ -183,7 +184,8 @@ export const unwrapWindowsDpapiKey = Effect.fn("ChromiumKeys.unwrapWindowsDpapiK
               WINDOWS_DPAPI_SCRIPT,
             ],
             {
-              env: environment,
+              env: withoutPsModulePath(environment),
+              extendEnv: false,
               stdin: Stream.encodeText(Stream.make(wrapped.toString("base64"))),
             },
           ),
