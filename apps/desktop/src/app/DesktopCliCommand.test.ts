@@ -23,12 +23,19 @@ import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 
 const environmentFor = (
   path: Path.Path,
-  input: { home: string; baseDir: string; platform?: NodeJS.Platform; isPackaged?: boolean },
+  input: {
+    home: string;
+    baseDir: string;
+    platform?: NodeJS.Platform;
+    isPackaged?: boolean;
+    leaveSystemAlone?: boolean;
+  },
 ) =>
   DesktopEnvironment.DesktopEnvironment.of({
     path,
     platform: input.platform ?? "linux",
     isPackaged: input.isPackaged ?? true,
+    leaveSystemAlone: input.leaveSystemAlone ?? false,
     homeDirectory: input.home,
     baseDir: input.baseDir,
     stateDir: path.join(input.baseDir, "userdata"),
@@ -43,6 +50,7 @@ const commandIn = (
     baseDir?: string;
     platform?: NodeJS.Platform;
     isPackaged?: boolean;
+    leaveSystemAlone?: boolean;
     env?: NodeJS.ProcessEnv;
     /** Turns WSL-only mode on for this distro. */
     wslOnly?: string;
@@ -282,6 +290,23 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const reader = yield* commandIn({ home, platform: "win32" }, inherited.spawner);
       yield* reader.install;
       expect(inherited.registry).toMatchObject({ path: `${userPath};${launcherDir}`, writes: 1 });
+    }),
+  );
+
+  it.effect("writes no PATH when a test start says to leave the system alone", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const { registry, spawner } = fakePowerShell("C:\\Tools");
+      const command = yield* commandIn(
+        { home, platform: "win32", leaveSystemAlone: true },
+        spawner,
+      );
+
+      // A fresh home, where a first launch would otherwise add the command.
+      yield* command.installOnFirstLaunch;
+      yield* Effect.flip(command.install);
+      expect(registry).toMatchObject({ path: "C:\\Tools", writes: 0 });
     }),
   );
 

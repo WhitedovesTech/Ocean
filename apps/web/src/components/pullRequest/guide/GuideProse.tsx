@@ -27,6 +27,8 @@ export function GuideProse({
       cwd={context.cwd}
       environmentId={context.environmentId}
       lineBreaks={false}
+      // The writer read a change it was not to trust: nothing it wrote may load by itself.
+      remoteContent={false}
       className={cn("space-y-0 [&_.chat-markdown]:text-inherit", className)}
     />
   );
