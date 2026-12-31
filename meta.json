@@ -1,0 +1,26 @@
+{
+  "sourceCommit": "05ca6493175d07a8a81f0d0c6623bd07fbf39194",
+  "branch": "ci/rust-joined6",
+  "runId": "52863990961",
+  "runNumber": "92",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/52863990961",
+  "shortRun": false,
+  "scriptCount": 148,
+  "checkResult": "success",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-unsigned.ts",
+    "compare-provider-auth-socket.ts",
+    "compare-malformed-socket.ts",
+    "compare-stacked-action-socket.ts",
+    "compare-turns.ts (1/3)",
+    "compare-pull-checkout-socket.ts",
+    "compare-source-control-socket.ts",
+    "compare-turns.ts (2/3)",
+    "compare-turns.ts (3/3)"
+  ],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-31T00:36:42.969Z"
+}
