@@ -5,6 +5,7 @@ import type { EnvironmentId, ReadAloudSettings } from "@ocean/contracts";
 import { useClientSettings } from "../../hooks/useSettings";
 import { readAloudButtonAction } from "@ocean/client-runtime/read-aloud";
 import { readAloudController, warmReadAloud } from "../../speech/readAloud";
+import { useEnvironment } from "../../state/environments";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { toastManager } from "../ui/toast";
@@ -27,7 +28,12 @@ type ReadAloudButtonProps = {
 
 export function ReadAloudButton(props: ReadAloudButtonProps) {
   const settings = useClientSettings((value) => value.readAloud);
-  if (settings.provider === "off") return null;
+  const speaker = useEnvironment(settings.environmentId);
+  if (
+    settings.provider === "off" ||
+    speaker?.serverConfig?.environment.capabilities.voiceSynthesis === false
+  )
+    return null;
   return <EnabledReadAloudButton {...props} settings={settings} />;
 }
 

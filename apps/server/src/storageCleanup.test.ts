@@ -1,5 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- A junction, which Effect's FileSystem cannot make.
+import * as NodeFSP from "node:fs/promises";
+import type * as PlatformError from "effect/PlatformError";
 import * as Effect from "effect/Effect";
 import * as Context from "effect/Context";
 import type * as Digest from "effect/crypto/Digest";
@@ -3376,12 +3379,59 @@ describe("storage cleanup reports and local file policies", () => {
         );
         yield* fs.makeDirectory(`${fixture.worktree}/node_modules/pkg`, { recursive: true });
         yield* fs.writeFileString(`${fixture.worktree}/node_modules/pkg/index.js`, "export {};\n");
-        slowPath = `${yield* fs.realPath(fixture.worktree)}/node_modules`;
+        // Joined as the walk joins it, so the two match on every platform.
+        slowPath = (yield* Path.Path).join(yield* fs.realPath(fixture.worktree), "node_modules");
         const run = yield* fixture.service.runNow.pipe(Effect.forkChild);
         yield* Deferred.await(walking);
         yield* TestClock.adjust("31 seconds");
         expect((yield* Fiber.join(run)).entries[0]).toMatchObject({ outcome: "removed" });
         expect(yield* fs.exists(fixture.worktree)).toBe(false);
+      }),
+    ),
+  );
+  it.effect.each([
+    [
+      "a repository",
+      "Contains a nested Git repository",
+      (fs: FileSystem.FileSystem, late: string) =>
+        fs.makeDirectory(`${late}/.git`, { recursive: true }),
+    ],
+    [
+      "a link",
+      "A link appeared since check",
+      // A junction, which Windows lets any user make.
+      (fs: FileSystem.FileSystem, late: string) =>
+        Effect.promise(() =>
+          NodeFSP.symlink(late.replace(/late$/, "node_modules"), late, "junction"),
+        ),
+    ],
+  ] as const)("keeps a worktree when %s appears between the two looks", ([, reason, appear]) =>
+    runCleanupTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW_MS);
+        const fs = yield* FileSystem.FileSystem;
+        let onWalk: Effect.Effect<void, PlatformError.PlatformError> | undefined;
+        let slowPath: string | undefined;
+        const fixture = yield* cleanupFixture().pipe(
+          Effect.provideService(FileSystem.FileSystem, {
+            ...fs,
+            // The first walk has listed the root by now, so it never sees what is made here.
+            lstat: (target) =>
+              Effect.suspend(() => {
+                const first = target === slowPath ? onWalk : undefined;
+                if (first === undefined) return fs.lstat(target);
+                onWalk = undefined;
+                return Effect.andThen(first, fs.lstat(target));
+              }),
+          }),
+        );
+        yield* fs.makeDirectory(`${fixture.worktree}/node_modules/pkg`, { recursive: true });
+        const root = yield* fs.realPath(fixture.worktree);
+        slowPath = (yield* Path.Path).join(root, "node_modules");
+        onWalk = appear(fs, `${root}/late`);
+        const report = yield* fixture.service.runNow;
+        expect(report.entries[0]).toMatchObject({ outcome: "kept", reason });
+        expect(yield* fs.exists(fixture.worktree)).toBe(true);
       }),
     ),
   );

@@ -432,7 +432,14 @@ const make = Effect.gen(function* () {
       inspectRepositories: boolean | "plain-folder" = false,
       /** Relative paths of checkouts inspected and measured on their own; the walk skips them. */
       nestedCheckouts: ReadonlySet<string> = new Set(),
+      /**
+       * The links a first walk passed are collected here. `again` is the look under the lease:
+       * names and entry types only, so it sizes nothing, and a link the first walk did not see
+       * keeps the folder.
+       */
+      look?: { readonly links: Set<string>; readonly again?: boolean },
     ) {
+      const again = look?.again === true;
       const root = yield* fs.realPath(worktreePath);
       const skipped = yield* sharedPnpmVirtualStore(root);
       // Cleanup re-walks a worktree it kept on every sweep, so traces need to say which check kept it.
@@ -543,12 +550,25 @@ const make = Effect.gen(function* () {
       let entries = 1;
       let directories = 1;
       let bytes = 0;
-      let bytesExceeded = false;
+      // The second look counts no bytes, which leaves it only directories to read.
+      let bytesExceeded = again;
+      let linkAppeared = false;
+      const passLink = (target: string) => {
+        if (look === undefined) return;
+        if (!again) look.links.add(pathKey(target));
+        else if (!look.links.has(pathKey(target))) linkAppeared = true;
+      };
       const readDirectoriesOnly = (target: string) =>
         Effect.tryPromise({
           try: () => NodeFSP.readdir(target, { withFileTypes: true }),
           catch: (cause) => new WorktreeDirectoryReadError({ cause }),
         }).pipe(
+          Effect.tap((dirents) =>
+            Effect.sync(() => {
+              for (const entry of dirents)
+                if (entry.isSymbolicLink()) passLink(path.join(target, entry.name));
+            }),
+          ),
           Effect.map((dirents) => ({
             target,
             bytes: 0,
@@ -562,8 +582,16 @@ const make = Effect.gen(function* () {
         const empty = { target, bytes: 0, names: [], children: [], directoriesOnly: false };
         const inStore = skipped !== null && (target === skipped || inside(skipped, target));
         if (inStore && !inspectRepositories) return empty;
+        if (again) {
+          // Its parent's listing called it a directory; only a swap since makes it otherwise.
+          if ((yield* canonicalDirectory(target)) !== target) return null;
+          return yield* readDirectoriesOnly(target);
+        }
         const stat = yield* fs.lstat(target);
-        if (stat.type === "SymbolicLink") return empty;
+        if (stat.type === "SymbolicLink") {
+          passLink(target);
+          return empty;
+        }
         if (stat.type === "Directory") {
           // Only directories are walked further, so only they need the symlinked-parent check.
           if ((yield* canonicalDirectory(target)) !== target) return null;
@@ -630,6 +658,7 @@ const make = Effect.gen(function* () {
             if (directories > WORKTREE_BYTES_ENTRY_LIMIT)
               return yield* incomplete("directory_limit");
           }
+          if (linkAppeared) return { bytes: null, reason: "a link appeared since check" };
           for (const name of children) {
             const child = path.join(result.target, name);
             if (!inside(root, child)) return yield* incomplete("outside_worktree");
@@ -654,7 +683,13 @@ const make = Effect.gen(function* () {
       Effect.timeoutOrElse({
         duration: "30 seconds",
         orElse: () =>
-          Effect.succeed({ bytes: null, reason: "worktree could not be fully inspected" }),
+          Effect.succeed({
+            bytes: null,
+            reason:
+              args[3]?.again === true
+                ? "worktree could not be checked again within 30 seconds"
+                : "worktree could not be fully inspected",
+          }),
       }),
     );
 
@@ -2062,13 +2097,26 @@ const make = Effect.gen(function* () {
             (yield* scratchKeepReason(worktreePath, threadIds, settings, false)) ??
             (yield* blockedSinceCheck(false));
           if (blocked !== null) return keep(blocked);
-          const inspection = yield* measureWorktreeBounded(worktreePath, "plain-folder");
+          const links = new Set<string>();
+          const inspection = yield* measureWorktreeBounded(
+            worktreePath,
+            "plain-folder",
+            undefined,
+            {
+              links,
+            },
+          );
           if (inspection.reason !== null) return keep(inspection.reason);
           return yield* withWorkspaceLease(
             worktreePath,
             Effect.gen(function* () {
               // Walked again under the lease: a repository deleted with the folder is gone for good.
-              const finalInspection = yield* measureWorktreeBounded(worktreePath, "plain-folder");
+              const finalInspection = yield* measureWorktreeBounded(
+                worktreePath,
+                "plain-folder",
+                undefined,
+                { links, again: true },
+              );
               if (finalInspection.reason !== null) return keep(finalInspection.reason);
               // The walk takes time, so the cheap checks run last, right before removal.
               const blockedWhileMeasuring =
@@ -2456,7 +2504,8 @@ const make = Effect.gen(function* () {
         const blocked = yield* blockedSinceCheck(false);
         if (blocked !== null) return keep(blocked);
         // Inspect before the lease; provider startup must not wait for directory traversal.
-        const inspection = yield* measureWorktree(worktreePath, true);
+        const links = new Set<string>();
+        const inspection = yield* measureWorktree(worktreePath, true, undefined, { links });
         if (inspection.reason !== null) return keep(inspection.reason);
         const bytes = inspection.bytes;
         yield* withWorkspaceLease(
@@ -2464,6 +2513,12 @@ const make = Effect.gen(function* () {
           Effect.gen(function* () {
             const pathReason = yield* worktreePathReason(worktreePath);
             if (pathReason !== null) return keep(pathReason);
+            // Walked again: an ignored repository or a link may have appeared meanwhile.
+            const finalInspection = yield* measureWorktreeBounded(worktreePath, true, undefined, {
+              links,
+              again: true,
+            });
+            if (finalInspection.reason !== null) return keep(finalInspection.reason);
             const blockedWhileMeasuring = yield* blockedSinceCheck(true);
             if (blockedWhileMeasuring !== null) return keep(blockedWhileMeasuring);
             if (yield* branchChanged(worktreePath, thread.branch, mergedHead))

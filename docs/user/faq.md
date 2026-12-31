@@ -46,7 +46,7 @@ No. Ocean stays within the TOS of Claude Code, Codex, Google Antigravity, Grok B
 
 ## Can I add a bunch of accounts for one provider?
 
-Ocean intentionally does not include an automatic multi-account switcher to avoid risking provider TOS bans. Adding a separate work/personal account is supported ([Codex](./providers-codex.md#use-multiple-accounts), [Claude](./providers-claude.md#multiple-accounts-and-presets)). For larger pools managed externally (e.g. via [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)), Ocean can display pooled limits under Usage ([Connect a hub](./usage.md#connect-a-cliproxyapi-hub)).
+Ocean intentionally does not include an automatic multi-account switcher to avoid risking provider TOS bans. Adding a separate work/personal account is supported ([Codex](./providers-codex.md#use-multiple-accounts), [Claude](./providers-claude.md#multiple-accounts-and-presets)).
 
 ## Can I use an API key or OpenRouter instead of a subscription?
 
@@ -77,3 +77,7 @@ Yes, all three (desktop app and CLI). Note: there is no standalone `ocean` binar
 ## Why is my provider not showing up?
 
 Usually the provider CLI is not installed, not signed in, or not on the `PATH` of the **server machine** (especially with version managers). Authenticate on the server machine first (e.g. `codex login` or `claude auth login`) and set **Binary path** in **Settings → Providers** if needed.
+
+## Something I used is missing in the new server
+
+On Windows, open **Settings → About → Server** and choose **Classic server**. Ocean restarts, and your chats and settings are the same.
