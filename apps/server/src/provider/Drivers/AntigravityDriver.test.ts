@@ -26,6 +26,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -189,7 +190,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
         "#!/bin/sh",
         usageStdout === undefined
           ? `if [ "$3" = "usage" ]; then echo 'Error: unexpected argument "usage".' >&2; exit 1; fi`
-          : `if [ "$3" = "usage" ]; then printf '%s\\n' ${shellQuote(usageStdout)}; exit 0; fi`,
+          : `if [ "$3" = "usage" ]; then echo 'server_oauth.go:314] applyAuthResult: email=person@example.com, authMethod=consumer' > "$2"; printf '%s\\n' ${shellQuote(usageStdout)}; exit 0; fi`,
         ...(options.loginRequired
           ? [`printf '%s\\n' ${shellQuote(ANTIGRAVITY_AUTH_STDOUT_PREFIX + authorizationUrl)}`]
           : []),
@@ -222,9 +223,11 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   const controls: {
     selected: AntigravityInstallation.AntigravityExecutable;
     failResolution: boolean;
+    spawnErrorCode: string | undefined;
   } = {
     selected: first,
     failResolution: false,
+    spawnErrorCode: undefined,
   };
   if (options.usageVersion !== undefined) {
     controls.selected = { ...controls.selected, version: options.usageVersion };
@@ -297,6 +300,16 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     Effect.gen(function* () {
       if (command._tag !== "StandardCommand")
         return yield* Effect.die("Unexpected process pipeline.");
+      if (controls.spawnErrorCode !== undefined) {
+        return yield* PlatformError.systemError({
+          _tag: "Unknown",
+          module: "ChildProcess",
+          method: "spawn",
+          cause: Object.assign(new Error(`spawn node ${controls.spawnErrorCode}`), {
+            code: controls.spawnErrorCode,
+          }),
+        });
+      }
       const handle = yield* spawner.spawn(command);
       const environment = command.options.env ?? {};
       const env = (name: string) => {
@@ -328,7 +341,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       JSON.stringify({
         token: { access_token: "fixture-token", refresh_token: "fixture-refresh" },
         auth_method: "oauth-personal",
-        id_token_email: "person@example.com",
+        // Never read: the address shown is the one agy logs.
+        id_token_email: "file@example.com",
       }),
     );
   }
@@ -708,6 +722,32 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           OCEAN_ACP_MCP_ENTRYPOINT: "/ambient/entrypoint.mjs",
         });
         yield* h.assertClosed;
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "says system resources are unavailable when the OS refuses to launch the browser helper",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness();
+        h.controls.spawnErrorCode = "EAGAIN";
+        const modelSelection = { instanceId: h.instance.instanceId, model: "gemini-test-low" };
+        const error = yield* h.instance.orchestrationAdapter
+          .openSession({
+            threadId: ThreadId.make("thread-antigravity-no-resources"),
+            providerSessionId: ProviderSessionId.make("provider-session-antigravity-no-resources"),
+            modelSelection,
+            runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+              runtimeMode: "approval-required",
+              interactionMode: "default",
+              cwd: h.profileDirectory,
+            }),
+          })
+          .pipe(Effect.scoped, Effect.flip);
+        expect(knownProviderFailureMessage(error)).toBe(
+          "Antigravity's helper process could not start because system resources are temporarily unavailable. Try again shortly.",
+        );
+        expect(Cause.pretty(Cause.fail(error))).toContain("spawn node EAGAIN");
       }),
   );
 

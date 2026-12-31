@@ -166,6 +166,7 @@ import {
 import { formatModelSlugName, resolveSelectableModel } from "@ocean/shared/model";
 import { projectScriptCwd, resolveProjectScripts } from "@ocean/shared/projectScripts";
 import { resolveProjectSettings } from "@ocean/shared/projectSettings";
+import { backgroundWorkHoldsCompletion } from "@ocean/shared/orchestrationV2PendingBackgroundWork";
 import { orchestrationV2WorktreePending } from "@ocean/shared/orchestrationV2ThreadError";
 import { resolveTerminalSessionLabel } from "@ocean/shared/terminalLabelsCopy";
 import { useAtomValue } from "@effect/atom-react";
@@ -3904,6 +3905,9 @@ export default function ChatView(props: ChatViewProps) {
         message.inputIntent === "queued_turn" &&
         !serverProjection?.messages.some((committed) => committed.id === message.id),
     );
+  const threadOwesWorkStable = useStableCallback(
+    () => hasQueuedTurns || backgroundWorkHoldsCompletion(pendingBackgroundTasks),
+  );
   const scrollToEndSummary =
     [
       childInputNow?.waitingLabel ?? null,
@@ -4601,6 +4605,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onCompactContext={onComposerCompactContextStable}
                                 onSend={onComposerSendStable}
                                 onSteerNextQueuedMessage={steerNextQueuedMessageStable}
+                                threadOwesWork={threadOwesWorkStable}
                                 captureDetachedSend={captureDetachedSend}
                                 onResume={onComposerResumeStable}
                                 onInterrupt={onInterruptStable}
