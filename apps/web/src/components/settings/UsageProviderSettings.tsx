@@ -19,8 +19,6 @@ import { AddUsageLimitSourceDialog } from "./AddUsageLimitSourceDialog";
 import { useSearchableSetting } from "./settingsSearch";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
-const CLI_PROXY_NAME = "CLI Proxy";
-
 export function UsageProviderSettings({
   environmentId,
   environmentLabel,
@@ -35,8 +33,9 @@ export function UsageProviderSettings({
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  const [adding, setAdding] = useState<"cliproxy" | "http" | null>(null);
-  const entries = Object.entries(sources);
+  const [adding, setAdding] = useState(false);
+  // A saved "cliproxy" source loads but is ignored.
+  const entries = Object.entries(sources).filter(([, source]) => source.kind === "http");
 
   return (
     <>
@@ -44,16 +43,10 @@ export function UsageProviderSettings({
         {...searchableSetting("usage-providers")}
         headerAction={
           !readOnly ? (
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button size="xs" variant="outline" onClick={() => setAdding("cliproxy")}>
-                <PlusIcon className="size-3" aria-hidden />
-                <T>Add hub</T>
-              </Button>
-              <Button size="xs" variant="outline" onClick={() => setAdding("http")}>
-                <PlusIcon className="size-3" aria-hidden />
-                <T>Add HTTP source</T>
-              </Button>
-            </div>
+            <Button size="xs" variant="outline" onClick={() => setAdding(true)}>
+              <PlusIcon className="size-3" aria-hidden />
+              <T>Add HTTP source</T>
+            </Button>
           ) : null
         }
       >
@@ -61,7 +54,7 @@ export function UsageProviderSettings({
           <SettingsRow title={gt`No usage sources configured.`} />
         ) : (
           entries.map(([id, source]) => {
-            const kindLabel = source.kind === "http" ? gt`HTTP quota source` : CLI_PROXY_NAME;
+            const kindLabel = gt`HTTP quota source`;
             const label = source.label?.trim() || source.url;
             return (
               <SettingsRow
@@ -91,10 +84,7 @@ export function UsageProviderSettings({
       {adding && !readOnly ? (
         <AddUsageLimitSourceDialog
           open
-          kind={adding}
-          onOpenChange={(open) => {
-            if (!open) setAdding(null);
-          }}
+          onOpenChange={setAdding}
           environmentId={environmentId}
           environmentLabel={environmentLabel}
           sources={sources}
