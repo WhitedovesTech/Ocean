@@ -1,0 +1,20 @@
+{
+  "sourceCommit": "5024ed1bee1a43ed748a99c662c0e0af40182ab5",
+  "branch": "ci/rust-between-turns",
+  "runId": "53024416956",
+  "runNumber": "117",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/53024416956",
+  "shortRun": true,
+  "scriptCount": 11,
+  "checkResult": "failure",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-turns.ts (3/3)"
+  ],
+  "unstableScripts": [
+    "compare-turns.ts (2/3)"
+  ],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-31T19:51:47.357Z"
+}
