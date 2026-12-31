@@ -1,0 +1,19 @@
+{
+  "sourceCommit": "37dbdc1e614489d5822f41d8ce3b486161b9e1c2",
+  "branch": "ci/rust-antigravity",
+  "runId": "53033282092",
+  "runNumber": "122",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/53033282092",
+  "shortRun": true,
+  "scriptCount": 6,
+  "checkResult": "failure",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-antigravity-socket.ts",
+    "compare-between-turns-socket.ts"
+  ],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-31T20:46:42.813Z"
+}
