@@ -122,7 +122,14 @@ export const requireCloudSpeechKey = (
         : Effect.fail(
             new VoiceTranscriptionError({
               code: "unavailable",
-              message: new CloudSpeechError({ provider, reason: "missing-key" }).message,
+              message: new CloudSpeechError({
+                provider,
+                // A server that cannot run Gemini leaves it out of the list.
+                reason:
+                  provider === "gemini" && keys.gemini === undefined
+                    ? "not-supported"
+                    : "missing-key",
+              }).message,
             }),
           ),
     ),

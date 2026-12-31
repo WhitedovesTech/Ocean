@@ -11,6 +11,7 @@ import {
   vendorCliBinary,
   vendorCliInstallCommand,
 } from "@ocean/shared/vendorCliInstall";
+import { isWindowsPowerShellCommand, withoutPsModulePath } from "@ocean/shared/windowsSystem";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -238,7 +239,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
     return yield* Effect.gen(function* () {
       const child = yield* spawner.spawn(
         ChildProcess.make(script.command, script.args, {
-          env,
+          env: isWindowsPowerShellCommand(script.command) ? withoutPsModulePath(env) : env,
           extendEnv: false,
           // No TTY and no input: a script that asks a question reads end-of-file and stops.
           stdin: "ignore",
