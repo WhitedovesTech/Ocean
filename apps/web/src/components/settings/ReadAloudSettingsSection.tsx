@@ -29,6 +29,7 @@ import {
   type SpeechSynthesisProvider,
   WORD_TIMING_MODEL_ID,
 } from "@ocean/contracts";
+import { foldSearchText } from "@ocean/shared/path";
 import {
   getClientSettings,
   useClientSettings,
@@ -478,7 +479,7 @@ function LocalSpeechModelBrowser({
   const spoken = [...new Set(models.flatMap((entry) => entry.languages ?? []))];
   const defaultLanguage = preferred.find((code) => spoken.includes(code));
   const selectedLanguages = selection ?? (defaultLanguage ? [defaultLanguage] : []);
-  const query = search.trim().toLocaleLowerCase();
+  const query = foldSearchText(search.trim());
   const order = (entry: LocalModelEntry) =>
     entry.id === selectedModel
       ? 0
@@ -492,7 +493,7 @@ function LocalSpeechModelBrowser({
       (entry) =>
         selectedLanguages.every((code) => entry.languages?.includes(code) ?? true) &&
         (!downloadedOnly || entry.install?.state === "installed") &&
-        (!query || `${entry.name} ${entry.description ?? ""}`.toLocaleLowerCase().includes(query)),
+        (!query || foldSearchText(`${entry.name} ${entry.description ?? ""}`).includes(query)),
     )
     .toSorted((left, right) =>
       sort === "size"
@@ -579,6 +580,9 @@ export function ReadAloudSettingsSection() {
   const speedFormat = new Intl.NumberFormat(useFormattingLocale());
   const settings = useClientSettings((value) => value.readAloud);
   const { environments } = useEnvironments();
+  const speakers = environments.filter(
+    (entry) => entry.serverConfig?.environment.capabilities.voiceSynthesis !== false,
+  );
 
   const prepared = Option.getOrNull(usePreparedConnection(settings.environmentId));
   const [catalogVersion, setCatalogVersion] = useState(0);
@@ -682,7 +686,7 @@ export function ReadAloudSettingsSection() {
   const pendingEnvironment = environments.find(
     (entry) => entry.environmentId === pendingCloud?.environmentId,
   );
-  const selectedEnvironment = environments.find(
+  const selectedEnvironment = speakers.find(
     (entry) => entry.environmentId === settings.environmentId,
   );
   return (
@@ -786,12 +790,12 @@ export function ReadAloudSettingsSection() {
                         </span>
                       </SelectItem>
                     </SelectGroup>
-                    {environments.length > 0 && (
+                    {speakers.length > 0 && (
                       <SelectGroup>
                         <SelectGroupLabel>
                           <T>On an environment</T>
                         </SelectGroupLabel>
-                        {environments.map((environment) => (
+                        {speakers.map((environment) => (
                           <SelectItem
                             key={environment.environmentId}
                             value={`local:${environment.environmentId}`}
@@ -804,7 +808,7 @@ export function ReadAloudSettingsSection() {
                         ))}
                       </SelectGroup>
                     )}
-                    {environments.map((environment) => (
+                    {speakers.map((environment) => (
                       <SelectGroup key={environment.environmentId}>
                         <SelectGroupLabel>
                           <T>

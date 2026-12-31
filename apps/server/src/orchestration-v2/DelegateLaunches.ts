@@ -11,7 +11,6 @@ import {
   type UsageReport,
   usageProbeTime,
   usageReports,
-  workspaceUsage,
 } from "@ocean/provider-core/server/usageLimits";
 import { exhaustedUsageWindow, windowLimitsModel } from "@ocean/shared/usageLimits";
 import * as Clock from "effect/Clock";
@@ -525,9 +524,7 @@ const make = Effect.gen(function* () {
           }
         }
         for (const [pool, windows] of pools) {
-          const source =
-            pool === go ? usageLimits : (workspaceUsage.get(usageLimits) ?? usageLimits);
-          latest.set(pool, [{ ...report, usageLimits: { ...source, windows } }]);
+          latest.set(pool, [{ ...report, usageLimits: { ...usageLimits, windows } }]);
         }
       } else {
         const reports = latest.get(key);

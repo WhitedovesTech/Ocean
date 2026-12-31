@@ -372,6 +372,16 @@ const setup = Effect.fn(function* (
 });
 
 describe("ProjectSetupScriptRunner", () => {
+  it.effect("quotes OCEAN_WORKTREE_PATH with to nuon for Nushell", () =>
+    Effect.gen(function* () {
+      const { writes, emitOutput } = yield* setup({ shell: "nu" });
+      yield* emitOutput("\x1b[?2004h");
+      const submitted = yield* Queue.take(writes);
+      assert.include(submitted, "cd ($env.OCEAN_WORKTREE_PATH | to nuon);");
+      assert.notInclude(submitted, "cd $env.OCEAN_WORKTREE_PATH;");
+    }),
+  );
+
   it.effect("writes immediately when the spawned fallback is PowerShell", () =>
     Effect.gen(function* () {
       const { writes } = yield* setup({
@@ -640,6 +650,17 @@ describe.skipIf(!pwshAvailable)("PowerShell setup completion", () => {
     { name: "a throw", command: "Write-Output started\r\nthrow 'boom'", exitCode: 1 },
     { name: "a syntax error", command: "if (", exitCode: 1 },
     { name: "a native exit code", command: "pwsh -NoProfile -Command 'exit 7'", exitCode: 7 },
+    { name: "an explicit exit", command: "Write-Output started\r\nexit 5", exitCode: 5 },
+    {
+      name: "a missing command before an exit",
+      command: "ocean-missing-command\r\nexit $LASTEXITCODE",
+      exitCode: 1,
+    },
+    {
+      name: "a failed cmdlet beside an exit not taken",
+      command: "if ($false) { exit 2 }\r\nGet-Item ./.ocean-missing-path",
+      exitCode: 1,
+    },
     {
       name: "a failed cmdlet after a native success",
       command: "pwsh -NoProfile -Command 'exit 0'\r\nGet-Item ./.ocean-missing-path",
