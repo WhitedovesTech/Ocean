@@ -6,17 +6,10 @@ import {
 } from "@ocean/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@ocean/client-runtime/state/shell";
 
-import { hasPendingKeys } from "../components/chat/pendingKeys";
-import { countPreparingComposerImages } from "../components/chat/preparingComposerImages";
 import { carryFanoutSelections } from "../components/chat/useDraftEnvironmentRouting";
-import {
-  composerDraftHasUserContent,
-  composerTargetKey,
-  type DraftId,
-  useComposerDraftStore,
-} from "../composerDraftStore";
+import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { getClientSettings } from "../hooks/useSettings";
-import { hasActiveVoiceInput } from "../speech/voiceInputSession";
+import { draftHasUnsentWork } from "./draftHasUnsentWork";
 import { trackPendingWorkspaceDefault } from "./draftWorkspaceDefaults";
 import { retargetDraftWorkspace } from "./retargetDraftWorkspace";
 import { seedDraftModelSelection } from "./seedDraftModelSelection";
@@ -35,10 +28,7 @@ export function moveDraftToProject(draftId: DraftId, project: EnvironmentProject
     session.promotedTo != null ||
     (session.environmentId !== project.environmentId &&
       pastedSecretReferenceFiles(draft?.prompt ?? "").length > 0) ||
-    (!composerDraftHasUserContent(draft) &&
-      countPreparingComposerImages(composerTargetKey(draftId)) === 0 &&
-      !hasPendingKeys(composerTargetKey(draftId)) &&
-      !hasActiveVoiceInput(composerTargetKey(draftId)))
+    !draftHasUnsentWork(draftId)
   ) {
     return false;
   }

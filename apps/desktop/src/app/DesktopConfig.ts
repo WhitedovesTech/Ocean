@@ -44,6 +44,15 @@ export const DesktopConfig = Config.all({
   appUserModelIdOverride: trimmedString("OCEAN_DESKTOP_APP_USER_MODEL_ID"),
   devRemoteOceanServerEntryPath: trimmedString("OCEAN_DEV_REMOTE_OCEAN_SERVER_ENTRY_PATH"),
   configuredBackendPort: Config.Port("OCEAN_PORT").pipe(Config.option),
+  /**
+   * For tests that launch the app beside an installed one: it takes over no
+   * links and writes nothing to the user's PATH.
+   */
+  leaveSystemAlone: optionalBoolean("OCEAN_DESKTOP_NO_SYSTEM_CHANGES"),
+  /** Which server the app starts on Windows: `node` or `rust`. */
+  serverProgramOverride: trimmedString("OCEAN_SERVER_PROGRAM"),
+  /** A Rust server built elsewhere, in place of the one beside the app. */
+  rustServerPathOverride: trimmedString("OCEAN_RUST_SERVER_PATH"),
   commitHashOverride: trimmedString("OCEAN_COMMIT_HASH"),
   desktopLanHostOverride: trimmedString("OCEAN_DESKTOP_LAN_HOST"),
   desktopHttpsEndpointUrls: commaSeparatedStrings("OCEAN_DESKTOP_HTTPS_ENDPOINTS"),

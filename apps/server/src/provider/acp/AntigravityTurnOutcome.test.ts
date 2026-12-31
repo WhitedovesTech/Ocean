@@ -12,6 +12,7 @@ import { watchAntigravityPromptOutcome } from "./AntigravityTurnOutcome.ts";
 
 const USER_INPUT = 14;
 const PLANNER_RESPONSE = 15;
+const CHECKPOINT = 23;
 const TOOL = 8;
 const ERROR_MESSAGE = 17;
 
@@ -322,6 +323,24 @@ describe("watchAntigravityPromptOutcome", () => {
           message: "Bad Gateway: Failed to connect to backend API",
           retryable: true,
         },
+      );
+      // A gateway can return the HTTP code as the status. "D" is the protobuf length byte.
+      assert.deepEqual(
+        yield* turn([
+          [USER_INPUT, input],
+          [
+            ERROR_MESSAGE,
+            Buffer.from(
+              "\u0012D402 (code 402): insufficient credit balance, add credits to continue\u001a",
+            ),
+          ],
+        ]),
+        reusable({
+          class: "provider_error",
+          message: "insufficient credit balance, add credits to continue",
+          code: "402",
+          retryable: false,
+        }),
       );
       // A prompt the watchdog retired keeps an absolute reset time but drops a relative one.
       assert.deepEqual(
@@ -655,6 +674,19 @@ describe("watchAntigravityPromptOutcome", () => {
             return yield* check({ stopReason: "end_turn" }, { retired: true });
           });
 
+        assert.equal(
+          yield* runRetired([
+            [USER_INPUT, 3, 0, protoField(19, protoField(2, Buffer.from("/compact")))],
+            [CHECKPOINT, 3, 0, Buffer.alloc(0)],
+          ]),
+          "completed",
+        );
+        assert.isUndefined(
+          yield* runRetired([
+            [USER_INPUT, 3, 0, protoField(19, protoField(2, Buffer.from("Explain /compact")))],
+            [CHECKPOINT, 3, 0, Buffer.alloc(0)],
+          ]),
+        );
         assert.equal(
           yield* runRetired([
             [USER_INPUT, 3, 0, Buffer.from("Continue")],

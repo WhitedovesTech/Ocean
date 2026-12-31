@@ -40,6 +40,12 @@ describe("resolveOceanMcpSummaryAction", () => {
       "thread-transfers",
     );
     expect(resolveOceanMcpSummaryAction("ocean_thread_configure", {})).toBe("thread-configuration");
+    expect(
+      resolveOceanMcpSummaryAction("ocean_thread_configure", {
+        toolName: "ocean_thread_configure",
+        args: { modelSelection: { provider: "codex", model: "gpt-5" } },
+      }),
+    ).toBe("thread-configure");
     expect(resolveOceanMcpSummaryAction("schedule_task", { scheduledTaskId: "task-1" })).toBe(
       "schedule-update",
     );
