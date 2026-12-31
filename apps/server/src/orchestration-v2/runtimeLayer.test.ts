@@ -3728,6 +3728,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           sequence: remove.sequence,
           location: "active",
           threadId,
+          deleted: true,
         },
       );
 
@@ -3882,7 +3883,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       const settled = yield* orchestrator
         .streamStoredEventsFrom({ threadId, afterSequence: 0, eventType: "thread.settled" })
         .pipe(Stream.runHead, Effect.forkChild);
-      const result = yield* threadManagement.settleThread({
+      const result = yield* threadManagement.closeThread({
+        action: "settle",
         threadId,
         commandId: CommandId.make("runtime-layer-settle-after-run-settle"),
         byOwnAgent: true,

@@ -11,7 +11,10 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
-import { antigravityPlannerStepHasToolCalls } from "./AntigravityChildWork.ts";
+import {
+  antigravityIsCompactInput,
+  antigravityPlannerStepHasToolCalls,
+} from "./AntigravityChildWork.ts";
 import { antigravityManagedPath, antigravityProfileRoot } from "./AntigravityProfilePaths.ts";
 
 // CORTEX_STEP_TYPE_USER_INPUT in the native trajectory.
@@ -20,6 +23,7 @@ const USER_INPUT_STEP_TYPE = 14;
 const ERROR_STEP_TYPE = 17;
 // CORTEX_STEP_TYPE_PLANNER_RESPONSE: the model answered within this turn.
 const PLANNER_RESPONSE_STEP_TYPE = 15;
+const CHECKPOINT_STEP_TYPE = 23;
 // CORTEX_STEP_STATUS_DONE.
 const DONE_STEP_STATUS = 3;
 // The harness error text leads the payload; a Go stack trace follows it.
@@ -31,8 +35,9 @@ const MAX_PLANNER_PAYLOAD_BYTES = 1024 * 1024;
 // stops at the next error, so each start scans its own span and the match stays linear.
 const API_ERROR =
   /Error (\d{3}), Message: ((?:(?!, Status: |Error \d{3}, Message: ).)+), Status: ([A-Z_]+|\d{3}[^,\n]*)/s;
-// Antigravity 1.5 with a Google account writes "STATUS (code NNN): message".
-const STATUS_ERROR = /(?<![A-Z_])([A-Z_]+) \(code (\d{3})\): (\P{Cc}+)/u;
+// Antigravity 1.5 writes "STATUS (code NNN): message". A gateway can use the HTTP code as STATUS.
+// The protobuf length byte before a numeric STATUS can itself be an ASCII letter.
+const STATUS_ERROR = /((?<![A-Z_])[A-Z_]+|\d{3}) \(code (\d{3})\): (\P{Cc}+)/u;
 // Newer Antigravity builds attach the HTTP JSON body (pretty-printed or compact) to the error step.
 const ERROR_JSON_START = /\{\s*"error"\s*:/g;
 const decodeVerificationError = Schema.decodeUnknownOption(
@@ -203,6 +208,20 @@ const lastStepAfter =
           full?.payload instanceof Uint8Array &&
           antigravityPlannerStepHasToolCalls(full.payload) === false;
       }
+    }
+    if (
+      row.type === CHECKPOINT_STEP_TYPE &&
+      status === DONE_STEP_STATUS &&
+      hasFormat &&
+      typeof row.idx === "number"
+    ) {
+      const input = database
+        .prepare(
+          `SELECT step_payload AS payload FROM steps WHERE idx = ? AND idx > ? AND step_type = ? AND step_format = 0 AND length(step_payload) <= ?`,
+        )
+        .get(row.idx - 1, index, USER_INPUT_STEP_TYPE, MAX_PLANNER_PAYLOAD_BYTES);
+      plannerFinal =
+        input?.payload instanceof Uint8Array && antigravityIsCompactInput(input.payload) === true;
     }
     const reachedModel =
       database
