@@ -1,0 +1,19 @@
+{
+  "sourceCommit": "4ff11784b459fc4dfb3a291ab2585b055a4e60bd",
+  "branch": "ci/rust-antig-subagents",
+  "runId": "53048124644",
+  "runNumber": "130",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/53048124644",
+  "shortRun": true,
+  "scriptCount": 3,
+  "checkResult": "failure",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-antigravity-socket.ts",
+    "compare-between-turns-socket.ts"
+  ],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2026-12-31T22:47:05.657Z"
+}
