@@ -129,6 +129,13 @@ const config: ServerConfig = {
         url: "http://localhost:9999",
         managementKey: "",
       },
+      // Retired and ignored by the server, so it never gets a snapshot.
+      [UsageLimitSourceId.make("retired-hub")]: {
+        kind: "cliproxy",
+        enabled: true,
+        url: "http://localhost:9998",
+        managementKey: "",
+      },
     },
   },
   providers: [

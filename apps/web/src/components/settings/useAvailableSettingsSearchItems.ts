@@ -72,6 +72,14 @@ export function useAvailableSettingsSearchItems() {
         environment.serverConfig !== null &&
         environment.serverConfig.managedPolicy?.limits?.providers?.allowedDrivers === undefined,
     ) === true;
+  // Every host, unless each environment names the few its server can use.
+  const hostLists = environments.map(
+    (environment) => environment.serverConfig?.environment.capabilities.sourceControlHosts,
+  );
+  const sourceControlHosts =
+    hostLists.length > 0 && hostLists.every((hosts) => hosts !== undefined)
+      ? hostLists.flat().filter((host) => host !== undefined)
+      : undefined;
   const hasSecretProvidersEnvironment = useHasSecretProvidersEnvironment();
   const hasMcpGatewayEnvironment = useHasMcpGatewayEnvironment();
   const hasThreadAutoSettlement =
@@ -110,5 +118,6 @@ export function useAvailableSettingsSearchItems() {
     hasPrimaryEnvironment: primaryEnvironmentId !== null,
     hasSecretProvidersEnvironment,
     hasMcpGatewayEnvironment,
+    sourceControlHosts,
   });
 }

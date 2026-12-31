@@ -1,9 +1,11 @@
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch -- Vite's build plugin runs before an Effect runtime exists.
 
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeModule from "node:module";
+import * as NodeUtil from "node:util";
 
 import type { Plugin } from "vite-plus";
 
@@ -86,7 +88,29 @@ interface PackageNoticeOverrideConfigEntry {
   readonly version?: string;
 }
 
+/** Code from another project that a crate compiles into the binary. */
+interface CargoComponentConfigEntry {
+  /** Why a license outside the allow-list ships anyway. */
+  readonly accepted?: string;
+  readonly crate: string;
+  /** Paths inside the crate's folder; they are left out of the crate's own notice. */
+  readonly files?: ReadonlyArray<string>;
+  readonly license: string;
+  readonly name: string;
+  readonly preamble?: ReadonlyArray<string>;
+  /** What to do when the license check fails. */
+  readonly remedy?: string;
+  readonly sourceUrl: string;
+}
+
+interface CargoConfig {
+  readonly components: ReadonlyArray<CargoComponentConfigEntry>;
+  /** Crates whose C, assembly or prebuilt code someone has checked, at that version. */
+  readonly nativeCode: ReadonlyArray<{ readonly crate: string; readonly version: string }>;
+}
+
 interface ThirdPartyLicensesConfig {
+  readonly cargo: CargoConfig;
   readonly customNotices: ReadonlyArray<CustomNoticeConfigEntry>;
   readonly packageOverrides: ReadonlyArray<PackageNoticeOverrideConfigEntry>;
 }
@@ -107,6 +131,7 @@ interface PackageCollection {
 }
 
 const EMPTY_CONFIG: ThirdPartyLicensesConfig = {
+  cargo: { components: [], nativeCode: [] },
   customNotices: [],
   packageOverrides: [],
 };
@@ -292,6 +317,44 @@ function decodePackageOverrides(value: unknown): ReadonlyArray<PackageNoticeOver
   });
 }
 
+function decodeCargoConfig(value: unknown): CargoConfig {
+  if (value === undefined) return EMPTY_CONFIG.cargo;
+  const context = 'Third-party license config field "cargo"';
+  if (!isRecord(value)) throw new Error(`${context} must be an object.`);
+  const list = (key: string) => {
+    const field = value[key] ?? [];
+    if (!Array.isArray(field) || !field.every(isRecord)) {
+      throw new Error(`${context} must define "${key}" as an array of objects.`);
+    }
+    return field;
+  };
+  return {
+    components: list("components").map((entry) => {
+      const accepted = readOptionalString(entry, "accepted", context);
+      const files = readOptionalStringArray(entry, "files", context);
+      const preamble = readOptionalStringArray(entry, "preamble", context);
+      const remedy = readOptionalString(entry, "remedy", context);
+      if (files === undefined && preamble === undefined) {
+        throw new Error(`${context} components must define "files" or "preamble".`);
+      }
+      return {
+        crate: readRequiredString(entry, "crate", context),
+        license: readRequiredString(entry, "license", context),
+        name: readRequiredString(entry, "name", context),
+        sourceUrl: readRequiredString(entry, "sourceUrl", context),
+        ...(accepted !== undefined ? { accepted } : {}),
+        ...(files !== undefined ? { files } : {}),
+        ...(preamble !== undefined ? { preamble } : {}),
+        ...(remedy !== undefined ? { remedy } : {}),
+      };
+    }),
+    nativeCode: list("nativeCode").map((entry) => ({
+      crate: readRequiredString(entry, "crate", context),
+      version: readRequiredString(entry, "version", context),
+    })),
+  };
+}
+
 async function readConfig(configFile: string | URL | undefined): Promise<{
   readonly config: ThirdPartyLicensesConfig;
   readonly directory: string;
@@ -305,6 +368,7 @@ async function readConfig(configFile: string | URL | undefined): Promise<{
   if (!isRecord(decoded)) throw new Error("Third-party license config must contain an object.");
   return {
     config: {
+      cargo: decodeCargoConfig(decoded.cargo),
       customNotices: decodeCustomNotices(decoded.customNotices),
       packageOverrides: decodePackageOverrides(decoded.packageOverrides),
     },
@@ -1032,6 +1096,447 @@ export async function generateThirdPartyLicenseManifest(input: {
     schemaVersion: 1,
     entries,
   };
+}
+
+export interface CargoCrate {
+  readonly authors: ReadonlyArray<string>;
+  readonly directory: string;
+  readonly homepage: string | null;
+  readonly license: string | null;
+  readonly name: string;
+  readonly repository: string | null;
+  readonly version: string;
+}
+
+const CARGO_ALLOWED_LICENSES = new Set([
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "OLDAP-2.8",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]);
+
+function licenseTokens(expression: string): string[] {
+  // Cargo's old "MIT/Apache-2.0" means OR.
+  return expression.replaceAll("/", " OR ").match(/[()]|[^\s()]+/g) ?? [];
+}
+
+/** Whether an SPDX expression can be met using only allowed licenses. */
+export function isAllowedLicenseExpression(expression: string): boolean {
+  const tokens = licenseTokens(expression);
+  let index = 0;
+  let malformed = false;
+  const atom = (): boolean => {
+    const token = tokens[index++];
+    if (token === "(") {
+      const value = anyOf();
+      if (tokens[index++] !== ")") malformed = true;
+      return value;
+    }
+    if (token === undefined || /^(?:\)|AND|OR|WITH)$/.test(token)) {
+      malformed = true;
+      return false;
+    }
+    if (tokens[index] !== "WITH") return CARGO_ALLOWED_LICENSES.has(token);
+    index += 2;
+    return CARGO_ALLOWED_LICENSES.has(`${token} WITH ${tokens[index - 1]}`);
+  };
+  const allOf = (): boolean => {
+    let value = atom();
+    while (tokens[index] === "AND") {
+      index++;
+      value = atom() && value;
+    }
+    return value;
+  };
+  const anyOf = (): boolean => {
+    let value = allOf();
+    while (tokens[index] === "OR") {
+      index++;
+      value = allOf() || value;
+    }
+    return value;
+  };
+  const allowed = anyOf();
+  return allowed && !malformed && index === tokens.length;
+}
+
+/** The outside crates linked into a binary: Cargo's normal dependencies, proc-macros included. */
+export async function readCargoCrates(input: {
+  readonly workspaceDirectory: string;
+  readonly packageName: string;
+  readonly target: string;
+}): Promise<ReadonlyArray<CargoCrate>> {
+  const cargo = async (args: ReadonlyArray<string>) =>
+    (
+      await NodeUtil.promisify(NodeChildProcess.execFile)("cargo", [...args, "--locked"], {
+        // rust-toolchain.toml is found from here.
+        cwd: input.workspaceDirectory,
+        maxBuffer: 256 * 1024 * 1024,
+      })
+    ).stdout;
+  const [tree, metadata] = await Promise.all([
+    cargo([
+      "tree",
+      "--package",
+      input.packageName,
+      "--target",
+      input.target,
+      "--edges",
+      "normal",
+      "--prefix",
+      "none",
+      "--format",
+      "{p}",
+    ]),
+    cargo(["metadata", "--format-version", "1", "--filter-platform", input.target]),
+  ]);
+  return cargoCratesFromOutput(tree, JSON.parse(metadata) as CargoMetadata);
+}
+
+interface CargoMetadata {
+  readonly packages: ReadonlyArray<{
+    readonly authors: ReadonlyArray<string>;
+    readonly homepage: string | null;
+    readonly id: string;
+    readonly license: string | null;
+    readonly manifest_path: string;
+    readonly name: string;
+    readonly repository: string | null;
+    readonly version: string;
+  }>;
+  readonly workspace_members: ReadonlyArray<string>;
+}
+
+export function cargoCratesFromOutput(
+  tree: string,
+  metadata: CargoMetadata,
+): ReadonlyArray<CargoCrate> {
+  const packages = new Map(metadata.packages.map((pkg) => [`${pkg.name} v${pkg.version}`, pkg]));
+  const members = new Set(metadata.workspace_members);
+  // A tree line is "name vVersion", then "(proc-macro)", a path or "(*)".
+  const linked = new Set(
+    tree
+      .split("\n")
+      .filter((line) => line.trim().length > 0)
+      .map((line) => line.trim().split(" ").slice(0, 2).join(" ")),
+  );
+  return [...linked].flatMap((identity) => {
+    const pkg = packages.get(identity);
+    if (!pkg) throw new Error(`Cargo metadata does not describe the linked crate ${identity}.`);
+    if (members.has(pkg.id)) return [];
+    return [
+      {
+        authors: pkg.authors,
+        directory: NodePath.dirname(pkg.manifest_path),
+        homepage: pkg.homepage,
+        license: pkg.license,
+        name: pkg.name,
+        repository: pkg.repository,
+        version: pkg.version,
+      },
+    ];
+  });
+}
+
+const CRATE_NOTICE_PATTERN = /^(?:licen[cs]e|copying|copyright|notice|unlicense)/i;
+const SOURCE_FILE_PATTERN = /\.(?:c|cc|cpp|h|json|py|rs|sh|toml)$/i;
+const NATIVE_CODE_PATTERN = /\.(?:a|asm|c|cc|cpp|cxx|dll|lib|m|mm|o|obj|s|zig)$/i;
+
+/** Every file in a crate, as sorted "/" paths. */
+async function crateFiles(directory: string, prefix = ""): Promise<string[]> {
+  const entries = await NodeFSP.readdir(NodePath.join(directory, prefix), { withFileTypes: true });
+  const found = await Promise.all(
+    entries.map(async (entry) => {
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (!entry.isDirectory()) return [path];
+      return entry.name === "target" || entry.name === ".git" ? [] : crateFiles(directory, path);
+    }),
+  );
+  return found.flat().sort();
+}
+
+function isCrateNoticeFile(path: string): boolean {
+  const name = NodePath.posix.basename(path);
+  return (
+    (CRATE_NOTICE_PATTERN.test(name) || /(?:^|\/)licen[cs]es\//i.test(path)) &&
+    !SOURCE_FILE_PATTERN.test(name)
+  );
+}
+
+function normalizeNoticeText(text: string): string {
+  return text.replaceAll("\r\n", "\n").trim();
+}
+
+async function joinNoticeFiles(directory: string, files: ReadonlyArray<string>): Promise<string> {
+  const sections = new Map<string, string[]>();
+  for (const file of files) {
+    const text = normalizeNoticeText(
+      await NodeFSP.readFile(NodePath.join(directory, file), "utf8"),
+    );
+    if (text.length === 0) continue;
+    // Files with the same text share one copy under both names.
+    sections.set(text, [...(sections.get(text) ?? []), file]);
+  }
+  return [...sections]
+    .map(([text, names]) => (files.length === 1 ? text : `${names.join(", ")}\n\n${text}`))
+    .join("\n\n---\n\n");
+}
+
+/** The standard texts for a crate that was published without its license file. */
+async function standardCrateNotice(
+  crate: CargoCrate,
+  license: string,
+  configDirectory: string,
+): Promise<string> {
+  const holders = crate.authors.length > 0 ? crate.authors.join(", ") : `the ${crate.name} authors`;
+  const licenseIds = licenseTokens(license).filter((token) => !/^(?:\(|\)|AND|OR)$/.test(token));
+  return normalizeNoticeText(
+    await generatedNoticeText(
+      licenseIds.map((licenseId) => ({ licenseId, copyrights: [`Copyright (c) ${holders}`] })),
+      configDirectory,
+    ),
+  );
+}
+
+async function crateEntry(
+  crate: CargoCrate,
+  config: ThirdPartyLicensesConfig,
+  configDirectory: string,
+): Promise<ThirdPartyLicenseEntry> {
+  const identity = `${crate.name}@${crate.version}`;
+  const license = crate.license?.trim();
+  if (!license) throw new Error(`Rust crate ${identity} does not declare a license.`);
+  if (!isAllowedLicenseExpression(license)) {
+    throw new Error(`Rust crate ${identity} has a license that is not allowed: ${license}.`);
+  }
+
+  const claimed = new Set(
+    config.cargo.components
+      .filter((component) => component.crate === crate.name)
+      .flatMap((component) => component.files ?? []),
+  );
+  const allFiles = await crateFiles(crate.directory);
+  const native = allFiles.find((file) => NATIVE_CODE_PATTERN.test(file));
+  const checked = config.cargo.nativeCode.some(
+    (entry) => entry.crate === crate.name && entry.version === crate.version,
+  );
+  if (native && !checked) {
+    throw new Error(
+      `Rust crate ${identity} carries C, assembly or prebuilt code that nobody has checked, for example ${native}. Read the licenses in its folder, add each separate project to "cargo.components", then add this version to "cargo.nativeCode" in the third-party license config.`,
+    );
+  }
+  const files = allFiles.filter(isCrateNoticeFile);
+  let noticeText = await joinNoticeFiles(
+    crate.directory,
+    files.filter((file) => !claimed.has(file)),
+  );
+  // A notice or a bundled component's license deeper down does not license the crate itself.
+  if (!files.some((file) => /^(?:licen[cs]e|copying|unlicense)[^/]*$/i.test(file))) {
+    const standard = await standardCrateNotice(crate, license, configDirectory);
+    noticeText = [standard, noticeText].filter(Boolean).join("\n\n---\n\n");
+  }
+
+  const download = `https://crates.io/api/v1/crates/${crate.name}/${crate.version}/download`;
+  const project = [crate.repository, crate.homepage]
+    .map(normalizeRepositoryUrl)
+    .find((url) => url !== null && /^https?:\/\//.test(url));
+  if (licenseTokens(license).includes("MPL-2.0")) {
+    noticeText = `Source code: this component is used unmodified. Its source is available at ${download}${project ? ` and ${project}` : ""}.\n\n${noticeText}`;
+  }
+  return {
+    bundles: ["desktop"],
+    kind: "package",
+    license,
+    name: crate.name,
+    noticeText,
+    sourceUrl: project ?? `https://crates.io/crates/${crate.name}/${crate.version}`,
+    version: crate.version,
+  };
+}
+
+async function componentEntry(
+  component: CargoComponentConfigEntry,
+  crate: CargoCrate,
+): Promise<ThirdPartyLicenseEntry> {
+  if (!component.accepted && !isAllowedLicenseExpression(component.license)) {
+    throw new Error(
+      [
+        `${component.name}, compiled into ${crate.name}, has a license that is not allowed: ${component.license}.`,
+        component.remedy,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+  }
+  const files = component.files
+    ? await joinNoticeFiles(crate.directory, component.files).catch((error: unknown) => {
+        throw new Error(
+          `${component.name}: a license file listed for ${crate.name}@${crate.version} cannot be read.`,
+          { cause: error },
+        );
+      })
+    : "";
+  return {
+    bundles: ["desktop"],
+    kind: "custom",
+    license: component.license,
+    name: `${component.name} (compiled into ${crate.name})`,
+    noticeText: [...(component.preamble ?? []), files].filter(Boolean).join("\n\n"),
+    sourceUrl: component.sourceUrl,
+    version: null,
+  };
+}
+
+/** One notice per linked crate, plus the code those crates compile in from elsewhere. */
+export async function cargoLicenseEntries(input: {
+  readonly configFile: string | URL;
+  readonly crates: ReadonlyArray<CargoCrate>;
+}): Promise<ReadonlyArray<ThirdPartyLicenseEntry>> {
+  const { config, directory } = await readConfig(input.configFile);
+  const results = await Promise.allSettled([
+    ...input.crates.map((crate) => crateEntry(crate, config, directory)),
+    ...config.cargo.components.flatMap((component) =>
+      input.crates
+        .filter((crate) => crate.name === component.crate)
+        .map((crate) => componentEntry(component, crate)),
+    ),
+  ]);
+  const failures = results.flatMap((result) =>
+    result.status === "rejected"
+      ? [result.reason instanceof Error ? result.reason.message : String(result.reason)]
+      : [],
+  );
+  if (failures.length > 0) {
+    throw new Error(
+      `Third-party license generation found ${String(failures.length)} invalid Rust notice${failures.length === 1 ? "" : "s"}:\n${failures.map((failure) => `- ${failure}`).join("\n")}`,
+    );
+  }
+  return results
+    .flatMap((result) => (result.status === "fulfilled" ? [result.value] : []))
+    .sort(entrySort);
+}
+
+function htmlToText(html: string): string {
+  const entities: Record<string, string> = { amp: "&", apos: "'", gt: ">", lt: "<", quot: '"' };
+  return html
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(#x?)?(\w+);/g, (match, numeric: string | undefined, value: string) =>
+      numeric
+        ? String.fromCodePoint(Number.parseInt(value, numeric === "#x" ? 16 : 10))
+        : (entities[value] ?? match),
+    )
+    .replace(/[ \t]+$/gm, "")
+    .replace(/^[ \t]+(?=File\/Directory|License:|Copyright:|Authors:|URL:|Exceptions:)/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** The standard library is linked into every Rust program; its notices come with the compiler. */
+export async function rustStandardLibraryEntry(input: {
+  readonly sysroot: string;
+  readonly version: string;
+}): Promise<ThirdPartyLicenseEntry> {
+  const directory = NodePath.join(input.sysroot, "share", "doc", "rust");
+  const read = async (file: string) =>
+    normalizeNoticeText(
+      await NodeFSP.readFile(NodePath.join(directory, file), "utf8").catch((error: unknown) => {
+        throw new Error(`The Rust toolchain has no share/doc/rust/${file}.`, { cause: error });
+      }),
+    );
+  // Dependencies repeat the same license files many times over.
+  const seen = new Map<string, string>();
+  let owner = "";
+  const html = (await read("COPYRIGHT-library.html"))
+    .replace(/^[^]*?<body>|<ul>[^]*?<\/ul>|<h2[^>]*>Table of Contents<\/h2>/g, "")
+    .replace(
+      /<h3[^>]*>([^]*?)<\/h3>|<summary>([^]*?)<\/summary>\s*<pre>([^]*?)<\/pre>/g,
+      (match, heading: string | undefined, file: string, text: string) => {
+        if (heading !== undefined) {
+          owner = heading.trim();
+          return match;
+        }
+        const first = seen.get(text.trim());
+        if (first !== undefined) return `${file}: the same text as ${first}.`;
+        seen.set(text.trim(), `${file} under ${owner}`);
+        return `${file}:\n\n${text}`;
+      },
+    );
+  const licenses = await Promise.all(["MIT", "Apache-2.0"].map((id) => read(`licenses/${id}.txt`)));
+  return {
+    bundles: ["desktop"],
+    kind: "custom",
+    license: "MIT OR Apache-2.0",
+    name: "Rust standard library",
+    noticeText: [htmlToText(html), ...licenses].join("\n\n---\n\n"),
+    sourceUrl: "https://github.com/rust-lang/rust",
+    version: input.version,
+  };
+}
+
+/** Adds the Rust server's notices to a built manifest, for the package that carries that server. */
+export async function addCargoLicenseEntries(input: {
+  readonly manifestFile: string;
+  readonly entries: ReadonlyArray<ThirdPartyLicenseEntry>;
+}): Promise<void> {
+  const manifest = JSON.parse(
+    await NodeFSP.readFile(input.manifestFile, "utf8"),
+  ) as ThirdPartyLicenseManifest;
+  const identity = (entry: ThirdPartyLicenseEntry) =>
+    JSON.stringify([entry.kind, entry.name, entry.version]);
+  const taken = new Set(manifest.entries.map(identity));
+  const entries = [
+    ...manifest.entries,
+    // A crate can share its name and version with an npm package.
+    ...input.entries.map((entry) =>
+      taken.has(identity(entry)) ? { ...entry, name: `${entry.name} (Rust crate)` } : entry,
+    ),
+  ].sort(entrySort);
+  assertUniqueEntries(entries);
+  await NodeFSP.writeFile(input.manifestFile, serializeManifest({ ...manifest, entries }), "utf8");
+}
+
+export async function addRustServerLicenseNotices(input: {
+  readonly repoRoot: string;
+  readonly manifestFile: string;
+}): Promise<void> {
+  const workspaceDirectory = NodePath.join(input.repoRoot, "rust");
+  const rustc = async (args: ReadonlyArray<string>) =>
+    (
+      await NodeUtil.promisify(NodeChildProcess.execFile)("rustc", [...args], {
+        cwd: workspaceDirectory,
+      })
+    ).stdout.trim();
+  const [crates, sysroot, version] = await Promise.all([
+    readCargoCrates({
+      workspaceDirectory,
+      packageName: "ocean-server",
+      target: "x86_64-pc-windows-msvc",
+    }),
+    rustc(["--print", "sysroot"]),
+    rustc(["--version"]),
+  ]);
+  await addCargoLicenseEntries({
+    manifestFile: input.manifestFile,
+    entries: [
+      ...(await cargoLicenseEntries({
+        configFile: NodePath.join(input.repoRoot, "third-party-licenses.config.json"),
+        crates,
+      })),
+      await rustStandardLibraryEntry({ sysroot, version: version.split(" ")[1] ?? version }),
+    ],
+  });
 }
 
 function moduleIdsFromBundle(bundle: unknown): ReadonlyArray<string> {
