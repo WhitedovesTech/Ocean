@@ -46,8 +46,8 @@ it("says what each agent's access reads and saves only the agents left on", asyn
       <UsageAccessQuestion prompts={[prompt("claudeAgent"), prompt("codex")]} />
     </RegistryContext.Provider>,
   );
-  await expect.element(screen.getByText("Session history and sign-in")).toBeVisible();
-  await expect.element(screen.getByText("Session history", { exact: true })).toBeVisible();
+  // Claude and Codex read the same now.
+  await expect.element(screen.getByText("Session history", { exact: true }).first()).toBeVisible();
 
   await screen.getByRole("switch", { name: /Codex/ }).click();
   await screen.getByRole("button", { name: "Allow", exact: true }).click();
