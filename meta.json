@@ -1,0 +1,18 @@
+{
+  "sourceCommit": "a0fab9460cd18c8e9510608af4234c947b08ee7a",
+  "branch": "ci/rust-beta2",
+  "runId": "53185948416",
+  "runNumber": "145",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/53185948416",
+  "shortRun": true,
+  "scriptCount": 10,
+  "checkResult": "success",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-opencode-turns-socket.ts"
+  ],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2027-01-01T19:56:18.465Z"
+}
