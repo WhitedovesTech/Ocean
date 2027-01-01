@@ -1,0 +1,16 @@
+{
+  "sourceCommit": "43e943ef2429f039faef1119f0faccf4abfd27cb",
+  "branch": "ci/rust-join9-rest",
+  "runId": "53063830340",
+  "runNumber": "132",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/53063830340",
+  "shortRun": true,
+  "scriptCount": 2,
+  "checkResult": "skipped",
+  "buildResult": "success",
+  "status": "passed",
+  "failedScripts": [],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2027-01-01T00:53:15.566Z"
+}
