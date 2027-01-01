@@ -27,3 +27,39 @@ export const makeIsServerInternalPath = Effect.gen(function* () {
     );
   });
 });
+
+/**
+ * Whether an open file is one of the server's own, whatever name opened it: anything under
+ * `secrets`, or a database beside it. A hard link, or a link swapped after the path check, leads
+ * here under another name. Other hard links stay readable.
+ */
+export const makeIsServerInternalFile = Effect.gen(function* () {
+  const config = yield* ServerConfig.ServerConfig;
+  const path = yield* Path.Path;
+  return (opened: { readonly dev: bigint; readonly ino: bigint }) =>
+    Effect.promise(async () => {
+      const entries = (folder: string) =>
+        NodeFSP.readdir(folder, { withFileTypes: true }).catch(() => []);
+      const same = async (file: string) => {
+        const own = await NodeFSP.stat(file, { bigint: true }).catch(() => null);
+        return own !== null && own.dev === opened.dev && own.ino === opened.ino;
+      };
+      for (const entry of await entries(config.stateDir)) {
+        if (
+          entry.name.includes(".sqlite") &&
+          (await same(path.join(config.stateDir, entry.name)))
+        ) {
+          return true;
+        }
+      }
+      const folders = [config.secretsDir];
+      for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
+        for (const entry of await entries(folder)) {
+          const child = path.join(folder, entry.name);
+          if (entry.isDirectory()) folders.push(child);
+          else if (await same(child)) return true;
+        }
+      }
+      return false;
+    });
+});

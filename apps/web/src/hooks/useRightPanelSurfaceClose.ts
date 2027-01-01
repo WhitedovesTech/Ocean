@@ -7,6 +7,8 @@ import {
 import { scopeThreadRef } from "@ocean/client-runtime/environment";
 import { getTerminalLabel } from "@ocean/shared/terminalLabelsCopy";
 import { agentControlledBrowserCloseConfirmation } from "../components/ChatView.logic";
+import { composerTargetKey, useComposerDraftStore } from "../composerDraftStore";
+import { draftHasUnsentWork } from "../lib/draftHasUnsentWork";
 import { useClosedViewStore } from "../closedViewStore";
 import { closePreviewSession } from "../components/preview/closePreviewSession";
 import { useThreadTerminalActions } from "../components/terminal/useThreadTerminalActions";
@@ -82,6 +84,13 @@ export function useRightPanelSurfaceClose(input: {
       readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope)
     ) {
       const sideChatRef = scopeThreadRef(ref.environmentId, surface.threadId);
+      if (
+        draftHasUnsentWork(sideChatRef) ||
+        useComposerDraftStore.getState().sendingDraftsByThreadKey[
+          composerTargetKey(sideChatRef)
+        ] !== undefined
+      )
+        return;
       // The server keeps a side chat with a run or message. Reopen cannot tell one it deleted from
       // an idle subagent the shell leaves out, so forget the tab once the server has removed it.
       void deleteThread({
