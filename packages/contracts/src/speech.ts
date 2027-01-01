@@ -9,19 +9,27 @@ export const CloudSpeechApiKey = TrimmedNonEmptyString.check(
   Schema.isPattern(/^(?![a-z][a-z\d+.-]*:\/\/)[!-~]+$/i),
 );
 
-export const CloudSpeechProvider = Schema.Literals(["openai", "xai", "openrouter", "elevenlabs"]);
+export const CloudSpeechProvider = Schema.Literals([
+  "openai",
+  "xai",
+  "openrouter",
+  "elevenlabs",
+  "gemini",
+]);
 export type CloudSpeechProvider = typeof CloudSpeechProvider.Type;
 export const CLOUD_SPEECH_LABELS = {
   openai: "OpenAI",
   xai: "Grok Voice Transcribe",
   openrouter: "OpenRouter",
   elevenlabs: "ElevenLabs",
+  gemini: "Gemini",
 } as const;
 export const CLOUD_SPEECH_PROVIDER_NAMES = {
   openai: "OpenAI",
   xai: "xAI",
   openrouter: "OpenRouter",
   elevenlabs: "ElevenLabs",
+  gemini: "Gemini",
 } as const;
 /** Servers that predate OpenRouter report only the first two providers. */
 export const CloudSpeechKeys = Schema.Struct({
@@ -29,6 +37,8 @@ export const CloudSpeechKeys = Schema.Struct({
   xai: Schema.Boolean,
   openrouter: Schema.optionalKey(Schema.Boolean),
   elevenlabs: Schema.optionalKey(Schema.Boolean),
+  /** Left out by servers that cannot run Gemini live dictation. */
+  gemini: Schema.optionalKey(Schema.Boolean),
 });
 export type CloudSpeechKeys = typeof CloudSpeechKeys.Type;
 
@@ -112,6 +122,8 @@ export class CloudSpeechError extends Schema.TaggedError<CloudSpeechError>()(
       "rate-limit",
       "model-unavailable",
       "unavailable",
+      "not-supported",
+      "session-ended",
     ]),
   },
   { httpApiStatus: 422 },
@@ -133,6 +145,10 @@ export class CloudSpeechError extends Schema.TaggedError<CloudSpeechError>()(
         return `The chosen model isn’t available on ${name}. Choose another model in Settings → Voice.`;
       case "unavailable":
         return `${name} couldn’t transcribe this recording. Try again later.`;
+      case "not-supported":
+        return `${name} live dictation isn’t available on this environment.`;
+      case "session-ended":
+        return `${name} ended the live session. It lasts up to 10 minutes; record again to continue.`;
     }
   }
 }
@@ -423,6 +439,8 @@ export const SpeechStreamCommand = Schema.Union([
     ),
     /** False acknowledges each chunk with `text: null`, for clients that show no live text. */
     partialText: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+    /** Transcribes live with a cloud provider instead of the environment's model. */
+    provider: Schema.optionalKey(Schema.Literal("gemini")),
   }),
   Schema.Struct({ type: Schema.Literal("finish") }),
 ]);
@@ -441,6 +459,11 @@ export const SpeechStreamEvent = Schema.Union([
     text: Schema.NullOr(SpeechStreamText),
   }),
   Schema.Struct({ type: Schema.Literal("finished"), text: Schema.String }),
-  Schema.Struct({ type: Schema.Literal("error"), message: Schema.String }),
+  Schema.Struct({
+    type: Schema.Literal("error"),
+    message: Schema.String,
+    /** The words already transcribed, when a cloud stream ends early. */
+    text: Schema.optionalKey(Schema.String),
+  }),
 ]);
 export type SpeechStreamEvent = typeof SpeechStreamEvent.Type;

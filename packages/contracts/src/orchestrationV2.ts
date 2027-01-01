@@ -1792,6 +1792,8 @@ export const OrchestrationV2ConversationMessage = Schema.Struct({
       taskIds: Schema.Array(NodeId),
     }),
   ),
+  /** The fresh scheduled session whose question this message answers, which it continues. */
+  askingProviderThreadId: Schema.optional(ProviderThreadId),
 });
 export type OrchestrationV2ConversationMessage = typeof OrchestrationV2ConversationMessage.Type;
 
@@ -3122,6 +3124,8 @@ export const OrchestrationV2ShellStreamItemBase = Schema.Union([
     sequence: NonNegativeInt,
     location: Schema.Literals(["active", "archive"]),
     threadId: ThreadId,
+    /** Absent for an archived thread, and from servers that do not tell the two apart. */
+    deleted: Schema.optionalKey(Schema.Literal(true)),
   }),
 ]);
 
