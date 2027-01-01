@@ -43,10 +43,14 @@ vi.mock("../state/entities", () => ({
   waitForThreadShellRemoval: async () => true,
 }));
 vi.mock("../state/terminalSessions", () => ({ useKnownTerminalSessions: () => null }));
+vi.mock("../lib/draftHasUnsentWork", () => ({ draftHasUnsentWork: () => false }));
 vi.mock("../composerDraftStore", async () => {
   const Schema = await import("effect/Schema");
   return {
-    useComposerDraftStore: () => null,
+    useComposerDraftStore: Object.assign(() => null, {
+      getState: () => ({ sendingDraftsByThreadKey: {} }),
+    }),
+    composerTargetKey: (target: ScopedThreadRef) => `${target.environmentId}/${target.threadId}`,
     DraftId: Schema.String.pipe(Schema.brand("DraftId")),
   };
 });

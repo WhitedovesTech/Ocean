@@ -59,6 +59,14 @@ export class DesktopEnvironment extends Context.Service<
     readonly appRoot: string;
     readonly serverRoot: string;
     readonly backendEntryPath: string;
+    /** A test start: no link registration and no write to the user's PATH. */
+    readonly leaveSystemAlone: boolean;
+    /** `rust` starts the program at `rustServerPath` in place of the Node entry. */
+    /** `OCEAN_SERVER_PROGRAM`, when set. */
+    readonly serverProgramOverride: Option.Option<"node" | "rust">;
+    /** The Rust server is built for Windows on x64 only. */
+    readonly rustServerSupported: boolean;
+    readonly rustServerPath: string;
     readonly clientAssetsDir: string;
     readonly backendCwd: string;
     readonly preloadPath: string;
@@ -216,6 +224,16 @@ const make = Effect.fn("desktop.environment.make")(function* (
     appRoot,
     serverRoot,
     backendEntryPath: path.join(serverRoot, "apps/server/dist/bin.mjs"),
+    leaveSystemAlone: config.leaveSystemAlone,
+    serverProgramOverride: Option.map(config.serverProgramOverride, (program) =>
+      program === "rust" ? "rust" : "node",
+    ),
+    rustServerSupported: input.platform === "win32" && input.processArch === "x64",
+    rustServerPath: Option.getOrElse(config.rustServerPathOverride, () =>
+      input.isPackaged
+        ? path.join(resourcesPath, "rust-server", "ocean-server.exe")
+        : path.join(rootDir, "rust/target/release/ocean-server.exe"),
+    ),
     clientAssetsDir: path.join(serverRoot, "apps/server/dist/client"),
     backendCwd: input.isPackaged ? homeDirectory : appRoot,
     preloadPath: path.join(input.dirname, "preload.cjs"),

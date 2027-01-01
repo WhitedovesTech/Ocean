@@ -37,6 +37,19 @@ vi.mock(import("../../hooks/useSettings"), async (original) => ({
   useEnvironmentSettings: settingsHooks.read as never,
   usePersistEnvironmentProviderInstanceMutation: settingsHooks.useMutation as never,
 }));
+const server = vi.hoisted(() => ({ capabilities: {} as Record<string, unknown> }));
+vi.mock(import("../../state/server"), async (original) => {
+  const actual = await original();
+  const { Atom } = await import("effect/reactivity");
+  return {
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      configValueAtom: (() =>
+        Atom.make(() => ({ environment: { capabilities: server.capabilities } }))) as never,
+    },
+  };
+});
 vi.mock(import("../../state/session"), async (original) => {
   const hasScope = (environmentId: EnvironmentId, scope: string) =>
     environmentId === "remote-device" && scope === "providers:manage" && actions.canManageProviders;
@@ -126,6 +139,7 @@ async function type(selector: string, value: string) {
 const signInStep = () => document.querySelector('[aria-label="Sign-in step"]');
 
 function setup() {
+  server.capabilities = {};
   actions.canManageProviders = true;
   actions.toast.mockReset();
   actions.onOpenChange.mockReset();
@@ -235,5 +249,23 @@ describe("AddProviderInstanceDialog environment routing", () => {
     });
     expect(actions.onOpenChange).toHaveBeenCalledWith(false);
     expect(signInStep()).toBeNull();
+  });
+
+  it("leaves out the agents the environment's server cannot run", async () => {
+    setup();
+    server.capabilities = {
+      providerDrivers: ["codex", "claudeAgent", "opencode", "antigravity"],
+      managedProviderAccounts: false,
+    };
+    await using _screen = await render(dialog());
+    const more = [...document.querySelectorAll("button")].find(
+      (element) => element.textContent?.trim() === "Show more",
+    );
+    if (more) await act(async () => more.click());
+    const offered = document.body.textContent;
+    expect(offered).toContain("Codex");
+    for (const absent of ["Grok", "Muse Code", "Use Kilo Code", "Connect a ChatGPT account"]) {
+      expect(offered).not.toContain(absent);
+    }
   });
 });
