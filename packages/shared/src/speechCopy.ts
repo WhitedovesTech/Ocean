@@ -8,6 +8,10 @@ export function cloudSpeechDisclosure(
   environment: string,
   resolve: M = mSource,
 ) {
+  if (provider === "gemini")
+    return resolve(
+      msg`While you speak, ${{ environment }} streams your audio and vocabulary hints, including project names, to Google. On Google’s free tier, Google may use them to improve its products.`,
+    );
   return provider === "openrouter"
     ? resolve(
         msg`After you stop, ${{ environment }} sends the recording to OpenRouter. OpenRouter chooses who runs your model. Ocean requests zero data retention; your OpenRouter account may allow safety retention.`,

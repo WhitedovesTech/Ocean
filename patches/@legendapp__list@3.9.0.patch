@@ -12,6 +12,40 @@ index 785118ab1ac204e831ea6167331a6e8dbc34ed98..6716f967020436c59ed4626c3096e73d
      const isAtEnd = isContentLess || distanceFromEnd <= EDGE_POSITION_EPSILON;
      const deferEndExit = !isAtEnd && state.measuringContainersInLayout && (maintainingScrollAtEnd === "pending-instant" || maintainingScrollAtEnd === "pending-animated") && !state.endFollowInterrupted && peek$(ctx, "isAtEnd");
      if (!deferEndExit) set$(ctx, "isAtEnd", isAtEnd);
+@@ -5940,15 +5946,29 @@ var ContainerLayoutCoordinator = typedMemo(function ContainerLayoutCoordinatorCo
+ }) {
+   const ctx = useStateContext();
+   const [containerLayoutEpoch] = useArr$(["containerLayoutEpoch"]);
++  const layoutPasses = React2__namespace.useRef(0);
+   React2__namespace.useLayoutEffect(() => {
+     if (Platform.OS === "web") {
+       sortContainerElements(ctx);
+     }
+     if (IsNewArchitecture) {
+-      const targetContainerIds = getContainerLayoutEffectScope(ctx);
+-      if (targetContainerIds !== void 0) {
+-        measureContainersInLayoutEffect(ctx, targetContainerIds);
+-      }
++      const measure = () => {
++        const targetContainerIds = getContainerLayoutEffectScope(ctx);
++        if (targetContainerIds !== void 0) {
++          measureContainersInLayoutEffect(ctx, targetContainerIds);
++        }
++      };
++      if (layoutPasses.current === 0) {
++        setTimeout(() => {
++          layoutPasses.current = 0;
++        }, 0);
++      }
++      const pass = ++layoutPasses.current;
++      // Rows far shorter than their estimate mount one per pass. A microtask restarts React's
++      // nested update count before paint; the timer keeps a layout that never settles from hanging.
++      if (pass % 8 !== 0) measure();
++      else if (pass < 256) ctx.state.scheduledWork.microtask(measure, "containerLayout");
++      else ctx.state.scheduledWork.timeout(measure, 0, "containerLayout");
+     }
+   }, [ctx, containerLayoutEpoch]);
+   return children;
 @@ -7486,6 +7487,10 @@ function handleLayout(ctx, layoutParam, setCanRender) {
      if (state) {
        const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
@@ -49,6 +83,40 @@ index 8aae009e1fcd890150e5f216c488ef8ee1747940..ab32020e23a18cddeb06730786cd6d4a
      const isAtEnd = isContentLess || distanceFromEnd <= EDGE_POSITION_EPSILON;
      const deferEndExit = !isAtEnd && state.measuringContainersInLayout && (maintainingScrollAtEnd === "pending-instant" || maintainingScrollAtEnd === "pending-animated") && !state.endFollowInterrupted && peek$(ctx, "isAtEnd");
      if (!deferEndExit) set$(ctx, "isAtEnd", isAtEnd);
+@@ -5919,15 +5925,29 @@ var ContainerLayoutCoordinator = typedMemo(function ContainerLayoutCoordinatorCo
+ }) {
+   const ctx = useStateContext();
+   const [containerLayoutEpoch] = useArr$(["containerLayoutEpoch"]);
++  const layoutPasses = React2.useRef(0);
+   React2.useLayoutEffect(() => {
+     if (Platform.OS === "web") {
+       sortContainerElements(ctx);
+     }
+     if (IsNewArchitecture) {
+-      const targetContainerIds = getContainerLayoutEffectScope(ctx);
+-      if (targetContainerIds !== void 0) {
+-        measureContainersInLayoutEffect(ctx, targetContainerIds);
+-      }
++      const measure = () => {
++        const targetContainerIds = getContainerLayoutEffectScope(ctx);
++        if (targetContainerIds !== void 0) {
++          measureContainersInLayoutEffect(ctx, targetContainerIds);
++        }
++      };
++      if (layoutPasses.current === 0) {
++        setTimeout(() => {
++          layoutPasses.current = 0;
++        }, 0);
++      }
++      const pass = ++layoutPasses.current;
++      // Rows far shorter than their estimate mount one per pass. A microtask restarts React's
++      // nested update count before paint; the timer keeps a layout that never settles from hanging.
++      if (pass % 8 !== 0) measure();
++      else if (pass < 256) ctx.state.scheduledWork.microtask(measure, "containerLayout");
++      else ctx.state.scheduledWork.timeout(measure, 0, "containerLayout");
+     }
+   }, [ctx, containerLayoutEpoch]);
+   return children;
 @@ -7465,6 +7466,10 @@ function handleLayout(ctx, layoutParam, setCanRender) {
      if (state) {
        const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
@@ -108,6 +176,40 @@ diff --git a/react.js b/react.js
 index ca0217afce6086dcd0bb6d50492abd7a624cd2ae..05a943fa9e56cfcdfbba8e89fc37ee5981322d28 100644
 --- a/react.js
 +++ b/react.js
+@@ -6041,15 +6056,29 @@ var ContainerLayoutCoordinator = typedMemo(function ContainerLayoutCoordinatorCo
+ }) {
+   const ctx = useStateContext();
+   const [containerLayoutEpoch] = useArr$(["containerLayoutEpoch"]);
++  const layoutPasses = React3__namespace.useRef(0);
+   React3__namespace.useLayoutEffect(() => {
+     {
+       sortContainerElements(ctx);
+     }
+     {
+-      const targetContainerIds = getContainerLayoutEffectScope(ctx);
+-      if (targetContainerIds !== void 0) {
+-        measureContainersInLayoutEffect(ctx, targetContainerIds);
+-      }
++      const measure = () => {
++        const targetContainerIds = getContainerLayoutEffectScope(ctx);
++        if (targetContainerIds !== void 0) {
++          measureContainersInLayoutEffect(ctx, targetContainerIds);
++        }
++      };
++      if (layoutPasses.current === 0) {
++        setTimeout(() => {
++          layoutPasses.current = 0;
++        }, 0);
++      }
++      const pass = ++layoutPasses.current;
++      // Rows far shorter than their estimate mount one per pass. A microtask restarts React's
++      // nested update count before paint; the timer keeps a layout that never settles from hanging.
++      if (pass % 8 !== 0) measure();
++      else if (pass < 256) ctx.state.scheduledWork.microtask(measure, "containerLayout");
++      else ctx.state.scheduledWork.timeout(measure, 0, "containerLayout");
+     }
+   }, [ctx, containerLayoutEpoch]);
+   return children;
 @@ -6415,7 +6415,8 @@ function useOnLayoutSync({
    onLayoutProp,
    onLayoutChange,
@@ -237,6 +339,40 @@ diff --git a/react.mjs b/react.mjs
 index 801cd3d7ab65c0abe63f7ceedac69a524d283fe8..a1c3fac58ca702836252bf774e8ccc533c597599 100644
 --- a/react.mjs
 +++ b/react.mjs
+@@ -6020,15 +6035,29 @@ var ContainerLayoutCoordinator = typedMemo(function ContainerLayoutCoordinatorCo
+ }) {
+   const ctx = useStateContext();
+   const [containerLayoutEpoch] = useArr$(["containerLayoutEpoch"]);
++  const layoutPasses = React3.useRef(0);
+   React3.useLayoutEffect(() => {
+     {
+       sortContainerElements(ctx);
+     }
+     {
+-      const targetContainerIds = getContainerLayoutEffectScope(ctx);
+-      if (targetContainerIds !== void 0) {
+-        measureContainersInLayoutEffect(ctx, targetContainerIds);
+-      }
++      const measure = () => {
++        const targetContainerIds = getContainerLayoutEffectScope(ctx);
++        if (targetContainerIds !== void 0) {
++          measureContainersInLayoutEffect(ctx, targetContainerIds);
++        }
++      };
++      if (layoutPasses.current === 0) {
++        setTimeout(() => {
++          layoutPasses.current = 0;
++        }, 0);
++      }
++      const pass = ++layoutPasses.current;
++      // Rows far shorter than their estimate mount one per pass. A microtask restarts React's
++      // nested update count before paint; the timer keeps a layout that never settles from hanging.
++      if (pass % 8 !== 0) measure();
++      else if (pass < 256) ctx.state.scheduledWork.microtask(measure, "containerLayout");
++      else ctx.state.scheduledWork.timeout(measure, 0, "containerLayout");
+     }
+   }, [ctx, containerLayoutEpoch]);
+   return children;
 @@ -6394,7 +6394,8 @@ function useOnLayoutSync({
    onLayoutProp,
    onLayoutChange,

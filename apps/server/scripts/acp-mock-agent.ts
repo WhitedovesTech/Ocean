@@ -2,6 +2,7 @@
 // oxlint-disable effecttsgo/node-builtin-import
 import * as NodeFS from "node:fs";
 
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Deferred from "effect/Deferred";
@@ -158,29 +159,33 @@ const antigravityModels = [
   { modelId: "gemini-test-high", name: "Gemini Test High" },
 ] satisfies ReadonlyArray<AcpCompat.ModelInfo>;
 
-const availableModes: ReadonlyArray<AcpCompat.SessionMode> = antigravityProfile
-  ? [
-      { id: "default", name: "Default" },
-      { id: "auto_edit", name: "Auto edit" },
-      { id: "yolo", name: "YOLO" },
-    ]
-  : [
-      {
-        id: "ask",
-        name: "Ask",
-        description: "Request permission before making any changes",
-      },
-      {
-        id: "architect",
-        name: "Architect",
-        description: "Design and plan software systems without implementation",
-      },
-      {
-        id: "code",
-        name: "Code",
-        description: "Write and modify code with full tool access",
-      },
-    ];
+// The modes a comparison wants listed, such as the ones the real `agy` offers.
+const antigravityModes = process.env.OCEAN_ACP_ANTIGRAVITY_MODES?.split(",");
+const availableModes: ReadonlyArray<AcpCompat.SessionMode> = antigravityModes
+  ? antigravityModes.map((id) => ({ id, name: id }))
+  : antigravityProfile
+    ? [
+        { id: "default", name: "Default" },
+        { id: "auto_edit", name: "Auto edit" },
+        { id: "yolo", name: "YOLO" },
+      ]
+    : [
+        {
+          id: "ask",
+          name: "Ask",
+          description: "Request permission before making any changes",
+        },
+        {
+          id: "architect",
+          name: "Architect",
+          description: "Design and plan software systems without implementation",
+        },
+        {
+          id: "code",
+          name: "Code",
+          description: "Write and modify code with full tool access",
+        },
+      ];
 
 function modeState(): AcpCompat.SessionModeState {
   return {
@@ -223,6 +228,10 @@ function modelState(): AcpCompat.SessionModelState {
 }
 
 const program = Effect.gen(function* () {
+  // While the load reply is delayed, send one more replay update this often, like a long history.
+  const loadReplayIntervalMs = yield* Config.Number("OCEAN_ACP_LOAD_REPLAY_INTERVAL_MS").pipe(
+    Config.withDefault(0),
+  );
   const agent = yield* EffectAcpAgent.AcpAgent;
   const nativeCancelRequested = yield* Deferred.make<void>();
   const nativeCancelRelease = yield* Deferred.make<void>();
@@ -416,7 +425,22 @@ const program = Effect.gen(function* () {
         },
       });
       if (Number.isFinite(loadReplyDelayMs) && loadReplyDelayMs > 0) {
-        yield* Effect.sleep(`${loadReplyDelayMs} millis`);
+        if (loadReplayIntervalMs > 0) {
+          for (let sent = 0; sent * loadReplayIntervalMs < loadReplyDelayMs; sent++) {
+            yield* Effect.sleep(`${loadReplayIntervalMs} millis`);
+            writeJsonRpcNotification("session/update", {
+              _meta: { isReplay: true },
+              sessionId: requestedSessionId,
+              update: {
+                sessionUpdate: "agent_message_chunk",
+                messageId: `mock-replay-${sent}`,
+                content: { type: "text", text: "replayed history" },
+              },
+            });
+          }
+        } else {
+          yield* Effect.sleep(`${loadReplyDelayMs} millis`);
+        }
       }
       sessionsLoading.delete(requestedSessionId);
       return { configOptions: configOptions() };

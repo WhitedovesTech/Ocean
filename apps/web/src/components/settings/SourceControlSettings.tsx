@@ -1,3 +1,4 @@
+import { canUseSourceControlHost } from "@ocean/client-runtime/state/provider-drivers";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { ChevronDownIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
@@ -501,6 +502,10 @@ export function SourceControlSettingsPanel() {
     },
   );
   const offeredProviders = environment?.serverConfig?.settings.offeredSourceControlProviders;
+  const capabilities = environment?.serverConfig?.environment.capabilities;
+  const providers = result.sourceControlProviders.filter((item) =>
+    canUseSourceControlHost(capabilities, item.kind),
+  );
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
     label: "save source control providers",
   });
@@ -629,7 +634,7 @@ export function SourceControlSettingsPanel() {
             </SettingsSection>
           ) : null}
 
-          {result.sourceControlProviders.length > 0 ? (
+          {providers.length > 0 ? (
             <SettingsSection
               id={hasVersionControlSystems ? undefined : searchableSetting("source-control").id}
               title={
@@ -644,7 +649,15 @@ export function SourceControlSettingsPanel() {
               }
               headerAction={hasVersionControlSystems ? null : scanButton}
             >
-              {result.sourceControlProviders.map((item) => (
+              {providers.length < result.sourceControlProviders.length ? (
+                <p className="px-4 py-3 text-sm text-muted-foreground">
+                  <T>
+                    Other code hosts work as plain Git here. Their pull requests and issues need the
+                    classic server.
+                  </T>
+                </p>
+              ) : null}
+              {providers.map((item) => (
                 <DiscoveryItemRow
                   key={`provider:${item.kind}`}
                   item={item}
