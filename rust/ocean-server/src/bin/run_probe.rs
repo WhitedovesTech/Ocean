@@ -414,6 +414,7 @@ impl Replay {
             busy: false,
             busy_threads: Vec::new(),
             applies_model_selection: applies_model_selection(&data["providerSession"]),
+            own_turn: Default::default(),
         });
         self.consumers
             .insert(consumer.run_id().to_string(), consumer);
@@ -499,6 +500,7 @@ fn live_session(value: &Value) -> LiveSession {
         busy: false,
         busy_threads: Vec::new(),
         applies_model_selection: applies_model_selection(value),
+        own_turn: Default::default(),
     }
 }
 

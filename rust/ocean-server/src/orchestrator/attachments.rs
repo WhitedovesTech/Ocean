@@ -5,6 +5,8 @@ use std::collections::HashSet;
 
 use rusqlite::{Connection, OptionalExtension, params};
 
+use super::rendered_files;
+
 /// The last run a live fork shows, with and without the leaving thread.
 const SHOWN_BY_FORKS: &str = "
 WITH RECURSIVE showing(thread_id, deleted_at, through) AS (
@@ -76,33 +78,33 @@ fn ids(
         .collect()
 }
 
-/// `None` when those runs hold a page, app or recording the tools stored: its
-/// id sits inside the tool's output, which is not read here.
+/// The files those runs hold: uploads, and the pages, apps and recordings
+/// their tools stored.
 fn of_runs(
     conn: &Connection,
     thread_id: &str,
     from: i64,
     through: i64,
-) -> rusqlite::Result<Option<Vec<String>>> {
+) -> rusqlite::Result<Vec<String>> {
     let items = RUN_ORDINAL.replace("RUN_ID", "item.run_id");
-    let rendered: Option<i64> = conn
-        .query_row(
-            &format!(
-                "SELECT 1 FROM orchestration_v2_projection_turn_items AS item
-                 WHERE item.thread_id = ?1 AND item.type = 'dynamic_tool' AND {items}
-                   AND (item.payload_json LIKE '%htmlRender%'
-                     OR item.payload_json LIKE '%oceanMcpApp%'
-                     OR item.payload_json LIKE '%preview_recording_stop%')
-                 LIMIT 1"
-            ),
-            params![thread_id, from, through],
-            |row| row.get(0),
-        )
-        .optional()?;
-    if rendered.is_some() {
-        return Ok(None);
-    }
-    of_uploads(conn, thread_id, from, through).map(Some)
+    let mut statement = conn.prepare_cached(&format!(
+        "SELECT item.payload_json FROM orchestration_v2_projection_turn_items AS item
+         WHERE item.thread_id = ?1 AND item.type = 'dynamic_tool' AND {items}
+           AND (item.payload_json LIKE '%htmlRender%'
+             OR item.payload_json LIKE '%oceanMcpApp%'
+             OR item.payload_json LIKE '%preview_recording_stop%')"
+    ))?;
+    let rendered = statement
+        .query_map(params![thread_id, from, through], |row| {
+            row.get::<_, String>(0)
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut found = of_uploads(conn, thread_id, from, through)?;
+    found.extend(rendered.iter().filter_map(|payload| {
+        let item = serde_json::from_str(payload).ok()?;
+        rendered_files::of_item(thread_id, &item)
+    }));
+    Ok(found)
 }
 
 fn of_uploads(
@@ -142,8 +144,7 @@ fn of_uploads(
 }
 
 /// The files the thread's messages and answers hold, and its guest's waiting
-/// ones: what `attachment.cleanup` must leave alone. A page a tool stored has
-/// an id no upload can have, so it is not looked for.
+/// ones: what `attachment.cleanup` must leave alone.
 pub(super) fn referenced(conn: &Connection, thread_id: &str) -> rusqlite::Result<HashSet<String>> {
     let (all, last) = (-1, 9_007_199_254_740_991);
     let mut found = of_uploads(conn, thread_id, all, last)?;
@@ -172,19 +173,16 @@ fn unshown(
     thread_id: &str,
     from: i64,
     through: i64,
-) -> rusqlite::Result<Option<Vec<String>>> {
-    let Some(mut candidates) = of_runs(conn, thread_id, from, through)? else {
-        return Ok(None);
-    };
+) -> rusqlite::Result<Vec<String>> {
+    let mut candidates = of_runs(conn, thread_id, from, through)?;
     if from <= -1 || candidates.is_empty() {
-        return Ok(Some(candidates));
+        return Ok(candidates);
     }
-    let Some(retained) = of_runs(conn, thread_id, -1, from - 1)? else {
-        return Ok(None);
-    };
-    let retained: HashSet<String> = retained.into_iter().collect();
+    let retained: HashSet<String> = of_runs(conn, thread_id, -1, from - 1)?
+        .into_iter()
+        .collect();
     candidates.retain(|id| !retained.contains(id));
-    Ok(Some(candidates))
+    Ok(candidates)
 }
 
 fn shown(
@@ -219,7 +217,7 @@ pub(super) fn run_shown_by_live_fork(
 pub(super) fn of_deleted_thread(
     conn: &Connection,
     thread_id: &str,
-) -> rusqlite::Result<Option<Vec<String>>> {
+) -> rusqlite::Result<Vec<String>> {
     let after = |ordinal: Option<i64>| ordinal.map_or(-1, |ordinal| ordinal + 1);
     let sources: Vec<String> = {
         let mut statement = conn.prepare_cached(DELETED_SOURCES)?;
@@ -230,19 +228,14 @@ pub(super) fn of_deleted_thread(
     let (with_fork, _) = shown(conn, thread_id, thread_id)?;
     // Node's largest run number is JavaScript's.
     let last = 9_007_199_254_740_991;
-    let Some(mut found) = unshown(conn, thread_id, after(with_fork), last)? else {
-        return Ok(None);
-    };
+    let mut found = unshown(conn, thread_id, after(with_fork), last)?;
     found.extend(guest_files(conn, thread_id)?);
     for source in sources {
         let (with_fork, without_fork) = shown(conn, &source, thread_id)?;
         let Some(through) = with_fork else { continue };
-        let Some(released) = unshown(conn, &source, after(without_fork), through)? else {
-            return Ok(None);
-        };
-        found.extend(released);
+        found.extend(unshown(conn, &source, after(without_fork), through)?);
     }
     let mut seen = HashSet::new();
     found.retain(|id| seen.insert(id.clone()));
-    Ok(Some(found))
+    Ok(found)
 }

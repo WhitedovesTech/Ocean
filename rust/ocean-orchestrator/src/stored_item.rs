@@ -53,7 +53,11 @@ fn without_unserved_bytes(item: &Value) -> Option<Value> {
     } else {
         output
     };
-    let served = if previews { Vec::new() } else { image_blocks(source) };
+    let served = if previews {
+        Vec::new()
+    } else {
+        image_blocks(source)
+    };
     let how = Strip {
         data_urls: previews,
         served,
@@ -144,9 +148,7 @@ fn image_of(block: &Value) -> Option<Option<&str>> {
         None => (&block["mimeType"], &block["data"]),
     };
     let kind = kind.as_str()?.to_ascii_lowercase();
-    IMAGE_TYPES
-        .contains(&kind.as_str())
-        .then(|| data.as_str())
+    IMAGE_TYPES.contains(&kind.as_str()).then(|| data.as_str())
 }
 
 /// The blocks the asset index serves.
@@ -228,7 +230,7 @@ fn previews_file(path: &Value) -> bool {
 }
 
 /// Whether `readMcpAppReference` reads an app from the value.
-fn is_mcp_app(value: &Value) -> bool {
+pub fn is_mcp_app(value: &Value) -> bool {
     let named = |name: &str| {
         value[name]
             .as_str()

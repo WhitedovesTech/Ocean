@@ -1027,6 +1027,30 @@ const delegations: ReadonlyArray<Scenario> = [
     // runs gave one of them.
     nodeVaries: true,
   },
+  // The finished task is asked to wake while the parent works.
+  {
+    ...delegation(
+      "delegated_wake_asked",
+      "message_steering",
+      answersTheWakeAgain,
+      { driver: "claudeAgent", recording: fixture("claudeAgent", "simple") },
+      () => [
+        delegateStep("settled_only"),
+        childRan,
+        {
+          command: {
+            type: "delegated_task.wake-policy",
+            commandId: "cmd:wake-always",
+            parentThreadId: THREAD,
+            taskId: CHILD_TASK,
+            completionWake: "always",
+          },
+        },
+        ran(2),
+      ],
+    ),
+    nodeVaries: true,
+  },
   // The restart cuts the parent's turn: it is continued before the result comes.
   {
     ...delegation(

@@ -523,7 +523,10 @@ async function handle(method: string, params: Json): Promise<Json> {
       const id = NodeCrypto.randomUUID();
       update(id, {
         sessionUpdate: "available_commands_update",
-        availableCommands: [{ name: "plan", description: "Plan a task", input: { hint: "task" } }],
+        availableCommands: [
+          { name: "plan", description: "Plan a task", input: { hint: "task" } },
+          ...(process.env.FAKE_AGY_COMPACT ? [{ name: "compact", description: "Compact" }] : []),
+        ],
       });
       return { sessionId: id, ...setup() };
     }

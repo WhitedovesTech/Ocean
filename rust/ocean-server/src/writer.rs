@@ -146,8 +146,13 @@ impl WriterError {
 
 type PlanFn = Box<dyn FnOnce(&Connection) -> Result<CommitCommandPlan, WriterError> + Send>;
 type RejectFn = Box<dyn FnOnce(&Connection) -> Result<CommandReceipt, WriterError> + Send>;
+type StatementFn = Box<dyn FnOnce(&Connection) -> rusqlite::Result<()> + Send>;
 
 enum WriterJob {
+    Statement {
+        job: StatementFn,
+        reply: mpsc::Sender<Result<(), WriterError>>,
+    },
     CommitPlanned {
         command_id: String,
         planner: PlanFn,
@@ -345,6 +350,21 @@ impl WriterHandle {
         reply_rx.recv().map_err(|_| WriterError::ChannelClosed)?
     }
 
+    /// A write that is no event, such as an MCP app's note.
+    pub fn execute(
+        &self,
+        job: impl FnOnce(&Connection) -> rusqlite::Result<()> + Send + 'static,
+    ) -> Result<(), WriterError> {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        self.tx
+            .send(WriterJob::Statement {
+                job: Box::new(job),
+                reply: reply_tx,
+            })
+            .map_err(|_| WriterError::ChannelClosed)?;
+        reply_rx.recv().map_err(|_| WriterError::ChannelClosed)?
+    }
+
     pub fn commit_rejected(&self, receipt: CommandReceipt) -> Result<CommandReceipt, WriterError> {
         let (reply_tx, reply_rx) = mpsc::channel();
         self.tx
@@ -494,6 +514,9 @@ fn run_writer_loop(
             WriterJob::ReconcileOutbox { now_iso, reply } => {
                 let _ =
                     reply.send(reconcile_outbox(&conn, &now_iso).map_err(WriterError::from_sqlite));
+            }
+            WriterJob::Statement { job, reply } => {
+                let _ = reply.send(job(&conn).map_err(WriterError::from_sqlite));
             }
             WriterJob::CommitRejected { rejector, reply } => {
                 let _ = reply.send(rejector(&conn));

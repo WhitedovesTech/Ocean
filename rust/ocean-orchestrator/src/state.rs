@@ -97,9 +97,8 @@ pub trait State {
         thread_id: &str,
         scope_cwd: &str,
     ) -> Result<crate::RestoreIsolation, StateError>;
-    /// The stored files a deletion of this thread frees. `None` when the thread
-    /// stored rendered pages, whose ids are not read yet.
-    fn attachment_ids(&self, thread_id: &str) -> Result<Option<Vec<String>>, StateError>;
+    /// The stored files a deletion of this thread frees.
+    fn attachment_ids(&self, thread_id: &str) -> Result<Vec<String>, StateError>;
     /// Whether any effect of this command is still pending or running.
     /// The payload of the first `provider-turn.steer` effect sent for a message.
     fn first_steer(&self, thread_id: &str, message_id: &str) -> Result<Option<Value>, StateError>;

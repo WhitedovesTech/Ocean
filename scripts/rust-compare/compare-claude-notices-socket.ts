@@ -115,6 +115,67 @@ async function see(kind: Kind) {
           .map((item) => [item.type, item.title, item.message, item.failure, item.status]),
       ]);
     }
+    // A queued message with a currency sign names no skill: it joins the turn.
+    const steered = async () =>
+      (await call("orchestration.getThreadProjection", { threadId: "steered" })) as Thread & {
+        readonly runs: ReadonlyArray<{ readonly id: string; readonly status: string }>;
+        readonly messages: ReadonlyArray<{ readonly role: string; readonly text: string }>;
+      };
+    const until = async (done: (now: Awaited<ReturnType<typeof steered>>) => boolean) => {
+      for (const deadline = Date.now() + 45_000; Date.now() < deadline; await sleep(200)) {
+        if (done(await steered())) return;
+      }
+    };
+    await call("orchestration.dispatchCommand", {
+      type: "thread.create",
+      commandId: "create-steered",
+      threadId: "steered",
+      projectId: "p1",
+      title: "made up",
+      modelSelection: { instanceId: "claudeAgent", model: "claude-sonnet-4-6" },
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const say = (id: string, text: string, dispatchMode: Json) =>
+      call("orchestration.dispatchCommand", {
+        type: "message.dispatch",
+        commandId: id,
+        threadId: "steered",
+        messageId: id,
+        text,
+        attachments: [],
+        dispatchMode,
+        createdBy: "user",
+        creationSource: "web",
+      });
+    await say("first", "hold on", { type: "start_immediately" });
+    await until((now) => now.runs[0]?.status === "running");
+    await sleep(2_000);
+    await say("second", "that costs $5", { type: "queue_after_active" });
+    const [target, queued] = (await steered()).runs;
+    const promoted = (await socket.call("orchestration.dispatchCommand", {
+      type: "queued-message.promote-to-steer",
+      commandId: "promote",
+      threadId: "steered",
+      queuedRunId: queued!.id,
+      targetRunId: target!.id,
+    })) as { exit: { _tag: string } };
+    await until((now) => now.runs[0]?.status === "completed");
+    await sleep(3_000);
+    const end = await steered();
+    steps.push(["a message with a currency sign is sent into the turn", promoted.exit._tag]);
+    steps.push([
+      "the turn that took it",
+      {
+        // The emptied queued run is left aside: the Rust view still lists it.
+        run: end.runs[0]?.status,
+        said: end.messages.map((message) => `${message.role}: ${message.text}`),
+      },
+    ]);
     socket.close();
   } finally {
     await server.stop();

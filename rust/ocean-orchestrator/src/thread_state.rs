@@ -7,8 +7,8 @@ use serde_json::{Map, Value, json};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
-    Emitter, Env, PendingEffect, PendingEvent, Refusal, State, delegated_stop, progress, queue,
-    rejected, requests, rules::*, settlement, state::Table, time,
+    Emitter, Env, PendingEffect, PendingEvent, Refusal, State, delegated, delegated_stop, messages,
+    progress, queue, rejected, requests, rules::*, settlement, state::Table, time,
 };
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1_000;
@@ -141,6 +141,10 @@ pub(crate) fn decide(
         command_type
     };
     let change = session_change(state, payload, command_type, thread_id)?;
+    let follow_up = match command_type {
+        "thread.metadata.update" => handoff_follow_up(state, payload, thread_id)?,
+        _ => None,
+    };
     let mut events = Vec::new();
     let mut effects = Vec::new();
     match command_type {
@@ -177,6 +181,13 @@ pub(crate) fn decide(
         }
         None => Vec::new(),
     };
+    // The thread as this command leaves it, which the follow-up is sent to.
+    let moved = follow_up.is_some().then(|| {
+        events
+            .iter()
+            .rfind(|event| event.event_type == "thread.metadata-updated")
+            .map(|event| event.payload.clone())
+    });
     for mut event in events {
         event.event_id = format!("event:{}", env.ids.uuid_v7());
         emit.push(event);
@@ -187,7 +198,81 @@ pub(crate) fn decide(
     if let Some((change, _)) = change {
         workspace::end_sessions(env, emit, thread_id, change, &ending);
     }
+    if let Some(message) = follow_up {
+        let thread = match moved.flatten() {
+            Some(thread) => Some(thread),
+            None => state.thread(thread_id)?,
+        };
+        let thread = thread.ok_or_else(|| rejected("The thread is gone."))?;
+        messages::dispatch_to(state, &message, thread, env, emit)?;
+        delegated::record_followup(state, &message, None, env, emit)?;
+    }
     Ok(())
+}
+
+/// The message a worktree handoff queues in the same command: leaving the old
+/// folder ends the session, which can settle the calling run at once.
+fn handoff_follow_up(
+    state: &dyn State,
+    payload: &Value,
+    thread_id: &str,
+) -> Result<Option<Value>, Refusal> {
+    let Some(continuation) = payload.get("continuation").filter(|value| !value.is_null()) else {
+        return Ok(None);
+    };
+    let mut message = json!({
+        "type": "message.dispatch",
+        "commandId": payload["commandId"],
+        "threadId": thread_id,
+        "messageId": continuation["messageId"],
+        "attachments": [],
+        "dispatchMode": { "type": "queue_after_active" },
+        "createdBy": "agent",
+    });
+    if let Some(written) = continuation.get("text") {
+        message["text"] = written.clone();
+        message["creationSource"] = json!("mcp");
+        return Ok(Some(message));
+    }
+    let resumed = text(continuation, "resumeRunId");
+    let runs = state.rows(thread_id, Table::Runs)?;
+    let active = runs.iter().find(|run| {
+        matches!(
+            text(run, "status"),
+            "preparing" | "starting" | "running" | "waiting"
+        )
+    });
+    // A late move would detach the replacement run's session.
+    if active.is_some_and(|run| text(run, "id") != resumed) {
+        return Err(rejected(
+            "Another run took over the thread during the worktree handoff.",
+        ));
+    }
+    let Some(run) = active else {
+        return Ok(None);
+    };
+    if text(run, "status") != "running"
+        || run["providerThreadId"].is_null()
+        || stop_reached_run(state, thread_id, resumed)?
+    {
+        return Ok(None);
+    }
+    message["text"] = json!(
+        "Handoff succeeded. You're in the new worktree. If work remains, continue here. Otherwise, confirm the move and stop."
+    );
+    message["creationSource"] = json!("server");
+    message["senderThreadId"] = json!(thread_id);
+    message["notification"] = json!({
+        "source": { "kind": "system" },
+        "outcome": "updated",
+        "summary": "Resumed thread",
+        "sourceRunId": resumed,
+    });
+    message["modelSelection"] = run["modelSelection"].clone();
+    if !run["outputSchema"].is_null() {
+        message["outputSchema"] = run["outputSchema"].clone();
+    }
+    Ok(Some(message))
 }
 
 /// The queued runs of messages Ocean sent itself; a settlement drops them.
@@ -554,13 +639,6 @@ fn plan_single_thread_mutation(
         && let Some(recovery) = payload.get("limitRecovery").filter(|v| !v.is_null())
     {
         check_limit_recovery(state, &thread, thread_id, recovery, ctx.now_ms)?;
-    }
-    if command_type == "thread.metadata.update" && payload.get("continuation").is_some() {
-        return Err(reject(
-            command_id,
-            command_type,
-            "Worktree handoff continuation is not implemented yet.",
-        ));
     }
     if command_type == "thread.metadata.update"
         && let Some(expected_wt) = payload.get("expectedWorktreePath")

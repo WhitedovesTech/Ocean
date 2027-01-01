@@ -207,6 +207,10 @@ fn provider(instance: Instance, state_dir: &Path, server_cwd: &Path) -> Provider
         ..crate::mcp::hooks(&hook_instance, kind)
     };
     hooks.substantive_reply = Arc::new(crate::thread_bounded::is_substantive_reply);
+    let attachments = state_dir.join("attachments");
+    hooks.capture_mcp_app = Arc::new(move |thread, server, tool, uri, contents| {
+        crate::mcp_apps::snapshot(&attachments, thread, server, tool, uri, contents)
+    });
     let reporting_instance = instance.id.clone();
     hooks.session_report = Arc::new(move |report| {
         crate::provider_registry::session_report(&reporting_instance, report);
@@ -353,10 +357,9 @@ fn engine_settings(state_dir: &Path, server_cwd: &Path, settings: &Value) -> Eng
             provider_instances: settings["providerInstances"].clone(),
             project_overrides: settings["projectSettingsOverrides"].clone(),
             auto_settle: auto_settle(settings),
-            agent_feedback: settings["agentFeedback"]["mode"]
-                .as_str()
-                .unwrap_or("off")
-                .to_string(),
+            // Known difference from Node: this server has no feedback tool yet,
+            // so agents are not told to use one, whatever the setting says.
+            agent_feedback: "off".to_string(),
         },
         streaming_mode: settings["responseStreamingMode"]
             .as_str()

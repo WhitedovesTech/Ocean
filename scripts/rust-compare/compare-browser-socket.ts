@@ -356,7 +356,9 @@ async function ask(kind: Kind) {
   // Once the server has made its folder: the browser is first needed by a tool.
   linkBrowser(baseDir);
   try {
-    await tools(agent, steps, [baseDir, run]);
+    // Node keeps its state one folder further down than the Rust server's.
+    const state = kind === "node" ? [NodePath.join(baseDir, "userdata")] : [];
+    await tools(agent, steps, [...state, baseDir, run]);
   } finally {
     await agent.close();
   }

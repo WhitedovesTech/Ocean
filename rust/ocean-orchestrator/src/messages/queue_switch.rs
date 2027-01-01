@@ -9,7 +9,7 @@ use super::{
     Delivery, Thread, conversation_provider_thread,
     handoff_run::{
         HandoffItem, delivered, ensure_context_handoff, handoff_item, is_handoff_source, live,
-        retired_by_compaction, root_threads, source_point,
+        pending_fork, retired_by_compaction, root_threads, source_point,
     },
     model_switch_since, notification_turn_item, provider_predates_boundary,
     started_by_scheduled_fresh_run, work_started_at,
@@ -279,8 +279,10 @@ pub(crate) fn start(
         _ => Vec::new(),
     };
     let full = !set(&deliver_to, "nativeThreadRef");
-    let inherited = if !resumes_across && full && boundary == 0 && (!covered.is_empty() || differs)
-    {
+    // A fork's context that is still pending arrives by its own transfer.
+    let adds_history =
+        !covered.is_empty() || (differs && pending_fork(state, thread_id)?.is_none());
+    let inherited = if !resumes_across && full && boundary == 0 && adds_history {
         fork_history::inherited(state, &records.thread, HistoryMode::Bounded)?
     } else {
         Vec::new()

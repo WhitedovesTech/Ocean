@@ -34,6 +34,8 @@ const CHUNK_BYTES: u64 = 64 * 1024;
 const FULLSCREEN_PARAM: &str = "ocean-fullscreen";
 
 const SVG_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+const FETCH_MODE: HeaderName = HeaderName::from_static("sec-fetch-mode");
+const FETCH_DEST: HeaderName = HeaderName::from_static("sec-fetch-dest");
 const HTML_POLICY: &str = "sandbox allow-scripts allow-forms allow-popups allow-downloads";
 const DOWNLOAD_POLICY: &str = "default-src 'none'; sandbox";
 
@@ -67,6 +69,8 @@ struct FileAsset {
     file_name: Option<String>,
     mime_type: Option<String>,
     preview: bool,
+    /// Set for an MCP app's page, with the proof its link carries.
+    app_page: Option<Option<String>>,
 }
 
 enum Asset {
@@ -84,6 +88,7 @@ fn open(path: PathBuf) -> Option<FileAsset> {
         file_name: None,
         mime_type: None,
         preview: false,
+        app_page: None,
     })
 }
 
@@ -159,9 +164,16 @@ fn resolve(state_dir: &Path, db_path: Option<&Path>, token: &str, rest: &str) ->
             download,
             file_name,
             mime_type,
+            render_intent,
+            mcp_app_document_id,
             ..
         } => {
             let mut asset = open(crate::attachments::path_by_id(state_dir, &attachment_id)?)?;
+            if render_intent.as_deref() == Some("mcp-app") {
+                let proof =
+                    mcp_app_document_id.and_then(|_| assets::document_proof(state_dir, token));
+                asset.app_page = Some(proof);
+            }
             asset.download = download;
             asset.file_name = file_name;
             asset.mime_type = mime_type;
@@ -229,6 +241,7 @@ fn resolve(state_dir: &Path, db_path: Option<&Path>, token: &str, rest: &str) ->
                 file_name: download.then(|| basename(&file_path).to_string()),
                 mime_type: Some(mime_type.to_string()),
                 preview: false,
+                app_page: None,
             }))
         }
         Claims::WorkspaceFileExact {
@@ -586,6 +599,37 @@ fn read_bounded(file: &mut fs::File, limit: u64) -> io::Result<Option<Vec<u8>>> 
     Ok((bytes.len() as u64 <= limit).then_some(bytes))
 }
 
+/// An MCP app's page with what hosts it.
+fn app_page(
+    request: &Request,
+    mut headers: Headers,
+    mut file: fs::File,
+    proof: Option<&str>,
+) -> io::Result<Response> {
+    // Room for the stored policy tag, and a bound if the file grew since.
+    let limit = crate::mcp_apps::MAX_HTML_BYTES as u64 + 128 * 1024;
+    let Some(bytes) = read_bounded(&mut file, limit)? else {
+        return Ok(text(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "MCP app is too large to preview.",
+        ));
+    };
+    let html = String::from_utf8_lossy(&bytes);
+    let html = html.strip_prefix('\u{feff}').unwrap_or(&html);
+    // A page that reads its own proof must be one the browser put in a frame:
+    // a readable cross-origin fetch never gets it, nor does a cache keep it.
+    let frame_navigation = request.header(header::ORIGIN).is_none()
+        && [(FETCH_MODE, "navigate"), (FETCH_DEST, "iframe")]
+            .into_iter()
+            .all(|(name, wanted)| request.header(name).is_none_or(|sent| sent == wanted));
+    if proof.is_some() {
+        set(&mut headers, header::CACHE_CONTROL, "private, no-store");
+    }
+    set(&mut headers, header::REFERRER_POLICY, "no-referrer");
+    let page = crate::mcp_apps::served_page(html, proof, frame_navigation);
+    Ok(bytes_body(request, headers, page.into_bytes()))
+}
+
 /// A workspace page and its files share a link across edits, so their bytes are
 /// hashed rather than trusting size and time.
 fn hashed_response(
@@ -646,6 +690,9 @@ fn file_response(request: &Request, mut asset: FileAsset) -> io::Result<Response
     }
     let html =
         !asset.download && get(&headers, &header::CONTENT_TYPE) == "text/html; charset=utf-8";
+    if html && let Some(proof) = asset.app_page.take() {
+        return app_page(request, headers, asset.file, proof.as_deref());
+    }
     if asset.preview
         && html
         && let Some(mut bytes) = read_bounded(&mut asset.file, PAGE_MAX)?

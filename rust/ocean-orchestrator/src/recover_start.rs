@@ -240,7 +240,9 @@ pub fn lacks_kept_turns(
             })
         });
     let moved = source(newest).is_some_and(|run| text(run, "status") == "rolled_back")
-        || newest["nativeThreadId"].as_str().is_some_and(|id| id != native);
+        || newest["nativeThreadId"]
+            .as_str()
+            .is_some_and(|id| id != native);
     let handoffs = state.rows(thread_id, Table::ContextHandoffs)?;
     let told = |handoff: &&Value| handoff["delivery"]["nativeThreadId"] == native;
     let delivered = handoffs.iter().filter(told).any(|handoff| {
