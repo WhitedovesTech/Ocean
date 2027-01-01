@@ -1,5 +1,6 @@
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import type * as Scope from "effect/Scope";
 
 import type {
   VcsError,
@@ -114,6 +115,8 @@ export interface VcsCheckpointOps {
   readonly hasCheckpointRef: (
     input: Omit<VcsRestoreCheckpointInput, "fallbackToHead">,
   ) => Effect.Effect<boolean, VcsError>;
+  /** Whether another Git operation holds the folder's index lock, which a restore needs. */
+  readonly isIndexLocked: (cwd: string) => Effect.Effect<boolean, VcsError>;
   /**
    * Names `fromCheckpointRef`'s commit `toCheckpointRef` too, keeping an existing one. False, copying
    * nothing, when the source is absent or the folder holds populated submodules (their own refs).
@@ -136,6 +139,11 @@ export interface VcsCheckpointOps {
   readonly restoreCheckpoint: (
     input: VcsRestoreCheckpointInput,
   ) => Effect.Effect<boolean, VcsError>;
+  /**
+   * Copies the index of the folder's repository and its populated submodules until the scope closes.
+   * The returned effect puts the copies back; an index it cannot copy or put back is left alone.
+   */
+  readonly saveIndex: (cwd: string) => Effect.Effect<Effect.Effect<void>, never, Scope.Scope>;
   readonly diffCheckpoints: (input: VcsDiffCheckpointsInput) => Effect.Effect<string, VcsError>;
   readonly listAuthoredPaths: (
     input: VcsListAuthoredPathsInput,

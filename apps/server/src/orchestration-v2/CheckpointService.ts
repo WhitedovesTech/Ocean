@@ -10,6 +10,7 @@ import {
   ProviderThreadId,
   RunId,
   ThreadId,
+  VcsProcessExitError,
 } from "@ocean/contracts";
 import * as Cache from "effect/Cache";
 import type * as Cause from "effect/Cause";
@@ -35,6 +36,7 @@ import type { CheckpointStoreError } from "../checkpointing/Errors.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as IdAllocator from "@ocean/provider-core/server/IdAllocator";
 import { CHECKPOINT_REFS_PREFIX } from "../vcs/VcsDriver.ts";
+import { GIT_INDEX_LOCKED_DETAIL } from "../vcs/VcsProcess.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 
@@ -260,6 +262,13 @@ export interface CheckpointServiceV2Shape {
     CheckpointServiceV2Error
   >;
   /**
+   * Fails as `restore` would before it changes anything, so a rewind that cannot restore the
+   * files does not cut the provider's history either.
+   */
+  readonly verifyRestorable: (input: {
+    readonly targets: Parameters<CheckpointServiceV2Shape["restore"]>[0]["targets"];
+  }) => Effect.Effect<void, CheckpointServiceV2Error>;
+  /**
    * Restores a thread's folders together. Every snapshot is checked before a folder changes and
    * each folder is snapshotted first, so a restore that fails puts back the ones already
    * restored: a rewind changes all of them or none.
@@ -271,6 +280,8 @@ export interface CheckpointServiceV2Shape {
     }>;
     /** Every folder of the thread with checkpoints of its own; a restore leaves the others' alone. */
     readonly scopes: ReadonlyArray<Pick<OrchestrationV2CheckpointScope, "id" | "cwd">>;
+    /** The rewind asking: only its own retries put a folder back from a snapshot it kept. */
+    readonly requestId: string;
   }) => Effect.Effect<void, CheckpointServiceV2Error>;
   readonly deleteStaleRefs: (input: {
     readonly scope: OrchestrationV2CheckpointScope;
@@ -934,35 +945,58 @@ export const layer: Layer.Layer<
         Effect.provideService(Path.Path, path),
       );
 
+    type RestoreTarget = Parameters<CheckpointServiceV2Shape["restore"]>[0]["targets"][number];
+    const restoreFailed = (target: RestoreTarget, cause: unknown) =>
+      isCheckpointRestoreError(cause)
+        ? Effect.succeed(cause)
+        : Effect.map(
+            checkpointIdForScopeOrdinal(idAllocator, {
+              scopeId: target.scope.id,
+              ordinalWithinScope: target.checkpoint.ordinalWithinScope,
+            }),
+            (checkpointId) =>
+              new CheckpointRestoreError({ scopeId: target.scope.id, checkpointId, cause }),
+          );
+
+    const verifyRestorable: CheckpointServiceV2Shape["verifyRestorable"] = Effect.fn(
+      "CheckpointService.verifyRestorable",
+    )(function* (input) {
+      for (const target of input.targets) {
+        const failed = (cause: unknown) => Effect.flip(restoreFailed(target, cause));
+        if (target.checkpoint.status !== "ready") {
+          return yield* failed(`Checkpoint status is ${target.checkpoint.status}.`);
+        }
+        const { cwd } = target.scope;
+        const exists = yield* checkpointStore
+          .hasCheckpointRef({ cwd, checkpointRef: target.checkpoint.ref })
+          .pipe(Effect.catch(failed));
+        if (!exists) return yield* failed("Checkpoint ref is unavailable.");
+        if (yield* checkpointStore.isIndexLocked(cwd).pipe(Effect.catch(failed))) {
+          return yield* failed(
+            new VcsProcessExitError({
+              operation: "CheckpointService.verifyRestorable",
+              command: "git restore",
+              cwd,
+              exitCode: 128,
+              detail: GIT_INDEX_LOCKED_DETAIL,
+            }),
+          );
+        }
+      }
+    });
+
     const restore: CheckpointServiceV2Shape["restore"] = Effect.fn("CheckpointService.restore")(
       function* (input) {
-        type Target = (typeof input.targets)[number];
-        const failed = (target: Target, cause: unknown) =>
-          isCheckpointRestoreError(cause)
-            ? Effect.succeed(cause)
-            : Effect.map(
-                checkpointIdForScopeOrdinal(idAllocator, {
-                  scopeId: target.scope.id,
-                  ordinalWithinScope: target.checkpoint.ordinalWithinScope,
-                }),
-                (checkpointId) =>
-                  new CheckpointRestoreError({ scopeId: target.scope.id, checkpointId, cause }),
-              );
-        for (const target of input.targets) {
-          if (target.checkpoint.status !== "ready") {
-            return yield* Effect.flip(
-              failed(target, `Checkpoint status is ${target.checkpoint.status}.`),
-            );
-          }
-          const exists = yield* checkpointStore
-            .hasCheckpointRef({ cwd: target.scope.cwd, checkpointRef: target.checkpoint.ref })
-            .pipe(Effect.catch((cause) => Effect.flip(failed(target, cause))));
-          if (!exists) return yield* Effect.flip(failed(target, "Checkpoint ref is unavailable."));
-        }
+        const failed = restoreFailed;
+        yield* verifyRestorable(input);
         const nested = yield* resolveNestedScopePaths(input.scopes);
         const realPath = (cwd: string) =>
           fileSystem.realPath(cwd).pipe(Effect.orElseSucceed(() => path.resolve(cwd)));
-        const snapshots: Array<Omit<CheckpointStore.RestoreCheckpointInput, "fallbackToHead">> = [];
+        const snapshots: Array<
+          Omit<CheckpointStore.RestoreCheckpointInput, "fallbackToHead"> & {
+            readonly putIndexBack: Effect.Effect<void>;
+          }
+        > = [];
         // A snapshot that could not be put back is the only copy of the folder's pre-rewind state.
         const unrecovered = new Set<string>();
         yield* Effect.forEach(
@@ -986,14 +1020,23 @@ export const layer: Layer.Layer<
                   cwd: target.scope.cwd,
                   ...(excludePaths === undefined ? {} : { excludePaths }),
                 };
-                const preRewindRef = yield* scopeRef(target.scope.id, "pre-rewind").pipe(
-                  Effect.provideService(Digest.Digest, crypto),
-                );
-                // One an earlier failed rewind left is still the only copy of how the folder was.
+                const request = yield* crypto
+                  .digest(Digest.sha256, new TextEncoder().encode(input.requestId))
+                  .pipe(Effect.orDie);
+                // Named as the Rust server names them.
+                const preRewindRef = yield* scopeRef(
+                  target.scope.id,
+                  `pre-rewind-${Hex.encode(request).slice(0, 16)}-1`,
+                ).pipe(Effect.provideService(Digest.Digest, crypto));
+                // One an earlier try of this rewind left is still how the folder was before it.
                 const kept = yield* checkpointStore.hasCheckpointRef({
                   cwd: target.scope.cwd,
                   checkpointRef: preRewindRef,
                 });
+                // Next to a kept snapshot, the index may be what the earlier attempt left behind.
+                const putIndexBack = kept
+                  ? Effect.void
+                  : yield* checkpointStore.saveIndex(folder.cwd);
                 if (!kept) {
                   yield* checkpointStore.captureCheckpoint({
                     ...folder,
@@ -1002,7 +1045,7 @@ export const layer: Layer.Layer<
                   });
                   yield* Cache.invalidate(preparationAttempts, folder.cwd);
                 }
-                snapshots.push({ ...folder, checkpointRef: preRewindRef });
+                snapshots.push({ ...folder, checkpointRef: preRewindRef, putIndexBack });
                 // What this process knew of the folder no longer holds.
                 repositoryStates.delete(target.scope.id);
                 const restored = yield* checkpointStore.restoreCheckpoint({
@@ -1026,7 +1069,7 @@ export const layer: Layer.Layer<
                     .pipe(
                       Effect.flatMap((restored) =>
                         restored
-                          ? Effect.void
+                          ? snapshot.putIndexBack
                           : Effect.fail("Pre-rewind checkpoint ref is unavailable."),
                       ),
                     ),
@@ -1061,6 +1104,7 @@ export const layer: Layer.Layer<
           ),
         );
       },
+      Effect.scoped,
     );
 
     const repositoryScopesIfReadable: CheckpointServiceV2Shape["repositoryScopesIfReadable"] =
@@ -1346,6 +1390,7 @@ export const layer: Layer.Layer<
       capture,
       capturesSoFar: (cwd: string) => Effect.sync(() => capturesSoFar(cwd)),
       captureRepository,
+      verifyRestorable,
       restore,
       deleteStaleRefs,
       discardRepositorySnapshots,

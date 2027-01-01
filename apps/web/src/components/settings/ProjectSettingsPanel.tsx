@@ -388,26 +388,17 @@ function ProjectDetail({
     if (checkProjectAccess(members, gt`Failed to remove project`, resolveMessage)) return;
 
     const draftStore = useComposerDraftStore.getState();
-    const remainingMember = allMembers.find(
-      (candidate) =>
-        !members.some(
-          (member) =>
-            member.environmentId === candidate.environmentId && member.id === candidate.id,
-        ),
-    );
+    const removed: SidebarProjectGroupMember[] = [];
+    let allRemoved = true;
     for (const member of members) {
-      if (checkProjectAccess([member], gt`Failed to remove project`, resolveMessage)) return;
-      const memberThreads = projectThreads.filter(
-        (thread) => thread.environmentId === member.environmentId && thread.projectId === member.id,
-      );
+      if (checkProjectAccess([member], gt`Failed to remove project`, resolveMessage)) {
+        allRemoved = false;
+        break;
+      }
       const result = mapAtomCommandResult(
         await deleteProject({
           environmentId: member.environmentId,
-          input: {
-            projectId: member.id,
-            force: true,
-            ...confirmedThreads(member),
-          },
+          input: { projectId: member.id, force: true, ...confirmedThreads(member) },
         }),
         () => undefined,
       );
@@ -417,22 +408,33 @@ function ProjectDetail({
           result,
           resolveMessage,
         );
-        return;
+        allRemoved = false;
+        break;
       }
+      removed.push(member);
+      await waitForProjectRemoval(scopeProjectRef(member.environmentId, member.id));
+    }
+    const remaining = allMembers.filter(
+      (candidate) =>
+        !removed.some(
+          (member) =>
+            member.environmentId === candidate.environmentId && member.id === candidate.id,
+        ),
+    );
+    for (const member of removed) {
       const projectRef = scopeProjectRef(member.environmentId, member.id);
-      await waitForProjectRemoval(projectRef);
-      releaseProjectDraftUploads(
-        projectRef,
-        memberThreads.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
-      );
-      // A checkout holds its ordinary draft plus one draft per thread group; move them all.
+      const remainingMember =
+        remaining.find((candidate) => candidate.environmentId === member.environmentId) ??
+        remaining[0];
       if (remainingMember) {
         const drafts = Object.entries(useComposerDraftStore.getState().draftThreadsByThreadKey);
         for (const [draftId, draft] of drafts) {
-          if (draft.environmentId !== member.environmentId || draft.projectId !== member.id) {
+          if (
+            draft.environmentId !== member.environmentId ||
+            draft.projectId !== member.id ||
+            draft.promotedTo
+          )
             continue;
-          }
-          if (draft.promotedTo) continue;
           draftStore.setDraftThreadContext(DraftId.make(draftId), {
             projectRef: scopeProjectRef(remainingMember.environmentId, remainingMember.id),
             environmentSelection: "manual",
@@ -440,10 +442,18 @@ function ProjectDetail({
           });
         }
       }
+      releaseProjectDraftUploads(
+        projectRef,
+        projectThreads.flatMap((thread) =>
+          thread.environmentId === member.environmentId && thread.projectId === member.id
+            ? [scopeThreadRef(thread.environmentId, thread.id)]
+            : [],
+        ),
+      );
       draftStore.clearProjectDraftThreadId(projectRef);
     }
 
-    if (isWholeGroup && !hasOtherMembers) {
+    if (allRemoved && isWholeGroup && !hasOtherMembers) {
       void navigate({
         to: "/settings/projects",
         search: ({ machine }) => ({ project: undefined, machine, checkout: undefined }),

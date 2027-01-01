@@ -98,6 +98,8 @@ export class CheckpointStore extends Context.Service<
       input: Omit<RestoreCheckpointInput, "fallbackToHead">,
     ) => Effect.Effect<boolean, CheckpointStoreError>;
 
+    readonly isIndexLocked: (cwd: string) => Effect.Effect<boolean, CheckpointStoreError>;
+
     readonly copyCheckpointRef: VcsCheckpointOps["copyCheckpointRef"];
 
     readonly copyCheckpointRefIfUnchanged: VcsCheckpointOps["copyCheckpointRefIfUnchanged"];
@@ -105,6 +107,8 @@ export class CheckpointStore extends Context.Service<
     readonly restoreCheckpoint: (
       input: RestoreCheckpointInput,
     ) => Effect.Effect<boolean, CheckpointStoreError>;
+
+    readonly saveIndex: VcsCheckpointOps["saveIndex"];
 
     readonly diffCheckpoints: (
       input: DiffCheckpointsInput,
@@ -189,6 +193,13 @@ export const make = Effect.gen(function* () {
     return yield* checkpoints.hasCheckpointRef(input);
   });
 
+  const isIndexLocked: CheckpointStore["Service"]["isIndexLocked"] = Effect.fn(
+    "CheckpointStore.isIndexLocked",
+  )(function* (cwd) {
+    const checkpoints = yield* resolveCheckpoints(cwd);
+    return yield* checkpoints.isIndexLocked(cwd);
+  });
+
   const copyCheckpointRef: CheckpointStore["Service"]["copyCheckpointRef"] = Effect.fn(
     "CheckpointStore.copyCheckpointRef",
   )(function* (input) {
@@ -208,6 +219,14 @@ export const make = Effect.gen(function* () {
     const checkpoints = yield* resolveCheckpoints(input.cwd);
     return yield* checkpoints.restoreCheckpoint(input);
   });
+
+  const saveIndex: CheckpointStore["Service"]["saveIndex"] = Effect.fn("CheckpointStore.saveIndex")(
+    function* (cwd) {
+      const checkpoints = yield* resolveCheckpoints(cwd);
+      return yield* checkpoints.saveIndex(cwd);
+    },
+    Effect.orElseSucceed(() => Effect.void),
+  );
 
   const diffCheckpoints: CheckpointStore["Service"]["diffCheckpoints"] = Effect.fn(
     "diffCheckpoints",
@@ -237,9 +256,11 @@ export const make = Effect.gen(function* () {
     resolveCleanHead,
     captureHeadCheckpoint,
     hasCheckpointRef,
+    isIndexLocked,
     copyCheckpointRef,
     copyCheckpointRefIfUnchanged,
     restoreCheckpoint,
+    saveIndex,
     diffCheckpoints,
     listAuthoredPaths,
     deleteCheckpointRefs,

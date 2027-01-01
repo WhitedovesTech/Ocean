@@ -14,6 +14,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@ocean/shared/HostProcess";
 import { resolveSpawnCommand, runsGitWithoutConsole } from "@ocean/shared/shell";
+import { isWindowsPowerShellCommand, withoutPsModulePath } from "@ocean/shared/windowsSystem";
 import {
   collectUint8StreamText,
   decodeUtf8,
@@ -325,12 +326,15 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
     });
 
   const hostPlatform = yield* HostProcess.Platform;
+  const childEnv = isWindowsPowerShellCommand(input.command)
+    ? withoutPsModulePath({ ...(yield* HostProcess.Environment), ...input.env })
+    : input.env;
   const options = {
     ...((input.spawnCwd ?? input.cwd) ? { cwd: input.spawnCwd ?? input.cwd } : {}),
-    ...(input.env !== undefined
+    ...(childEnv !== undefined
       ? {
-          env: input.env,
-          extendEnv,
+          env: childEnv,
+          extendEnv: isWindowsPowerShellCommand(input.command) ? false : extendEnv,
         }
       : {}),
     forceKillAfter: FORCE_KILL_AFTER,
