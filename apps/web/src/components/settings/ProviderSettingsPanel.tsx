@@ -8,6 +8,7 @@ import {
 import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { connectionErrorText, connectionStatusTitle } from "@ocean/client-runtime/connection";
+import { canRunProviderDriver } from "@ocean/client-runtime/state/provider-drivers";
 import {
   errorDisplayMessage,
   safeErrorLogAttributes,
@@ -655,13 +656,19 @@ export function EnvironmentProviderSettings({
     },
   );
 
+  const capabilities = useAtomValue(serverEnvironment.configValueAtom(environmentId))?.environment
+    .capabilities;
+  // A driver the server cannot run is offered only where one was already saved.
   const visibleProviderSettings = PROVIDER_SETTINGS.filter(
     (providerSettings) =>
-      providerSettings.provider !== "cursor" ||
-      serverProviders.some(
-        (provider) =>
-          provider.instanceId === defaultInstanceIdForDriver(ProviderDriverKind.make("cursor")),
-      ),
+      (canRunProviderDriver(capabilities, providerSettings.provider) ||
+        settings.providerInstances?.[defaultInstanceIdForDriver(providerSettings.provider)] !==
+          undefined) &&
+      (providerSettings.provider !== "cursor" ||
+        serverProviders.some(
+          (provider) =>
+            provider.instanceId === defaultInstanceIdForDriver(ProviderDriverKind.make("cursor")),
+        )),
   );
   const resolvedBackgroundActivity = resolveServerBackgroundActivitySettings(settings);
   const providerHealthPreset = getBackgroundActivityPresetSettings(

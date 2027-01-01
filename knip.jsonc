@@ -44,6 +44,17 @@
         "smoke-cli-archive.ts",
         "smoke-desktop-app.ts",
         "verify-windows-desktop-artifact.ts",
+        // Comparisons of the Rust server, run by name by hand and by rust-compare.yml.
+        "rust-compare/{compare,exact}-*.ts",
+        "rust-compare/{auth-interop,ci-status,dump-parity,harness,kill-during-start}.ts",
+        "rust-compare/{make-database,prove-decoy,prove-desktop-app,provider-parity}.ts",
+        "rust-compare/{tap-adapters,walk-screens}.ts",
+        // Stand-in programs a comparison starts by path.
+        "rust-compare/{fake-agent-device,fake-codex,fake-device-hub,fake-device-tools}.mjs",
+        "rust-compare/{fake-installers,fake-op,redirect-releases,redirect-speech}.mjs",
+        // Generators of the files the Rust server is built from, run by hand.
+        "rust-contracts/{export,export-*,instructions}.ts",
+        "rust-schema/export.ts",
       ],
     },
     "apps/server": {
@@ -58,6 +69,8 @@
         "scripts/update-test-shard-weights.ts",
         "scripts/verify-background-live.ts",
         "src/provider/testFixtures/*.mjs",
+        // scripts/rust-compare runs it by path.
+        "src/orchestration-v2/Adapters/dump-parity-fixtures.ts",
         // graphqlgen reads its config.
         "graphql.config.ts",
       ],

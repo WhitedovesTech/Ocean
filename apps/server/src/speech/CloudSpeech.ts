@@ -799,6 +799,9 @@ export const layer = Layer.effect(
         model?: string,
         encoding: SpeechAudioEncoding | "m4a" = "float32",
       ) {
+        // Gemini transcribes over a live session, which only the Rust server runs.
+        if (provider === "gemini")
+          return yield* new CloudSpeechError({ provider, reason: "not-supported" });
         const source = (yield* credentials)[provider];
         if (!source) return yield* new CloudSpeechError({ provider, reason: "missing-key" });
         if (provider === "openrouter" && (!model || !isModelId(model)))
