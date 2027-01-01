@@ -127,34 +127,6 @@ async function see(kind: Kind) {
         `${name}: run`,
         thread.runs.find((entry) => entry.ordinal === index + 1)?.status,
       ]);
-      // The card can be put away without an answer, once.
-      const card = thread.turnItems.filter(ofRun).find((i) => i.type === "user_input_request");
-      if (card !== undefined) {
-        for (const attempt of ["dismiss", "dismiss-again"]) {
-          const reply = (await socket.call("orchestration.dispatchCommand", {
-            type: "thread.user-input.dismiss",
-            commandId: attempt,
-            threadId: "items",
-            requestId: card.requestId,
-          })) as { exit: { _tag: string; cause?: unknown } };
-          const refused = JSON.stringify(reply.exit.cause ?? null).match(
-            /"message":"([^"]*)"/,
-          )?.[1];
-          steps.push([`${name}: ${attempt}`, [reply.exit._tag, refused]]);
-        }
-        await sleep(500);
-        const after = (await call("orchestration.getThreadProjection", {
-          threadId: "items",
-        })) as Thread & { readonly runtimeRequests: ReadonlyArray<Json> };
-        steps.push([
-          `${name}: after dismiss`,
-          own([
-            after.turnItems.find((i) => i.id === card.id),
-            after.runtimeRequests.map((r) => [r.status, r.decision]),
-            after.runs.map((r) => r.status),
-          ]),
-        ]);
-      }
       for (const item of thread.turnItems.filter(ofRun)) {
         const native = (item.nativeItemRef as Json | null)?.nativeId;
         // The chat list leaves bodies out; opening the row fetches them.

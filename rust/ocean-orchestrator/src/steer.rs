@@ -936,9 +936,10 @@ pub(crate) fn into_run(
             instance_id: run_instance,
             provider_thread_id: &provider_thread["id"],
             provider_turn_id: &turn["id"],
-            // Pending until the provider says it read the message. A notice is
-            // read without a receipt, a launch result is not.
+            // Pending until the provider says it read the message. A wake and
+            // a notice are read without a receipt, a launch result is not.
             pending: reports_acceptance
+                && !set(source, "delegatedCompletion")
                 && (!set(source, "notification") || is_launch_completion(source)),
             ordinal,
             model_switch: None,

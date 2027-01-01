@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 
 /** The server an install runs until its user chooses one. */
-const DEFAULT_SERVER_PROGRAM: DesktopServerProgram = "rust";
+const DEFAULT_SERVER_PROGRAM: DesktopServerProgram = "node";
 
 /**
  * The server to start: `OCEAN_SERVER_PROGRAM` when set, else the choice made in

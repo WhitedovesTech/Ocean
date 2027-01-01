@@ -981,8 +981,8 @@ const finishRun = (threadId: string, capture = false): Step => ({
 });
 
 /** The run a script's send started, and the ids its provider would report on. */
-const running = (context: ScriptContext, threadId: string) => {
-  const run = payloads(context, "runs", threadId).at(-1)!;
+const running = (context: ScriptContext, threadId: string, choose = (_: Row) => true) => {
+  const run = payloads(context, "runs", threadId).findLast(choose)!;
   return {
     run,
     runId: run["id"] as string,
@@ -1001,10 +1001,11 @@ const provider = (
   event: (context: ScriptContext, ids: ReturnType<typeof running>) => Row,
   advanceMs?: number,
   driver = "codex",
+  choose?: (run: Row) => boolean,
 ): Step => ({
   ...(advanceMs === undefined ? {} : { advanceMs }),
   ingest: (context) => {
-    const ids = running(context, threadId);
+    const ids = running(context, threadId, choose);
     return {
       providerSessionId: SESSION,
       providerInstanceId: driver,
@@ -1100,6 +1101,50 @@ const todo = (threadId: string, ids: ReturnType<typeof running>, steps: Array<Ro
 });
 
 const step = (id: string, status: string, text = id): Row => ({ id, text, status });
+
+/** The running turn, not a queued one, ends in this failure, shown as its error row. */
+const turnFailed = (threadId: string, failureClass: string, extra: Row = {}): Array<Step> => {
+  const failure = {
+    class: failureClass,
+    message: "The turn failed",
+    code: null,
+    retryable: false,
+    ...extra,
+  };
+  const active = (run: Row) => run["status"] !== "queued";
+  return [
+    provider(
+      threadId,
+      (context, ids) => ({
+        type: "turn_item.updated",
+        turnItem: item(context, threadId, ids, "failure", 9, "failed", {
+          nodeId: ids.rootNodeId,
+          type: "error",
+          failure,
+        }),
+      }),
+      undefined,
+      "codex",
+      active,
+    ),
+    provider(
+      threadId,
+      (_, ids) => ({
+        type: "turn.terminal",
+        providerThreadId: ids.providerThreadId,
+        providerTurnId: TURN,
+        runOrdinal: 1,
+        status: "failed",
+        failureItemOrdinal: 9,
+        failure,
+        threadDisposition: "reusable",
+      }),
+      undefined,
+      "codex",
+      active,
+    ),
+  ];
+};
 
 /** A turn that streams text, runs a command, asks approval, plans and ends. */
 const streamingSteps = (threadId: string): Array<Step> => [
@@ -3290,58 +3335,6 @@ export const scripts: ReadonlyArray<Script> = [
     ],
   },
   {
-    name: "cancel-a-wake",
-    steps: (() => {
-      // The queued message with ordinal 2 is the wake that carries these results.
-      const carries = (threadId: string, taskIds: ReadonlyArray<string>): Step[] => [
-        owedWake(threadId, taskIds),
-        {
-          write: (context) => {
-            const wake = payloads(context, "runs", threadId).find((run) => run["ordinal"] === 2)!;
-            const message = payloads(context, "messages", threadId).find(
-              (row) => row["id"] === wake["userMessageId"],
-            )!;
-            return {
-              events: [
-                event(context, "wake", "message.updated", threadId, {
-                  ...message,
-                  delegatedCompletion: {
-                    parentRunId: runIdOf(threadId, 1),
-                    generation: 1,
-                    taskIds,
-                  },
-                }),
-              ],
-            };
-          },
-        },
-      ];
-      const waiting = (threadId: string): Step[] => [
-        create(threadId),
-        send(threadId, "Work"),
-        send(threadId, "Results are in", {}, queue),
-        ...["node:task:one", "node:task:two"].map((taskId) =>
-          delegatedTask(
-            threadId,
-            "completed",
-            () => ({ completionDelivery: pendingDelivery, result: "Found it" }),
-            taskId,
-          ),
-        ),
-      ];
-      return [
-        // Only the carried result is dropped; the other is still owed.
-        ...waiting("thread:lead"),
-        ...carries("thread:lead", ["node:task:one"]),
-        queued("thread:lead", "queued-run.cancel", 2),
-        // With nothing left to say the cohort closes.
-        ...waiting("thread:both"),
-        ...carries("thread:both", ["node:task:one", "node:task:two"]),
-        queued("thread:both", "queued-run.cancel", 2),
-      ];
-    })(),
-  },
-  {
     name: "subagent-stop",
     steps: [
       create("thread:chief"),
@@ -3539,115 +3532,84 @@ export const scripts: ReadonlyArray<Script> = [
     ],
   },
   {
-    name: "delegate-from-a-background-subagent",
-    steps: (() => {
-      const pending = (kind: string): Step => ({
-        write: (context) => ({
-          events: payloads(context, "provider_threads", "thread:parent").map((providerThread) =>
-            event(context, `pending-${kind}`, "provider-thread.updated", "thread:parent", {
-              ...providerThread,
-              pendingBackgroundTasks: [{ taskId: "native:task", kind }],
-              updatedAt: context.now,
-            }),
-          ),
-        }),
-      });
-      return [
-        create("thread:parent"),
-        send("thread:parent", "Answer"),
-        finishRun("thread:parent"),
-        // Only a subagent delegates on after its turn; a command cannot.
-        pending("command"),
-        delegate("while-a-command-runs"),
-        pending("subagent"),
-        delegate("lingering"),
-        send("thread:parent", "Next"),
-        delegate("from-the-old-run", { parentRunId: "run:thread:thread%3Aparent:ordinal:1" }),
-      ];
-    })(),
+    // A steer reaches an ended run before the queue started; it runs ahead.
+    name: "steer-past-a-waiting-queue",
+    steps: [
+      create("thread:past"),
+      send("thread:past", "Try it"),
+      send("thread:past", "Queued one", {}, queue),
+      finishRun("thread:past"),
+      send(
+        "thread:past",
+        "Too late to steer",
+        {},
+        { type: "steer_active", targetRunId: runIdOf("thread:past", 1) },
+      ),
+    ],
   },
   {
-    name: "continuing-delegated-runs",
-    steps: (() => {
-      const tagged = (threadId: string): Step =>
-        patchRuns(
-          threadId,
-          (run) => run["ordinal"] === 1,
-          () => ({ delegatedTaskId: "node:delegated-task:cmd%3Aearlier" }),
-        );
-      const working = (threadId: string): Step[] => [
-        create(threadId),
-        send(threadId, "Work"),
-        codexSession(threadId),
-        beginRun(threadId),
-        codexTurn(threadId),
-        tagged(threadId),
-      ];
-      const itself = (threadId: string) => ({
-        createdBy: "agent",
-        creationSource: "mcp",
-        senderThreadId: threadId,
-      });
-      // A restart stored `status` on the run, with the work it cancelled.
-      const cut = (threadId: string, ordinal: number, patch: Row): Step =>
-        patchRuns(
-          threadId,
-          (run) => run["ordinal"] === ordinal,
-          (context) => ({ completedAt: context.now, ...patch }),
-        );
-      const resume = (threadId: string, ordinal: number) =>
-        send(
-          threadId,
-          "Continue",
-          {
-            createdBy: "agent",
-            creationSource: "server",
-            restartContinuationOfRunId: runIdOf(threadId, ordinal),
+    // A failure holds the queue except for news the provider buffered, which starts.
+    name: "held-queue-lets-buffered-news-through",
+    steps: [
+      create("thread:wake"),
+      send("thread:wake", "Try it"),
+      ...streamingSteps("thread:wake"),
+      send("thread:wake", "Queued one", {}, queue),
+      send(
+        "thread:wake",
+        "Background work finished.",
+        {
+          createdBy: "agent",
+          creationSource: "provider",
+          notification: {
+            source: { kind: "background_task" },
+            outcome: "updated",
+            summary: "Background activity updated",
           },
-          queue,
-        );
-      return [
-        // A note the running agent sends itself belongs to its task.
-        ...working("thread:note"),
-        send("thread:note", "Note to self", itself("thread:note"), queue),
-        // A run a restart cut is continued for the same task.
-        ...working("thread:cut"),
-        cut("thread:cut", 1, { status: "cancelled" }),
-        resume("thread:cut", 1),
-        // A steer the turn never read is placed again, still for the task.
-        ...working("thread:steer"),
-        send(
-          "thread:steer",
-          "Also this",
-          { messageId: "message:ocmp:unread" },
-          steerInto("thread:steer", 1),
-        ),
-        cut("thread:steer", 1, { status: "completed" }),
-        send(
-          "thread:steer",
-          "Also this",
-          {
-            messageId: "message:ocmp:unread",
-            steerFollowUpOfRunId: runIdOf("thread:steer", 1),
-          },
-          queue,
-        ),
-        // A run that only lost background work hands on to the run that started it.
-        create("thread:lost"),
-        send("thread:lost", "Work"),
-        tagged("thread:lost"),
-        finishRun("thread:lost"),
-        send("thread:lost", "More"),
-        cut("thread:lost", 2, {
-          status: "completed",
-          startedAt: "2026-01-01T00:00:00.000Z",
-          restartCancelledBackgroundWork: [
-            { kind: "subagent", label: "Look", runId: runIdOf("thread:lost", 1) },
-          ],
+        },
+        queue,
+      ),
+      ...turnFailed("thread:wake", "provider_error"),
+      patchRuns(
+        "thread:wake",
+        (run) => run["status"] !== "queued",
+        (context) => ({ status: "failed", completedAt: context.now }),
+      ),
+      send("thread:wake", "Next"),
+    ],
+  },
+  {
+    // A fork still waiting for its parent's context starts at once, worktree or not.
+    name: "deferred-start-on-a-fork",
+    steps: [
+      create("thread:stem"),
+      send("thread:stem", "Work"),
+      finishRun("thread:stem"),
+      fork("thread:stem", "thread:leaf", { type: "run", runId: runIdOf("thread:stem", 1) }),
+      send("thread:leaf", "In a worktree", {}, deferred),
+    ],
+  },
+  {
+    // The fork's context was not delivered yet when its queue starts.
+    name: "queue-starts-on-a-fresh-fork",
+    steps: [
+      create("thread:base"),
+      send("thread:base", "Work"),
+      finishRun("thread:base"),
+      ...[
+        ["thread:offshoot", CODEX],
+        ["thread:elsewhere", CLAUDE],
+      ].flatMap(([threadId, modelSelection]) => [
+        fork("thread:base", threadId as string, {
+          type: "run",
+          runId: runIdOf("thread:base", 1),
         }),
-        resume("thread:lost", 2),
-      ];
-    })(),
+        send(threadId as string, "First"),
+        send(threadId as string, "Second", { modelSelection }, queue),
+        finishRun(threadId as string),
+        send(threadId as string, "Third"),
+      ]),
+    ],
   },
   {
     name: "refusals",

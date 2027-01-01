@@ -24,7 +24,7 @@ pub(crate) mod queue_switch;
 const MAX_INPUT_CHARS: usize = 120_000;
 
 /// Fields that belong to flows not ported yet.
-const UNPORTED_FIELDS: &[&str] = &["guestMessageId", "outputSchema"];
+const UNPORTED_FIELDS: &[&str] = &["guestMessageId", "outputSchema", "sourcePlanRef"];
 
 /// The thread's records as the command changes them.
 struct Thread {
@@ -116,59 +116,6 @@ fn compaction_still_due(state: &dyn State, thread: &Value, now_ms: i64) -> Resul
                     .any(|message| message["id"] == delivery["messageId"]))
     });
     Ok(!busy)
-}
-
-/// The proposed plan `sourcePlanRef` names, which must still be open.
-fn source_plan(
-    state: &dyn State,
-    command: &Value,
-    thread: &Value,
-) -> Result<Option<Value>, Refusal> {
-    let Some(reference) = command.get("sourcePlanRef").filter(|v| !v.is_null()) else {
-        return Ok(None);
-    };
-    let (source_id, plan_id) = (text(reference, "threadId"), text(reference, "planId"));
-    let source = state.thread(source_id)?;
-    let plans = state.rows(source_id, Table::Plans)?;
-    let Some(plan) = by_id(&plans, plan_id).filter(|plan| text(plan, "kind") == "proposed_plan")
-    else {
-        return Err(rejected(format!(
-            "Proposed plan {plan_id} does not exist on thread {source_id}."
-        )));
-    };
-    if source.is_some_and(|source| source["projectId"] != thread["projectId"]) {
-        return Err(rejected(format!(
-            "Proposed plan {plan_id} belongs to a different project."
-        )));
-    }
-    if text(plan, "status") != "active" {
-        return Err(rejected(format!("Proposed plan {plan_id} is not active.")));
-    }
-    Ok(Some(plan.clone()))
-}
-
-/// A run that implements a plan completes it.
-fn complete_source_plan(
-    state: &dyn State,
-    command: &Value,
-    thread: &Value,
-    env: &mut Env<'_>,
-    emit: &mut Emitter,
-) -> Result<(), Refusal> {
-    let Some(mut plan) = source_plan(state, command, thread)? else {
-        return Ok(());
-    };
-    plan["status"] = json!("completed");
-    let source = text(&plan, "threadId").to_string();
-    let payload = plan.clone();
-    let meta = Meta {
-        run_id: opt_text(&plan, "runId"),
-        node_id: opt_text(&plan, "nodeId"),
-        provider_instance_id: None,
-        driver: None,
-    };
-    emit.event(env, "plan.updated", &source, meta, payload);
-    Ok(())
 }
 
 pub(crate) fn check_input_length(command: &Value) -> Result<(), Refusal> {
@@ -585,9 +532,6 @@ pub(crate) fn dispatch_to(
         return Err(rejected(format!("Thread {thread_id} is archived.")));
     }
 
-    // A plan the message implements is checked before anything is written.
-    source_plan(state, command, &thread)?;
-
     let now = env.now_iso();
     let mut records = Thread::load(state, thread, thread_id)?;
     if command["idleCompaction"] == "beforeCacheExpires"
@@ -638,6 +582,9 @@ pub(crate) fn dispatch_to(
                 records.thread.clone(),
             );
             return Ok(());
+        }
+        if by_id(&records.runs, source_id).is_some_and(|run| set(run, "delegatedTaskId")) {
+            return Err(not_supported("continuing a delegated task's run"));
         }
     }
     // "Resume" only continues the run the thread stopped on.
@@ -696,6 +643,9 @@ pub(crate) fn dispatch_to(
                         && sent
                         && (!stopped || is_launch_completion(command)) =>
                 {
+                    if set(&run, "delegatedTaskId") {
+                        return Err(not_supported("placing a delegated task's steer"));
+                    }
                     Some(run)
                 }
                 _ => {
@@ -711,16 +661,6 @@ pub(crate) fn dispatch_to(
             }
         }
     };
-    // Node starts a waiting queued message first, in a commit of its own.
-    if follow_up.is_none()
-        && !records.runs.iter().any(is_active_run)
-        && records
-            .runs
-            .iter()
-            .any(|run| text(run, "status") == "queued" && !flag(run, "queueHeld"))
-    {
-        return Err(not_supported("starting the queued messages first"));
-    }
     let provider_instance = records.field("providerInstanceId").to_string();
 
     // The first send establishes a read watermark, so its completion can be unread.
@@ -1008,11 +948,9 @@ pub(crate) fn dispatch_to(
         Some(_) => Cow::Owned(resume_notice(command)),
         None => Cow::Borrowed(command),
     };
-    let continued_task_id = continued_task_id(state, &records, thread_id, command)?;
     let new_run = NewRun {
         thread_id,
         command: &stored_as,
-        continued_task_id: continued_task_id.as_deref(),
         selection: &selection,
         follows_thread_selection,
         asking_provider_thread_id: asking_id.as_deref(),
@@ -1040,59 +978,9 @@ pub(crate) fn dispatch_to(
     }
 }
 
-/// The delegated task a run continues. Ordinary steers follow their target; a
-/// delegated wake belongs to the task that spawned the work, which is traced
-/// through its delivery message.
-fn continued_task_id(
-    state: &dyn State,
-    records: &Thread,
-    thread_id: &str,
-    command: &Value,
-) -> Result<Option<String>, Refusal> {
-    let restarted = opt_text(command, "restartContinuationOfRunId");
-    let source_id = restarted.or_else(|| {
-        opt_text(command, "steerFollowUpOfRunId").filter(|_| !set(command, "delegatedCompletion"))
-    });
-    let source = records.runs.iter().find(|run| match source_id {
-        None => opt_text(command, "senderThreadId") == Some(thread_id) && is_active_run(run),
-        Some(source_id) => text(run, "id") == source_id,
-    });
-    let owner = match source {
-        Some(source) if restarted.is_some() => {
-            let turns = state.rows(thread_id, Table::ProviderTurns)?;
-            Some(lost_work_owner(&records.runs, source, &turns))
-        }
-        source => source,
-    };
-    Ok(owner.and_then(|run| opt_text(run, "delegatedTaskId").map(str::to_string)))
-}
-
-/// A source cut mid-turn still owes its own report; one that only lost
-/// background work hands it to the run that started the work.
-fn lost_work_owner<'a>(runs: &'a [Value], source: &'a Value, turns: &[Value]) -> &'a Value {
-    if !is_note_source(source, turns) {
-        return source;
-    }
-    let started_by: Vec<&str> = source["restartCancelledBackgroundWork"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|work| is_awaited(work))
-        .map(|work| opt_text(work, "runId").unwrap_or_else(|| text(source, "id")))
-        .collect();
-    if started_by.is_empty() || started_by.contains(&text(source, "id")) {
-        return source;
-    }
-    runs.iter()
-        .filter(|run| started_by.contains(&text(run, "id")))
-        .max_by_key(|run| int(run, "ordinal"))
-        .unwrap_or(source)
-}
-
 struct NewRun<'a> {
     thread_id: &'a str,
     command: &'a Value,
-    continued_task_id: Option<&'a str>,
     selection: &'a Value,
     follows_thread_selection: bool,
     asking_provider_thread_id: Option<&'a str>,
@@ -1144,17 +1032,12 @@ impl RunRecords {
                 "restartContinuationOfRunId",
                 "manualContinuationOfRunId",
                 "usageLimitContinuationOfRunId",
-                "sourcePlanRef",
             ]
             .iter()
             .filter_map(|field| {
                 let source = new.command.get(field)?;
                 Some((field.to_string(), source.clone()))
             }),
-        )
-        .chain(
-            new.continued_task_id
-                .map(|task| ("delegatedTaskId".to_string(), json!(task))),
         )
         .collect()
     }
@@ -1486,7 +1369,6 @@ fn queue_run(
         );
     }
     emit.event(env, "run.created", thread_id, meta.clone(), payload.clone());
-    complete_source_plan(state, new.command, &records.thread, env, emit)?;
     if let Some(position) = follow_up_position {
         for other in records
             .runs
@@ -1706,9 +1588,8 @@ fn start_run(
         || handoff_run::pending_fork(state, thread_id)?.is_some()
         || !handoff_run::pending_merge_backs(state, thread_id)?.is_empty()
     {
-        if matches!(mode, Mode::Defer) {
-            return Err(not_supported("preparing a workspace for a handoff"));
-        }
+        // As on Node, a handoff starts at once, even a send that asked to wait
+        // for its workspace.
         return handoff_run::start(state, env, emit, records, new, provider_thread.as_ref());
     }
     let run = RunRecords::new(thread_id, &records.runs);
@@ -1892,7 +1773,6 @@ fn start_run(
         meta.clone(),
         Value::Object(payload),
     );
-    complete_source_plan(state, new.command, &records.thread, env, emit)?;
     emit.event(
         env,
         "run-attempt.created",

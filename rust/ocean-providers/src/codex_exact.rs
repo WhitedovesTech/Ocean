@@ -3,12 +3,10 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value, json};
 
 mod continuation;
-mod exits;
-pub(crate) use exits::ExitCheck;
 mod goals;
 mod hooks;
-mod questions;
 mod items;
+mod questions;
 mod wake;
 pub(crate) use goals::{GoalAction, goal_from_codex};
 mod failures;
@@ -125,10 +123,6 @@ pub struct CodexExactEmitter {
     active_commands: Vec<(String, String, String, u64)>,
     /// Commands still running when their turn completed: their end wakes Codex.
     late_commands: HashSet<String>,
-    /// The process each command runs in, where Codex said.
-    command_processes: HashMap<String, String>,
-    /// Commands a completed turn left running, until Codex is asked about them.
-    exit_checks: Vec<exits::ExitCheck>,
     /// Wake-ups to ask the server for, not yet taken.
     wakes: Vec<wake::Wake>,
     /// The native turn a hook stopped, and what it said.
@@ -269,8 +263,6 @@ impl CodexExactEmitter {
             item_ordinals: HashMap::new(),
             active_commands: Vec::new(),
             late_commands: HashSet::new(),
-            command_processes: HashMap::new(),
-            exit_checks: Vec::new(),
             wakes: Vec::new(),
             hook_stop: None,
             file_change_items: HashMap::new(),
@@ -692,6 +684,14 @@ impl CodexExactEmitter {
         progressed.then(|| params["turnId"].as_str()).flatten()
     }
 
+    /// The app thread a native thread's rows go to.
+    pub(crate) fn app_thread_of(&self, native_thread: &str) -> String {
+        self.subagents
+            .get(native_thread)
+            .map_or(&self.app_thread_id, |child| &child.app_thread_id)
+            .clone()
+    }
+
     pub(crate) fn handle_frame(&mut self, frame: &Value) -> Vec<Value> {
         if self.of_orphan(frame) {
             return Vec::new();
@@ -873,10 +873,6 @@ impl CodexExactEmitter {
                     let run_id = self.current_run_id();
                     let root_node_id = self.current_root_node_id();
                     let cmd = item.get("command").and_then(Value::as_str).unwrap_or("");
-                    if let Some(process) = item["processId"].as_str() {
-                        self.command_processes
-                            .insert(item_id.to_string(), process.to_string());
-                    }
                     self.active_commands.push((
                         item_id.to_string(),
                         cmd.to_string(),
@@ -1309,7 +1305,9 @@ impl CodexExactEmitter {
             }
             "item/tool/requestUserInput" => {
                 let item_id = params.get("itemId").and_then(Value::as_str).unwrap_or("");
-                let questions = params["questions"].as_array().map_or(&[][..], Vec::as_slice);
+                let questions = params["questions"]
+                    .as_array()
+                    .map_or(&[][..], Vec::as_slice);
                 let capability = json!({ "type": "live", "providerSessionId": self.session_id });
                 self.question_card(item_id, item_id, questions, capability)
             }
@@ -1796,9 +1794,11 @@ impl CodexExactEmitter {
                         }));
                     }
                 } else {
-                    let left = std::mem::take(&mut self.active_commands);
+                    let left = self.active_commands.drain(..).map(|(id, ..)| id);
                     if status == "completed" {
-                        self.outlive_turn(native_thread_id, left);
+                        self.late_commands.extend(left);
+                    } else {
+                        left.for_each(drop);
                     }
                 }
                 // A continued turn ends without ending the run.

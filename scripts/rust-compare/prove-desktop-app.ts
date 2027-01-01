@@ -547,30 +547,6 @@ try {
   note("errors in the window's console", app.errors, app.errors.length === 0);
 } catch (error) {
   await app.shot("failed").catch(() => {});
-  // Whether the server never stored the project or the window never showed it.
-  try {
-    const { DatabaseSync } = await import("node:sqlite");
-    const stored = new DatabaseSync(NodePath.join(home, "userdata", "statev2.sqlite"), {
-      readOnly: true,
-    });
-    note(
-      "projects the server stored",
-      stored.prepare("SELECT * FROM projection_projects").all().slice(0, 3),
-      true,
-    );
-    stored.close();
-  } catch (reason) {
-    note("projects the server stored", String(reason), true);
-  }
-  note(
-    "notices in the window",
-    await app
-      .evaluate(
-        `[...document.querySelectorAll("[data-slot*=toast], [role=alert], [role=status], [role=dialog]")].map((e) => e.innerText).join(" | ")`,
-      )
-      .catch(String),
-    true,
-  );
   app.stopNow();
   note("the run", String(error), false);
 }

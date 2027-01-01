@@ -10,6 +10,7 @@ mod cleanup;
 mod continuation;
 mod force_stop;
 mod handoff;
+mod mcp_apps;
 mod rewind;
 mod settle;
 mod signout;
@@ -1687,6 +1688,7 @@ impl Inner {
             },
         });
         carry_sender(&message, &mut input["message"]);
+        mcp_apps::add_app_context(&self.reader(), &effect.thread_id, &mut input);
         if set(payload, "modelSelection") {
             input["modelSelection"] = payload["modelSelection"].clone();
         }
@@ -2563,6 +2565,7 @@ fn turn_input(
         "modelSelection": run["modelSelection"],
         "runtimePolicy": policy,
     });
+    mcp_apps::add_app_context(reader, thread_id, &mut input);
     carry_sender(&message, &mut input["message"]);
     if matches!(resumption(&state, thread_id, &run)?, Resumption::Native) {
         input["resume"] = json!(true);

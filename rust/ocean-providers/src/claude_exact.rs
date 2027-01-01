@@ -13,7 +13,6 @@ use crate::{
     replay::{ReplayTranscript, ReplayTranscriptEntry, ReplayTranscriptStart},
 };
 
-mod goal;
 mod limits;
 mod moves;
 pub mod plans;
@@ -445,6 +444,12 @@ pub struct ClaudeExactEmitter {
     reservation: Option<(u64, u64)>,
     /// Steers not yet read, by their uuid, and what their files cost.
     steer_costs: BTreeMap<String, (String, usize, u64)>,
+    /// MCP app notes the conversation holds, as key to digest.
+    delivered_notes: Option<Value>,
+    /// What this turn's prompt and steers carried; delivered once it completes.
+    offered_notes: Option<Value>,
+    /// What each unread steer offered, and what was offered before it.
+    steer_notes: BTreeMap<String, (Value, Option<Value>)>,
     host: HostScript,
     /// The `startTurn` the current turn runs for.
     turn: HostTurn,
@@ -539,7 +544,6 @@ pub struct ClaudeExactEmitter {
     /// Launching tool call to the subagent that made it.
     nested_owners: BTreeMap<String, String>,
     published_this_turn: bool,
-    goal: goal::Goal,
     pending_agent_prompts: BTreeMap<String, (String, String, Option<String>)>,
     thinking_indices: BTreeMap<String, usize>,
     item_ordinals: BTreeMap<String, u64>,
@@ -721,6 +725,9 @@ impl ClaudeExactEmitter {
             attachment_pages: 0,
             reservation: None,
             steer_costs: BTreeMap::new(),
+            delivered_notes: None,
+            offered_notes: None,
+            steer_notes: BTreeMap::new(),
             cwd: session.cwd,
             session_id: session.provider_session_id,
             app_thread_id: session.thread_id,
@@ -793,7 +800,6 @@ impl ClaudeExactEmitter {
             members: std::collections::BTreeMap::new(),
             nested_owners: BTreeMap::new(),
             published_this_turn: false,
-            goal: goal::Goal::default(),
             pending_agent_prompts: BTreeMap::new(),
             thinking_indices: BTreeMap::new(),
             item_ordinals: BTreeMap::new(),
@@ -984,17 +990,66 @@ impl ClaudeExactEmitter {
             frame["state"].as_str(),
             Some("cancelled" | "discarded" | "refused")
         );
-        let Some((message, bytes, pages)) = frame["command_uuid"]
-            .as_str()
-            .filter(|_| gone)
-            .and_then(|uuid| self.steer_costs.remove(uuid))
+        let uuid = frame["command_uuid"].as_str().filter(|_| gone);
+        let Some((message, bytes, pages)) = uuid.and_then(|uuid| self.steer_costs.remove(uuid))
         else {
             return Vec::new();
         };
+        // The follow-up turn sends the same notes again.
+        if let Some((offered, before)) = uuid.and_then(|uuid| self.steer_notes.remove(uuid))
+            && self.offered_notes.as_ref() == Some(&offered)
+        {
+            self.offered_notes = before;
+        }
         self.pending_steers.retain(|pending| *pending != message);
         self.attachment_bytes = self.attachment_bytes.saturating_sub(bytes);
         self.attachment_pages = self.attachment_pages.saturating_sub(pages);
         vec![self.thread_event(None, "active", true)]
+    }
+
+    /// Notes a new turn's prompt need not carry again.
+    pub(crate) fn delivered_notes(&self, stored_thread: &Value) -> Value {
+        self.delivered_notes
+            .clone()
+            .unwrap_or_else(|| stored_thread["nativeMetadata"]["claudeDeliveredAppContext"].clone())
+    }
+
+    /// Notes a steer of the running turn need not carry again.
+    pub(crate) fn offered_notes(&self) -> Value {
+        let stored = &self.turn.provider_thread;
+        self.offered_notes
+            .clone()
+            .unwrap_or_else(|| self.delivered_notes(stored))
+    }
+
+    /// The rewound history may no longer hold the turns that carried notes.
+    pub(crate) fn forget_notes(&mut self) {
+        self.delivered_notes = None;
+        self.offered_notes = None;
+        self.steer_notes.clear();
+    }
+
+    /// The root tool calls of this result frame that an MCP app may belong to,
+    /// as `(tool use id, tool name)`, with the turn's app thread.
+    pub(crate) fn app_calls(&self, frame: &Value) -> (String, Vec<(String, String)>) {
+        let blocks =
+            (frame["type"] == "user" && frame["parent_tool_use_id"].is_null() && self.in_turn)
+                .then(|| frame["message"]["content"].as_array())
+                .flatten();
+        let calls = blocks
+            .into_iter()
+            .flatten()
+            .filter(|block| block["type"] == "tool_result" && block["is_error"] != true)
+            .filter_map(|block| block["tool_use_id"].as_str())
+            .filter_map(|id| self.active_tools.get(id).map(|tool| (id, tool)))
+            .filter(|(_, tool)| {
+                tool.owner.is_none()
+                    && tool.tool_name.starts_with("mcp__")
+                    && !tool.tool_name.starts_with("mcp__ocean__")
+            })
+            .map(|(id, tool)| (id.to_string(), tool.tool_name.clone()))
+            .collect();
+        (self.app_thread_id.clone(), calls)
     }
 
     pub(crate) fn set_catalog(&mut self, catalog: crate::claude_catalog::ClaudeCatalog) {
@@ -1596,7 +1651,6 @@ impl ClaudeExactEmitter {
         if !(turn.created_by == "agent" && turn.creation_source == "provider") {
             self.background.user_turn_started();
         }
-        self.goal.turn_started(&turn.provider_thread["goal"]);
         self.run_ordinal = turn.run_ordinal;
         self.run_id = turn.run_id.clone();
         self.run_attempt_id = turn.attempt_id.clone();
@@ -1624,6 +1678,12 @@ impl ClaudeExactEmitter {
         if let Some(tasks) = turn.provider_thread["pendingBackgroundTasks"].as_array() {
             self.background.adopt_stored(tasks);
         }
+        if self.delivered_notes.is_none() {
+            self.delivered_notes = turn.provider_thread["nativeMetadata"]
+                .get("claudeDeliveredAppContext")
+                .cloned();
+        }
+        self.offered_notes = None;
         self.turn = turn;
         self.run_ordinal
     }
@@ -2141,6 +2201,13 @@ impl ClaudeExactEmitter {
                         self.steer_costs
                             .insert(uuid.to_string(), (msg_id.clone(), bytes, pages));
                     }
+                    if let Some(notes) = frame.get("appContext") {
+                        let before = self.offered_notes.replace(notes.clone());
+                        if let Some(uuid) = msg["uuid"].as_str() {
+                            self.steer_notes
+                                .insert(uuid.to_string(), (notes.clone(), before));
+                        }
+                    }
                     self.pending_steers.push(msg_id.clone());
                     return vec![
                         json!({
@@ -2161,6 +2228,8 @@ impl ClaudeExactEmitter {
                 self.in_bg_wake_turn = false;
                 self.offered_prompt = msg["uuid"].as_str().map(str::to_string);
                 let out = self.start_turn(prompt_json_bytes);
+                self.offered_notes = frame.get("appContext").cloned();
+                self.steer_notes.clear();
                 let resumed = self.turn.resume;
                 self.gate.offered(msg["uuid"].as_str(), resumed);
                 out
@@ -2244,27 +2313,25 @@ impl ClaudeExactEmitter {
         let handoffs = stored.get("handoffIds").cloned();
         thread.insert("handoffIds".into(), handoffs.unwrap_or_else(|| json!([])));
         thread.insert("forkedFrom".into(), stored["forkedFrom"].clone());
-        thread.insert(
-            "nativeMetadata".into(),
-            json!({
-                "title": self.title,
-                "claudeAttachmentBudget": {
-                    "bytesUsed": self.attachment_bytes,
-                    "pagesUsed": self.attachment_pages
-                }
-            }),
-        );
+        let mut metadata = json!({
+            "title": self.title,
+            "claudeAttachmentBudget": {
+                "bytesUsed": self.attachment_bytes,
+                "pagesUsed": self.attachment_pages
+            }
+        });
+        if let Some(notes) = &self.delivered_notes {
+            metadata["claudeDeliveredAppContext"] = notes.clone();
+        }
+        thread.insert("nativeMetadata".into(), metadata);
         thread.insert("createdAt".into(), json!(TS));
         thread.insert("updatedAt".into(), json!(TS));
         thread.insert(
             "contextUsage".into(),
             self.thread_context_usage.clone().unwrap_or(Value::Null),
         );
-        if !self.goal.value.is_null() {
-            thread.insert("goal".into(), self.goal.value.clone());
-        }
         if pending_bg.is_some() || include_extra_fields {
-            thread.insert("goal".into(), self.goal.value.clone());
+            thread.insert("goal".into(), Value::Null);
             // A roster publication carries the roster; any other one carries
             // the tasks of the host's stored thread the turn started with.
             let tasks = match pending_bg {
@@ -2839,6 +2906,9 @@ impl ClaudeExactEmitter {
     /// resume, and empties its context.
     fn adopt_conversation(&mut self, frame: &Value) -> Vec<Value> {
         if frame["type"] == "conversation_reset" && self.in_turn {
+            // The discarded conversation held whatever notes were sent.
+            self.delivered_notes = Some(json!({}));
+            self.offered_notes = None;
             let mut usage = Map::new();
             usage.insert("usedTokens".into(), json!(0));
             usage.insert("maxTokens".into(), self.max_tokens());
@@ -2879,60 +2949,6 @@ impl ClaudeExactEmitter {
     }
 
     fn handle_frame(&mut self, frame: &Value) -> Vec<Value> {
-        if !self.in_turn {
-            return self.handle_turn_frame(frame);
-        }
-        let row = self.stop_hook_row(frame);
-        let mut out = Vec::new();
-        if self.goal.observe(frame) {
-            out.push(self.thread_event(None, "active", true));
-        }
-        if !goal::is_acknowledgement(frame) {
-            out.extend(row);
-            out.extend(self.handle_turn_frame(frame));
-        }
-        out
-    }
-
-    /// The row for a Stop hook that sent Claude on, other than the goal's.
-    fn stop_hook_row(&mut self, frame: &Value) -> Vec<Value> {
-        let Some(feedback) = goal::stop_hook_feedback(frame) else {
-            return Vec::new();
-        };
-        if self.goal.owns_feedback(&feedback) {
-            return Vec::new();
-        }
-        let uuid = frame["uuid"].as_str();
-        let id = uuid.map_or_else(
-            || format!("stop-hook:{}:{}", self.turn_id, self.item_ordinals.len()),
-            String::from,
-        );
-        let strength = if uuid.is_some() { "strong" } else { "weak" };
-        let ordinal = self.resolve_ordinal(&id);
-        vec![Self::turn_item_event(&json!({
-            "id": ids::turn_item_from_item(DRIVER, &id),
-            "threadId": self.app_thread_id,
-            "runId": self.run_id,
-            "nodeId": self.root_node_id,
-            "providerThreadId": self.provider_thread_id,
-            "providerTurnId": self.turn_id,
-            "nativeItemRef": { "driver": DRIVER, "nativeId": id, "strength": strength },
-            "parentItemId": null,
-            "ordinal": ordinal,
-            "type": "notification",
-            "status": "completed",
-            "title": "Stop hook asked Claude to continue",
-            "source": { "kind": "system" },
-            "outcome": "updated",
-            "summary": "Stop hook asked Claude to continue",
-            "detail": feedback.trim(),
-            "startedAt": TS,
-            "completedAt": TS,
-            "updatedAt": TS,
-        }))]
-    }
-
-    fn handle_turn_frame(&mut self, frame: &Value) -> Vec<Value> {
         let ftype = frame.get("type").and_then(Value::as_str).unwrap_or("");
         self.background.track_monitor_calls(frame);
         let root_reply = matches!(ftype, "user" | "assistant" | "stream_event")
@@ -3342,6 +3358,25 @@ impl ClaudeExactEmitter {
                                 } else {
                                     content_val.cloned()
                                 };
+                                // Only this adapter writes app references.
+                                let out_val = match frame["oceanMcpApps"].get(tool_id) {
+                                    Some(app) => Some(json!({
+                                        "oceanMcpApp": app,
+                                        "result": crate::mcp_app::claude_result(
+                                            tur,
+                                            content_val,
+                                        ),
+                                    })),
+                                    None if tool_snap.tool_name.starts_with("mcp__") => out_val
+                                        .map(|value| {
+                                            if crate::mcp_app::carries_app(&value) {
+                                                json!({ "result": value })
+                                            } else {
+                                                value
+                                            }
+                                        }),
+                                    None => out_val,
+                                };
                                 out.extend(self.build_tool_pair(
                                     &tool_snap,
                                     status,
@@ -3659,18 +3694,12 @@ impl ClaudeExactEmitter {
                     include_model,
                     false,
                 ));
+                if !is_err && self.offered_notes.is_some() {
+                    self.delivered_notes = self.offered_notes.clone();
+                }
                 let thread_status = if is_err { "idle" } else { "active" };
                 self.native_head_ref = None;
                 self.background.release_held(&self.run_attempt_id);
-                // `background_task`s, such as a dev server, do not hold a goal open.
-                let work_left = self
-                    .background
-                    .published
-                    .iter()
-                    .any(|task| task["kind"] != "background_task");
-                let completed =
-                    status == "completed" && matches!(terminal_reason, "" | "completed");
-                self.goal.turn_ended(completed, work_left);
                 out.push(self.publish_roster(thread_status));
                 let mut terminal = Map::new();
                 terminal.insert("type".into(), json!("turn.terminal"));

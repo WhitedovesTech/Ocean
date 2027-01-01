@@ -135,30 +135,6 @@ fn send_answer(
     delegated::record_followup(state, &answer, asking_run, env, emit)
 }
 
-/// Puts away a question asked in a message, which nothing waits for.
-pub(crate) fn dismiss(
-    state: &dyn State,
-    command: &Value,
-    env: &mut Env<'_>,
-    emit: &mut Emitter,
-) -> Result<(), Refusal> {
-    let requests = state.rows(text(command, "threadId"), Table::RuntimeRequests)?;
-    let Some(request) = by_id(&requests, text(command, "requestId"))
-        .filter(|request| text(request, "status") == "pending")
-    else {
-        return Err(rejected("This question has already been answered."));
-    };
-    if text(request, "kind") != "user_input" || request["responseCapability"]["type"] != "message" {
-        return Err(rejected(
-            "This question needs an answer. Answer it or stop the turn.",
-        ));
-    }
-    let mut answer = command.clone();
-    answer["type"] = json!("runtime-request.respond");
-    answer["decision"] = json!("cancel");
-    respond(state, &answer, env, emit)
-}
-
 pub(crate) fn respond(
     state: &dyn State,
     command: &Value,

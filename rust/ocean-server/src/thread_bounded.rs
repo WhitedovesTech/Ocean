@@ -719,48 +719,6 @@ fn cmp_time_and_id(a_time: &str, a_id: &str, b_time: &str, b_id: &str) -> std::c
     a_time.cmp(b_time).then_with(|| a_id.cmp(b_id))
 }
 
-/// Empties the body of a plan that is no longer open, which its turn item
-/// still holds. The newest todo list stays whole.
-pub fn trim_closed_plans(projection: &mut Value) {
-    let ordinals: HashMap<String, i64> = projection["runs"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|run| Some((run["id"].as_str()?.to_string(), run["ordinal"].as_i64()?)))
-        .collect();
-    let Some(plans) = projection["plans"].as_array_mut() else {
-        return;
-    };
-    let mut latest: Option<(i64, String)> = None;
-    for plan in plans.iter() {
-        if plan["kind"] == "todo_list"
-            && plan["status"] != "superseded"
-            && let Some(&ordinal) = plan["runId"].as_str().and_then(|id| ordinals.get(id))
-            && latest.as_ref().is_none_or(|(known, _)| ordinal >= *known)
-        {
-            latest = Some((ordinal, plan["id"].as_str().unwrap_or_default().to_string()));
-        }
-    }
-    for plan in plans {
-        if plan["status"] == "active"
-            || latest
-                .as_ref()
-                .is_some_and(|(_, id)| plan["id"] == id.as_str())
-        {
-            continue;
-        }
-        let proposed = plan["kind"] == "proposed_plan";
-        if let Some(plan) = plan.as_object_mut() {
-            if proposed {
-                plan.insert("markdown".into(), json!(""));
-            } else {
-                plan.remove("explanation");
-            }
-            plan.insert("detailInTurnItem".into(), json!(true));
-        }
-    }
-}
-
 /// Drops what rewound runs left, as Node's history window does. The thread's
 /// latest run stays listed even when rewound, but not what it did.
 pub fn drop_rewound_runs(projection: &mut Value) {

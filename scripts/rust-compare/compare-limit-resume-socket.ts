@@ -125,10 +125,7 @@ async function see(kind: Kind) {
         runs: armed.runs.map((one) => one.status),
       },
     ]);
-    // The run's checkpoint is stored after the run is completed.
-    const after = await until(
-      (now) => now.runs[1]?.status === "completed" && now.turnItems.at(-1)?.type === "checkpoint",
-    );
+    const after = await until((now) => now.runs[1]?.status === "completed");
     steps.push([
       "resumed",
       {

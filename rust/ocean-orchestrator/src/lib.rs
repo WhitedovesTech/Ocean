@@ -8,6 +8,7 @@
 
 pub mod idle_window;
 mod stored_item;
+pub use stored_item::is_mcp_app;
 mod checkpoint;
 mod consumer;
 mod delegated;
@@ -281,7 +282,6 @@ pub fn decide(state: &dyn State, command: &Value, env: &mut Env<'_>) -> Result<P
         "checkpoint.rollback" => rewind::request(state, command, env, &mut emit)?,
         "checkpoint.rollback.fail" => rewind::failed(state, command, env, &mut emit)?,
         "runtime-request.respond" => requests::respond(state, command, env, &mut emit)?,
-        "thread.user-input.dismiss" => requests::dismiss(state, command, env, &mut emit)?,
         "queue.resume" | "queued-run.start" => queue::resume(state, command, env, &mut emit)?,
         "queued-run.reorder" => queue::reorder(state, command, env, &mut emit)?,
         "queued-run.cancel" => queue::cancel(state, command, env, &mut emit)?,

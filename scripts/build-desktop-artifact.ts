@@ -1130,7 +1130,7 @@ export const WSL_RUNTIME_EXTRA_RESOURCES = [
   WSL_RUNTIME_ARCHIVE_EXTRA_RESOURCE,
   WSL_RUNTIME_ARCHIVE_HASH_EXTRA_RESOURCE,
 ] as const;
-/** The Rust server the app starts by default, beside the Node one. */
+/** The Rust server, beside the Node one the app starts by default. */
 export const WINDOWS_RUST_SERVER_EXTRA_RESOURCE = {
   from: "apps/desktop/prod-resources/rust-server",
   to: "rust-server",

@@ -31,7 +31,7 @@ jobs:
     # On main only a passing CI run gets here; elsewhere CI is skipped and nothing publishes.
     if: ${{ !cancelled() && (needs.ci.result == 'success' || (github.ref != 'refs/heads/main' && needs.ci.result == 'skipped')) }}
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -72,21 +72,11 @@ jobs:
           key: resource-monitor-x86_64-pc-windows-msvc-${{ hashFiles('.cargo/config.toml', 'native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/build.rs', 'native/resource-monitor/src/**') }}
 
       - name: Setup Rust
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
-          toolchain: "1.100.1"
+          toolchain: stable
           targets: x86_64-pc-windows-msvc
-
-      - name: Cache Cargo
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            rust/target
-          key: release-target-${{ runner.os }}-${{ hashFiles('rust/rust-toolchain.toml', 'rust/Cargo.lock', 'rust/*/Cargo.toml') }}
-          restore-keys: |
-            release-target-${{ runner.os }}-
 
       - name: Build resource monitor
         if: steps.resource_monitor_cache.outputs.cache-hit != 'true'

@@ -484,6 +484,74 @@ async function prompt(sessionId: string, text: string): Promise<string> {
     const allowed = outcome?.outcome === "selected" && outcome.optionId?.startsWith("allow");
     command(sessionId, allowed ? "completed" : "failed");
     say(sessionId, allowed ? "it ran" : "it did not run");
+  } else if (text.includes("[repair]")) {
+    // `agy` fails every open call with the next step error, even a read Ocean served.
+    for (const [toolCallId, name] of [
+      ["read-served", "read-me.txt"],
+      ["read-missing", "not-there.txt"],
+    ] as const) {
+      const path = NodePath.join(process.cwd(), name);
+      update(sessionId, {
+        sessionUpdate: "tool_call",
+        toolCallId,
+        title: "Running client_view_file",
+        kind: "read",
+        status: "in_progress",
+        locations: [{ path }],
+      });
+      await request("fs/read_text_file", { sessionId, path }).catch(() => undefined);
+      update(sessionId, {
+        sessionUpdate: "tool_call_update",
+        toolCallId,
+        status: "failed",
+        rawOutput: { error: "step failed" },
+      });
+    }
+    // Searches, a web search, a fetch and an image read, as their rows are drawn.
+    const text = (value: string) => [{ type: "content", content: { type: "text", text: value } }];
+    const call = (toolCallId: string, fields: Json) =>
+      update(sessionId, {
+        sessionUpdate: "tool_call",
+        toolCallId,
+        status: "completed",
+        ...fields,
+      });
+    call("grep", {
+      title: "Running grep_search",
+      kind: "search",
+      rawInput: { pattern: "line", path: process.cwd() },
+      content: text("Found 1 match\nread-me.txt:1:a line\n(results are capped)"),
+    });
+    call("grep-file", {
+      title: "Running grep_search",
+      kind: "search",
+      locations: [{ path: NodePath.join(process.cwd(), "read-me.txt") }],
+      content: text("1:a line"),
+    });
+    call("grep-prose", {
+      title: "Running grep_search",
+      kind: "search",
+      rawInput: { query: "nothing here", include: "*.ts" },
+      content: text("the search found nothing worth a row"),
+    });
+    call("web", {
+      title: "Running search_web",
+      kind: "search",
+      rawInput: { query: "ocean" },
+      content: text("see https://example.com/a(b)). and https://example.com/c."),
+    });
+    call("fetch", {
+      title: "Fetching a page",
+      kind: "fetch",
+      rawInput: { url: "https://example.com/page" },
+      content: text("a page"),
+    });
+    call("picture", {
+      title: "Viewing a picture",
+      kind: "read",
+      locations: [{ path: NodePath.join(process.cwd(), "shot.png") }],
+    });
+    say(sessionId, "looked");
   } else if (text.includes("[read]")) {
     // Reads the second line of the attached notes through the client.
     const path = /"notes\.txt" is saved at: (.*?)\]/.exec(text)?.[1];
@@ -523,7 +591,10 @@ async function handle(method: string, params: Json): Promise<Json> {
       const id = NodeCrypto.randomUUID();
       update(id, {
         sessionUpdate: "available_commands_update",
-        availableCommands: [{ name: "plan", description: "Plan a task", input: { hint: "task" } }],
+        availableCommands: [
+          { name: "plan", description: "Plan a task", input: { hint: "task" } },
+          ...(process.env.FAKE_AGY_COMPACT ? [{ name: "compact", description: "Compact" }] : []),
+        ],
       });
       return { sessionId: id, ...setup() };
     }

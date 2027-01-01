@@ -333,6 +333,13 @@ async function see(kind: Kind) {
       await ended("files", 1);
     });
 
+    await scenario("a read agy marks failed", "repair", async () => {
+      NodeFS.writeFileSync(NodePath.join(project, "read-me.txt"), "a line\n");
+      await create("repair");
+      await send("repair", "[repair] look");
+      await ended("repair", 1);
+    });
+
     for (const [name, decision] of [
       ["approval given during the turn", "accept"],
       ["approval refused during the turn", "decline"],

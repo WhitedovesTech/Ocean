@@ -73,9 +73,9 @@ jobs:
           $failed = @()
           # The other application is the one named by the licence notice Ocean ships.
           $decoys = ("." + ((Get-ChildItem third-party-licenses/*-code.txt).BaseName -replace "-code$")), ".ocean"
-          foreach ($decoy in $decoys + $decoys) {
+          foreach ($decoy in $decoys) {
             $log = "$env:RUNNER_TEMP\prove$decoy.log"
-            node scripts/rust-compare/prove-desktop-app.ts --work-dir "$env:RUNNER_TEMP\prove$decoy" --app "$env:APP_EXE" --decoy $decoy --helpers 2>&1 | Tee-Object -FilePath $log -Append
+            node scripts/rust-compare/prove-desktop-app.ts --work-dir "$env:RUNNER_TEMP\prove$decoy" --app "$env:APP_EXE" --decoy $decoy --helpers 2>&1 | Tee-Object -FilePath $log
             if ($LASTEXITCODE -ne 0) { $failed += $decoy }
           }
           if ($failed) { throw "The proof failed with the decoy $($failed -join ', ')." }

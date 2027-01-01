@@ -11618,7 +11618,6 @@
   "090e7070ddac5217": "Recherche de mises à jour…",
   "8c7ca771b5379228": "Impossible de tout mettre à jour",
   "be8d8dd86172afdb": ["Sur cette machine, mettez Ocean à jour manuellement vers la version ", ["version"], "."],
-  "9f7e11e10f43ec0f": "Redémarrer",
   "59872434619c8cae": [["tooltip"], " : ", ["detail"]],
   "27800417c1db21cd": "Notes de version de la mise à jour",
   "9dd53d8800e2c835": "Build Intel sur Apple Silicon",

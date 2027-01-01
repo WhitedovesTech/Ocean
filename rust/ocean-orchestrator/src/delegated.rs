@@ -4,8 +4,8 @@
 use serde_json::{Map, Value, json};
 
 use crate::{
-    Env, Refusal, State, emit::Emitter, emit::Meta, ids, messages, rejected,
-    restart_note::grapheme_prefix, rules::*, state::Table, thread_calls::latest_unheld_run,
+    Env, Refusal, State, emit::Emitter, emit::Meta, ids, messages, not_supported, rejected,
+    restart_note::grapheme_prefix, rules::*, state::Table,
 };
 
 /// `subagentThreadTitle`.
@@ -116,55 +116,6 @@ impl<'a> Task<'a> {
 }
 
 /// `delegated_task.request`.
-/// A native background subagent keeps working, and delegating, after the
-/// latest run settles.
-fn outlived_by_subagent(
-    state: &dyn State,
-    thread: &Value,
-    runs: &[Value],
-    run: &Value,
-) -> Result<bool, Refusal> {
-    let settled = matches!(
-        text(run, "status"),
-        "cancelled" | "completed" | "failed" | "interrupted" | "waiting"
-    );
-    let busy = runs
-        .iter()
-        .any(|run| matches!(text(run, "status"), "preparing" | "starting" | "running"));
-    if !settled
-        || busy
-        || set(thread, "archivedAt")
-        || latest_unheld_run(runs).is_none_or(|latest| latest["id"] != run["id"])
-    {
-        return Ok(false);
-    }
-    let instance = &run["providerInstanceId"];
-    let thread_id = text(thread, "id");
-    let listed = state
-        .rows(thread_id, Table::ProviderThreads)?
-        .iter()
-        .filter(|provider| {
-            !set(thread, "activeProviderThreadId")
-                || provider["id"] == thread["activeProviderThreadId"]
-        })
-        .any(|provider| {
-            provider["providerInstanceId"] == *instance
-                && provider["pendingBackgroundTasks"]
-                    .as_array()
-                    .is_some_and(|tasks| tasks.iter().any(|task| text(task, "kind") == "subagent"))
-        });
-    Ok(listed
-        || state.rows(thread_id, Table::TurnItems)?.iter().any(|item| {
-            text(item, "type") == "subagent"
-                && text(item, "origin") != "app_owned"
-                && matches!(text(item, "status"), "pending" | "running" | "waiting")
-                && item["owningProviderInstanceId"] == *instance
-                && !runs
-                    .iter()
-                    .any(|run| run["id"] == item["runId"] && text(run, "status") == "rolled_back")
-        }))
-}
-
 pub(crate) fn request(
     state: &dyn State,
     command: &Value,
@@ -183,15 +134,23 @@ pub(crate) fn request(
         )));
     };
     let runs = state.rows(parent_id, Table::Runs)?;
-    let mut run = by_id(&runs, run_id);
-    if let Some(found) = run
-        && !is_active_run(found)
-        && !outlived_by_subagent(state, &parent, &runs, found)?
-    {
-        run = None;
-    }
+    let run = by_id(&runs, run_id).filter(|run| is_active_run(run));
     let Some(run) = run else {
-        return Err(rejected(format!("Parent run {run_id} is not active.")));
+        let lingering = state
+            .rows(parent_id, Table::ProviderThreads)?
+            .iter()
+            .flat_map(|thread| {
+                thread["pendingBackgroundTasks"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+            })
+            .any(|task| text(task, "kind") == "subagent");
+        return Err(if lingering && by_id(&runs, run_id).is_some() {
+            not_supported("delegating from a finished run with background subagents")
+        } else {
+            rejected(format!("Parent run {run_id} is not active."))
+        });
     };
     if stop_reached_run(state, parent_id, run_id)? {
         return Err(rejected(format!("Parent run {run_id} is stopping.")));

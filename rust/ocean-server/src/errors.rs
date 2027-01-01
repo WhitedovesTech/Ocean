@@ -83,7 +83,7 @@ pub fn typed_error_for_method(tag: &str, payload: &Value) -> Value {
             "_tag": "ScheduledTaskError",
             "message": message
         }),
-        // No provider here runs an MCP app's requests.
+        // Without an agent engine nothing serves an app's requests.
         "mcpApps.callTool"
         | "mcpApps.toolInfo"
         | "mcpApps.readResource"

@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 
 use crate::{
-    Emitter, Env, Refusal, State, delegated_stop, emit::Meta, limits, not_supported, rejected,
-    rules::*, state::Table,
+    Emitter, Env, Refusal, State, emit::Meta, limits, not_supported, rejected, rules::*,
+    state::Table,
 };
 
 /// The run's routing fields; a queued run always has a root node.
@@ -119,16 +119,8 @@ pub(crate) fn cancel(
     let run = queued_run(&runs, text(command, "runId"))?;
     let messages = state.rows(thread_id, Table::Messages)?;
     if let Some(message) = by_id(&messages, text(run, "userMessageId")) {
-        // Nobody is woken for the results a cancelled wake carried.
         if set(message, "delegatedCompletion") {
-            let completion = &message["delegatedCompletion"];
-            let how = delegated_stop::Disposal {
-                disposition: "disposed",
-                cancel_queued: false,
-                interrupted_wake: completion.get("taskIds"),
-            };
-            let parent = text(completion, "parentRunId");
-            delegated_stop::dispose_cohort(state, thread_id, parent, &how, env, emit)?;
+            return Err(not_supported("cancelling a delegated task's wake"));
         }
         if message
             .get("context")

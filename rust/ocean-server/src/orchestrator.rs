@@ -1193,6 +1193,21 @@ pub fn start_queue(
     options: &QueueStart<'_>,
     host: &Arc<Mutex<Host>>,
 ) -> Result<(), DispatchError> {
+    // A second pass starts the first run a hold let through.
+    if start_queue_once(writer, reader, thread_id, options, host)? {
+        start_queue_once(writer, reader, thread_id, &QueueStart::default(), host)?;
+    }
+    Ok(())
+}
+
+/// Whether the pass held runs back.
+fn start_queue_once(
+    writer: &WriterHandle,
+    reader: &Connection,
+    thread_id: &str,
+    options: &QueueStart<'_>,
+    host: &Arc<Mutex<Host>>,
+) -> Result<bool, DispatchError> {
     let tidied = {
         let mut host = lock(host);
         let mut env = host.env();
@@ -1214,11 +1229,15 @@ pub fn start_queue(
         ocean_orchestrator::start_next_queued_run(&SqlState(reader), thread_id, options, &mut env)
             .map_err(|refusal| DispatchError::Unrecorded(refusal.to_string()))?
     };
+    let held = plan
+        .events
+        .iter()
+        .any(|event| event.event_type == "run.updated" && event.payload["queueHeld"] == true);
     if !plan.events.is_empty() {
         let now_iso = ocean_orchestrator::time::format_iso_ms(lock(host).now_ms);
         writer.write(plan, now_iso)?;
     }
-    Ok(())
+    Ok(held)
 }
 
 fn commit(

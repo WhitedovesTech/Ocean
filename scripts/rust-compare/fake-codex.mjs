@@ -423,12 +423,6 @@ NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
     history.set(thread, [done, ...(history.get(thread) ?? [])]);
   }
   // A rewind reads the thread and its turns, then drops the newer ones.
-  if (request.method === "thread/backgroundTerminals/list") {
-    const more = request.params?.cursor === undefined;
-    const result = { data: [{ processId: more ? "7" : "42" }], nextCursor: more ? "2" : null };
-    send({ id: request.id, result });
-    return;
-  }
   if (request.method === "thread/turns/list") {
     send({ id: request.id, result: { data: history.get(thread) ?? [], nextCursor: null } });
     return;
@@ -553,20 +547,6 @@ NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
   // A comparison of wakes asks for work that ends after its turn does.
   const command = asked.includes("leave a command running");
   const helper = asked.includes("leave a helper working");
-  // One command goes on and one process is gone without a word.
-  if (request.method === "turn/start" && asked.includes("lose a command")) {
-    const turnId = `${thread}-turn-${turns}`;
-    const [started] = lateCommand(turnId).before;
-    const lost = (kind, processId) => ({
-      ...started,
-      params: {
-        ...started.params,
-        item: { ...started.params.item, id: `${kind}-${thread}-${turns}`, processId },
-      },
-    });
-    const completed = frames.findIndex((frame) => frame.method === "turn/completed");
-    frames.splice(completed, 0, lost("gone", "43"), lost("alive", "42"));
-  }
   if (request.method === "turn/start" && (command || helper)) {
     const turnId = `${thread}-turn-${turns}`;
     const { before, after: later } = command ? lateCommand(turnId) : lateHelper(turnId);

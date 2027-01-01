@@ -1051,7 +1051,7 @@ pub fn reopen_unread_wakes(
             let meta = Meta {
                 run_id: Some(run_id),
                 node_id: item["nodeId"].as_str(),
-                provider_instance_id: None,
+                provider_instance_id: parent["providerInstanceId"].as_str(),
                 driver: None,
             };
             emit.event_at(env, &now, "turn-item.updated", thread_id, meta, marked);

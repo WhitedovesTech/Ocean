@@ -311,6 +311,12 @@ pub trait AcpFlavor: Send + Sync {
         None
     }
 
+    /// Whether a `/compact` prompt compacts the agent's history, so its next
+    /// prompt needs Ocean's instructions and notes again.
+    fn compacts_by_command(&self) -> bool {
+        false
+    }
+
     /// Whether the work a resumed session takes up by itself is cancelled before
     /// a restart's continuation prompt.
     fn cancels_resumed_work(&self, _session_id: &str) -> bool {
@@ -352,6 +358,21 @@ pub trait AcpFlavor: Send + Sync {
     fn children_at_work(&self) -> Option<ChildrenAtWork> {
         None
     }
+
+    /// A `session/update` of the agent's own file reads as it should read,
+    /// when that differs.
+    fn repair_update(&self, _params: &Value) -> Option<Value> {
+        None
+    }
+
+    /// A read this client served or refused. Gives the call a served read
+    /// completes, as `(session, call)`.
+    fn read_attempted(&self, _path: &str, _served: bool) -> Option<(String, String)> {
+        None
+    }
+
+    /// A new prompt: earlier unanswered reads take no more credit.
+    fn reset_reads(&self) {}
 
     /// Maps a flavor-specific plan update tool call into ACP plan entries.
     fn update_steps_plan(&self, _tool_call: &Value) -> Option<Vec<Value>> {

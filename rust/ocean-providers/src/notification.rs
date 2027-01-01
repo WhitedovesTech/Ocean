@@ -19,7 +19,7 @@ pub enum Work {
 pub struct Report {
     pub work: Work,
     pub label: Option<String>,
-    /// `completed`, `failed`, `cancelled`, `updated` or `unknown`.
+    /// `completed`, `failed`, `cancelled` or `unknown`.
     pub outcome: &'static str,
 }
 
@@ -109,11 +109,12 @@ fn same_kind(reports: &[Report]) -> bool {
 
 fn summary(reports: &[Report]) -> String {
     if let [only] = reports {
-        let said = match only.work {
-            Work::Monitor if only.outcome == "updated" => "reported new output",
-            _ => verb(only.outcome),
-        };
-        return format!("{} {}{}", named(only, true), said, exit_suffix(only));
+        return format!(
+            "{} {}{}",
+            named(only, true),
+            verb(only.outcome),
+            exit_suffix(only)
+        );
     }
     let groups: Vec<(&str, usize)> = GROUPS
         .iter()
@@ -206,8 +207,6 @@ pub fn notification(reports: &[Report]) -> Option<Value> {
         "cancelled"
     } else if reports.iter().all(|r| r.outcome == "completed") {
         "completed"
-    } else if reports.iter().any(|r| r.outcome == "updated") {
-        "updated"
     } else {
         "unknown"
     };

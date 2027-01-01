@@ -3,7 +3,7 @@
 //! produces the events.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
     time::Duration,
 };
@@ -12,15 +12,15 @@ use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use super::{
-    Activity, Direction, Hooks, LiveError, LiveFuture, LiveSession, McpSessions, ProviderConfig,
-    SessionEvent, codex_mcp, codex_params, env,
+    Activity, Direction, Hooks, LiveError, LiveFuture, LiveSession, McpApps, McpSessions,
+    ProviderConfig, SessionEvent, codex_mcp, codex_params, env,
     process::{Lines, Program, ProgramSpec},
     stamps::Stamps,
     text, tokenize,
 };
 use crate::{
     coalescer::TextStream,
-    codex_exact::{CodexExactEmitter, ExitCheck, GoalAction, format_ms_iso},
+    codex_exact::{CodexExactEmitter, GoalAction, format_ms_iso},
     host::{HostScript, HostSession, turn_from},
     ids, mcp_elicitation,
 };
@@ -199,6 +199,34 @@ struct State {
 }
 
 /// What handling one received frame asks for, done outside the lock.
+const APP_CAPTURE_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// The server, tool and `ui://` page of a finished MCP call that has an app.
+fn mcp_app_of(frame: &Value) -> Option<(String, String, String)> {
+    let item = &frame["params"]["item"];
+    if frame["method"] != "item/completed"
+        || item["type"] != "mcpToolCall"
+        || item["result"].is_null()
+        || !item["error"].is_null()
+        || item.get("oceanMcpApp").is_some()
+    {
+        return None;
+    }
+    let uri = [
+        &item["mcpAppUi"]["resourceUri"],
+        &item["mcpAppResourceUri"],
+        &item["appContext"]["resourceUri"],
+    ]
+    .into_iter()
+    .find_map(Value::as_str)
+    .filter(|uri| uri.starts_with("ui://"))?;
+    Some((
+        item["server"].as_str()?.into(),
+        item["tool"].as_str()?.into(),
+        uri.into(),
+    ))
+}
+
 #[derive(Default)]
 struct Effects {
     events: Vec<Value>,
@@ -209,7 +237,6 @@ struct Effects {
     restore: Option<(usize, String, Map<String, Value>)>,
     /// Streamed text to show once its interval has passed.
     flushes: Vec<(usize, TextStream)>,
-    exit_checks: Vec<(usize, ExitCheck)>,
     /// A usage limit whose reset time the account must be asked for.
     reset_read: Option<usize>,
     /// Retries to fail if they run out of time: slot, turn and notice.
@@ -231,6 +258,9 @@ struct Inner {
     state: Mutex<State>,
     /// Keeps events in the order the translator made them.
     order: tokio::sync::Mutex<()>,
+    /// Frames of a native thread that wait, in order, for an app's page to be
+    /// read.
+    held: Mutex<HashMap<String, VecDeque<Value>>>,
     initialized: tokio::sync::Mutex<bool>,
     /// The server's background compaction setting.
     background_compaction: bool,
@@ -582,42 +612,6 @@ impl Inner {
         tokio::time::sleep(Duration::from_millis(stream.interval_ms())).await;
         let _order = self.order.lock().await;
         let events = self.lock().slots[slot].translator.flush_text(stream);
-        self.send(events).await;
-    }
-
-    /// Closes the commands of a completed turn whose processes are gone. A
-    /// Codex without the list keeps them as they are.
-    async fn settle_exited(self: Arc<Self>, slot: usize, check: ExitCheck) {
-        let mut live = HashSet::new();
-        let mut cursor = None;
-        loop {
-            let mut params = json!({ "threadId": check.native_thread_id });
-            if let Some(cursor) = cursor {
-                params["cursor"] = json!(cursor);
-            }
-            let method = "thread/backgroundTerminals/list";
-            let page = self
-                .request_within(slot, method, params, Duration::from_secs(10))
-                .await;
-            let page = match page {
-                Ok(page) if page["data"].is_array() => page,
-                other => {
-                    eprintln!("listing Codex background terminals failed: {other:?}");
-                    return;
-                }
-            };
-            for terminal in page["data"].as_array().into_iter().flatten() {
-                live.extend(terminal["processId"].as_str().map(String::from));
-            }
-            let Some(next) = page["nextCursor"].as_str() else {
-                break;
-            };
-            cursor = Some(next.to_string());
-        }
-        let _order = self.order.lock().await;
-        let events = self.lock().slots[slot]
-            .translator
-            .settle_exited(&check, &live);
         self.send(events).await;
     }
 
@@ -1310,6 +1304,45 @@ impl Inner {
         resumed
     }
 
+    /// A request about a thread, loading it first when Codex has unloaded it.
+    /// No model or folder is sent: Codex resumes with the thread's saved ones,
+    /// which also loads that folder's MCP servers.
+    async fn on_loaded(
+        &self,
+        provider_thread: &Value,
+        method: &str,
+        mut params: Value,
+    ) -> Result<Value, LiveError> {
+        let native = native_thread_of(provider_thread)?;
+        params["threadId"] = json!(native);
+        let slot = {
+            let state = self.lock();
+            Self::slot_of_frame(&state, &params)
+        };
+        self.ensure_initialized(slot).await?;
+        match self.request(slot, method, params.clone()).await {
+            Err(LiveError::Refused {
+                code: -32600,
+                message,
+                ..
+            }) if message.starts_with("thread not found:") => {
+                let app_thread = provider_thread["appThreadId"].as_str();
+                // The folder's project config can add servers.
+                let read = json!({ "threadId": native, "includeTurns": false });
+                let cwd = match self.request(slot, "thread/read", read).await {
+                    Ok(response) => response["thread"]["cwd"].clone(),
+                    Err(_) => Value::Null,
+                };
+                let config = self.read_config(slot, &cwd).await;
+                let only = json!({ "modelSelection": null, "runtimePolicy": null });
+                let resume = self.thread_params(app_thread, &only, &config);
+                self.resume_native(slot, &native, &config, resume).await?;
+                self.request(slot, method, params).await
+            }
+            other => other,
+        }
+    }
+
     /// Asks for a new subagent thread's model, which its parent's items lack.
     async fn read_child(self: Arc<Self>, slot: usize, native: String) {
         let found = |response: &Value| -> Option<(String, Option<String>)> {
@@ -1516,8 +1549,6 @@ impl Inner {
         effects.events = state.slots[slot].translator.handle_frame(&frame);
         let translator = &mut state.slots[slot].translator;
         effects.reset_read = translator.take_reset_read().then_some(slot);
-        let checks = translator.take_exit_checks();
-        effects.exit_checks = checks.into_iter().map(|check| (slot, check)).collect();
         effects.continuation = translator.take_continuation_wait().map(|wait| (slot, wait));
         effects.suggestion = translator.take_suggestion_turn().map(|turn| {
             let thread = text(&frame, &["params", "threadId"]).to_string();
@@ -1722,6 +1753,146 @@ impl Inner {
         }
     }
 
+    async fn process(self: &Arc<Self>, frame: Value) {
+        let effects = {
+            let _order = self.order.lock().await;
+            let mut effects = self.receive(frame);
+            self.send(std::mem::take(&mut effects.events)).await;
+            effects
+        };
+        for (slot, action) in effects.goals {
+            let inner = Arc::clone(&self);
+            match action {
+                GoalAction::Grace { serial, thread } => {
+                    tokio::spawn(async move { inner.goal_grace(slot, serial, thread).await });
+                }
+                GoalAction::Orphan {
+                    thread,
+                    turn,
+                    stopping,
+                } => {
+                    tokio::spawn(async move {
+                        inner.stop_orphan(slot, thread, turn, stopping).await;
+                    });
+                }
+            }
+        }
+        if let Some((slot, thread, turn)) = effects.suggestion {
+            let inner = Arc::clone(&self);
+            tokio::spawn(async move { inner.suggest(slot, thread, turn).await });
+        }
+        if let Some((slot, wait)) = effects.continuation {
+            tokio::spawn(Arc::clone(&self).continue_later(slot, wait));
+        }
+        if let Some(slot) = effects.reset_read {
+            tokio::spawn(Arc::clone(&self).read_reset(slot));
+        }
+        for (slot, turn, notice) in effects.budgets {
+            tokio::spawn(Arc::clone(&self).expire_retry(slot, turn, notice));
+        }
+        for (slot, stream) in effects
+            .flushes
+            .into_iter()
+            .filter(|_| self.hooks.text_timers)
+        {
+            tokio::spawn(Arc::clone(&self).flush_later(slot, stream));
+        }
+        for reply in effects.replies {
+            let inner = Arc::clone(&self);
+            // A program that is not reading must not stop us reading it.
+            tokio::spawn(async move {
+                let _ = inner.write(&reply).await;
+            });
+        }
+        if let Some((slot, native, context)) = effects.restore {
+            tokio::spawn(Arc::clone(&self).restore_context(slot, native, context));
+        }
+        for (slot, child) in effects.child_reads {
+            tokio::spawn(Arc::clone(&self).read_child(slot, child));
+        }
+        if let Some((answer, result)) = effects.answer {
+            let _ = answer.send(result);
+        }
+    }
+
+    /// Queues a frame behind an app being captured, or starts one for a tool
+    /// call that has an app.
+    fn hold(self: &Arc<Self>, frame: &Value) -> bool {
+        let Some(thread) = frame["params"]["threadId"]
+            .as_str()
+            .filter(|_| frame["method"].is_string())
+        else {
+            return false;
+        };
+        let Ok(mut held) = self.held.lock() else {
+            return false;
+        };
+        if let Some(queue) = held.get_mut(thread) {
+            queue.push_back(frame.clone());
+            return true;
+        }
+        if mcp_app_of(frame).is_none() {
+            return false;
+        }
+        held.insert(thread.to_string(), VecDeque::from([frame.clone()]));
+        drop(held);
+        tokio::spawn(Arc::clone(self).release_held(thread.to_string()));
+        true
+    }
+
+    /// Takes a thread's held frames in order, reading each app's page first.
+    async fn release_held(self: Arc<Self>, thread: String) {
+        loop {
+            let next = {
+                let Ok(mut held) = self.held.lock() else {
+                    return;
+                };
+                let front = held.get(&thread).and_then(|queue| queue.front().cloned());
+                if front.is_none() {
+                    held.remove(&thread);
+                }
+                front
+            };
+            let Some(mut frame) = next else {
+                return;
+            };
+            if let Some((server, tool, uri)) = mcp_app_of(&frame)
+                && let Some(app) = self.read_app(&thread, &server, &tool, &uri).await
+            {
+                frame["params"]["item"]["oceanMcpApp"] = app;
+            }
+            self.process(frame).await;
+            // Popped only now, so later frames keep queueing behind this one.
+            if let Ok(mut held) = self.held.lock()
+                && let Some(queue) = held.get_mut(&thread)
+            {
+                queue.pop_front();
+            }
+        }
+    }
+
+    /// The stored page of a tool's app; a plain tool row is the fallback.
+    async fn read_app(&self, thread: &str, server: &str, tool: &str, uri: &str) -> Option<Value> {
+        let (slot, app_thread) = {
+            let state = self.lock();
+            let slot = Self::slot_of_frame(&state, &json!({ "threadId": thread }));
+            (slot, state.slots[slot].translator.app_thread_of(thread))
+        };
+        let params = json!({ "threadId": thread, "server": server, "uri": uri });
+        let read = self
+            .request_within(slot, "mcpServer/resource/read", params, APP_CAPTURE_TIMEOUT)
+            .await;
+        match read {
+            Ok(response) => {
+                (self.hooks.capture_mcp_app)(&app_thread, server, tool, uri, &response["contents"])
+            }
+            Err(error) => {
+                eprintln!("capturing an MCP app of {server} failed: {error}");
+                None
+            }
+        }
+    }
+
     async fn read(self: Arc<Self>, mut lines: Lines) {
         let mut exited = false;
         let reason = loop {
@@ -1748,67 +1919,8 @@ impl Inner {
             {
                 continue;
             }
-            let effects = {
-                let _order = self.order.lock().await;
-                let mut effects = self.receive(frame);
-                self.send(std::mem::take(&mut effects.events)).await;
-                effects
-            };
-            for (slot, action) in effects.goals {
-                let inner = Arc::clone(&self);
-                match action {
-                    GoalAction::Grace { serial, thread } => {
-                        tokio::spawn(async move { inner.goal_grace(slot, serial, thread).await });
-                    }
-                    GoalAction::Orphan {
-                        thread,
-                        turn,
-                        stopping,
-                    } => {
-                        tokio::spawn(async move {
-                            inner.stop_orphan(slot, thread, turn, stopping).await;
-                        });
-                    }
-                }
-            }
-            if let Some((slot, thread, turn)) = effects.suggestion {
-                let inner = Arc::clone(&self);
-                tokio::spawn(async move { inner.suggest(slot, thread, turn).await });
-            }
-            if let Some((slot, wait)) = effects.continuation {
-                tokio::spawn(Arc::clone(&self).continue_later(slot, wait));
-            }
-            if let Some(slot) = effects.reset_read {
-                tokio::spawn(Arc::clone(&self).read_reset(slot));
-            }
-            for (slot, check) in effects.exit_checks {
-                tokio::spawn(Arc::clone(&self).settle_exited(slot, check));
-            }
-            for (slot, turn, notice) in effects.budgets {
-                tokio::spawn(Arc::clone(&self).expire_retry(slot, turn, notice));
-            }
-            for (slot, stream) in effects
-                .flushes
-                .into_iter()
-                .filter(|_| self.hooks.text_timers)
-            {
-                tokio::spawn(Arc::clone(&self).flush_later(slot, stream));
-            }
-            for reply in effects.replies {
-                let inner = Arc::clone(&self);
-                // A program that is not reading must not stop us reading it.
-                tokio::spawn(async move {
-                    let _ = inner.write(&reply).await;
-                });
-            }
-            if let Some((slot, native, context)) = effects.restore {
-                tokio::spawn(Arc::clone(&self).restore_context(slot, native, context));
-            }
-            for (slot, child) in effects.child_reads {
-                tokio::spawn(Arc::clone(&self).read_child(slot, child));
-            }
-            if let Some((answer, result)) = effects.answer {
-                let _ = answer.send(result);
+            if !self.hold(&frame) {
+                self.process(frame).await;
             }
         };
         self.flush_all_text().await;
@@ -2102,6 +2214,7 @@ impl CodexSession {
                 exit: None,
             }),
             order: tokio::sync::Mutex::new(()),
+            held: Mutex::default(),
             initialized: tokio::sync::Mutex::new(false),
             closing: std::sync::atomic::AtomicBool::new(false),
             background_compaction: input["backgroundCompaction"] == true,
@@ -2128,6 +2241,80 @@ impl CodexSession {
             return Err(error);
         }
         Ok(session)
+    }
+}
+
+impl McpApps for CodexSession {
+    fn list_tools<'a>(
+        &'a self,
+        provider_thread: &'a Value,
+        server: &'a str,
+    ) -> LiveFuture<'a, Vec<Value>> {
+        Box::pin(async move {
+            let _call = Call::new(&self.inner.calls);
+            let params = json!({ "serverName": server, "detail": "toolsAndAuthOnly" });
+            let response = self
+                .inner
+                .on_loaded(provider_thread, "mcpServerStatus/list", params)
+                .await?;
+            let found = response["data"]
+                .as_array()
+                .and_then(|data| data.iter().find(|entry| entry["name"] == server));
+            Ok(found
+                .and_then(|entry| entry["tools"].as_object())
+                .map(|tools| tools.values().cloned().collect())
+                .unwrap_or_default())
+        })
+    }
+
+    fn call_tool<'a>(
+        &'a self,
+        provider_thread: &'a Value,
+        server: &'a str,
+        tool: &'a str,
+        arguments: &'a Value,
+    ) -> LiveFuture<'a, Value> {
+        Box::pin(async move {
+            let _call = Call::new(&self.inner.calls);
+            let params = json!({ "server": server, "tool": tool, "arguments": arguments });
+            let response = self
+                .inner
+                .on_loaded(provider_thread, "mcpServer/tool/call", params)
+                .await?;
+            if !response["content"].is_array() {
+                return Err(LiveError::Invalid("the tool result has no content".into()));
+            }
+            let mut result = json!({ "content": response["content"] });
+            for key in ["structuredContent", "_meta"] {
+                if let Some(value) = response.get(key) {
+                    result[key] = value.clone();
+                }
+            }
+            if response["isError"] == true {
+                result["isError"] = json!(true);
+            }
+            Ok(result)
+        })
+    }
+
+    fn read_resource<'a>(
+        &'a self,
+        provider_thread: &'a Value,
+        server: &'a str,
+        uri: &'a str,
+    ) -> LiveFuture<'a, Value> {
+        Box::pin(async move {
+            let _call = Call::new(&self.inner.calls);
+            let params = json!({ "server": server, "uri": uri });
+            let response = self
+                .inner
+                .on_loaded(provider_thread, "mcpServer/resource/read", params)
+                .await?;
+            if !response["contents"].is_array() {
+                return Err(LiveError::Invalid("the resource has no contents".into()));
+            }
+            Ok(json!({ "contents": response["contents"] }))
+        })
     }
 }
 
@@ -2562,6 +2749,10 @@ impl LiveSession for CodexSession {
         {
             load.run_id = text(input, &["retryRunId"]).to_string();
         }
+    }
+
+    fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        Some(self)
     }
 
     fn start_mcp_sign_in<'a>(&'a self, input: &'a Value) -> LiveFuture<'a, Value> {

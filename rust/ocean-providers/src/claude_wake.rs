@@ -126,8 +126,6 @@ pub struct BackgroundState {
     monitor_calls: BTreeSet<String>,
     monitors: BTreeSet<String>,
     pub buffer: Vec<Value>,
-    /// The buffered wake began while a monitor ran.
-    monitor_event: bool,
     /// Finished work a wake has yet to name: task, its report, the user turn.
     reports: Vec<(String, Report, u64)>,
     /// Tasks as last listed: Claude can drop one before saying it finished.
@@ -474,34 +472,11 @@ impl BackgroundState {
             .filter_map(|frame| frame["summary"].as_str())
             .rfind(|summary| !summary.is_empty())
             .map(str::to_string);
-        let mut reports: Vec<Report> = std::mem::take(&mut self.reports)
+        let reports: Vec<Report> = std::mem::take(&mut self.reports)
             .into_iter()
             .map(|(_, report, _)| report)
             .collect();
-        // A recorded report names finished work, which outranks Monitor progress.
-        if std::mem::take(&mut self.monitor_event) && reports.is_empty() && self.answers_a_task() {
-            reports.push(Report {
-                work: Work::Monitor,
-                label: None,
-                outcome: "updated",
-            });
-        }
         (detail, notification(&reports))
-    }
-
-    /// Whether the buffered wake's result, once known, is a task notice's.
-    fn answers_a_task(&self) -> bool {
-        self.buffer
-            .iter()
-            .skip_while(|frame| !is_subtype(frame, "init"))
-            .filter(|frame| frame["type"] == "result")
-            .find(|frame| {
-                // A session task's empty result ends no turn.
-                frame["origin"]["kind"] != "task-notification"
-                    || frame["num_turns"] != 0
-                    || frame["result"] != ""
-            })
-            .is_none_or(|frame| frame["origin"]["kind"] == "task-notification")
     }
 
     /// Whether a notification for this task opens a wake of the root agent.
@@ -527,9 +502,6 @@ impl BackgroundState {
             || matches!(kind, "assistant" | "user" | "result" | "rate_limit_event");
         if !evidence {
             return;
-        }
-        if turn_start && !self.buffer.iter().any(|entry| is_subtype(entry, "init")) {
-            self.monitor_event = self.monitors.iter().any(|id| self.in_roster(id));
         }
         self.buffer.push(frame.clone());
         if opaque_notification {

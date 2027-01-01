@@ -60,11 +60,7 @@ async function see(kind: Kind) {
       title: "p1",
       workspaceRoot: project,
     });
-    for (const [index, text] of [
-      "leave a command running",
-      "leave a helper working",
-      "lose a command",
-    ].entries()) {
+    for (const [index, text] of ["leave a command running", "leave a helper working"].entries()) {
       const threadId = `wake${index}`;
       await call("orchestration.dispatchCommand", {
         type: "thread.create",
@@ -94,12 +90,7 @@ async function see(kind: Kind) {
       let thread: Thread;
       for (const deadline = Date.now() + 25_000; ; await sleep(200)) {
         thread = (await call("orchestration.getThreadProjection", { threadId })) as Thread;
-        // Nothing wakes Codex for a lost command, so its row closing is the sign.
-        const settled =
-          text === "lose a command"
-            ? thread.turnItems.some((item) => item.status === "cancelled")
-            : thread.runs[1]?.status === "completed";
-        if (settled || Date.now() > deadline) break;
+        if (thread.runs[1]?.status === "completed" || Date.now() > deadline) break;
       }
       steps.push([`${text}: runs`, thread.runs.map((entry) => entry.status)]);
       steps.push([
