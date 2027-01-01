@@ -216,15 +216,6 @@ impl RunExecution {
         ) else {
             return Err(not_supported("a run without its execution records"));
         };
-        // The host stops a turn an earlier run abandoned before starting here.
-        let turns = state.rows(thread_id, Table::ProviderTurns)?;
-        if turns.iter().any(|turn| {
-            text(turn, "providerThreadId") == text(run, "providerThreadId")
-                && text(turn, "runAttemptId") != text(run, "activeAttemptId")
-                && matches!(text(turn, "status"), "pending" | "running")
-        }) {
-            return Err(not_supported("recovering an abandoned provider turn"));
-        }
         let loaded = start.provider_thread.unwrap_or(stored);
         let scope_id = text(root_node, "checkpointScopeId").to_string();
         let instance_id = text(run, "providerInstanceId").to_string();

@@ -1177,6 +1177,65 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         detail: `Could not ${doing}: ${cause.message}`,
       });
 
+  /** When the checkpoint's commit was made, to tell what was written since. */
+  const checkpointMadeAt = (operation: string, cwd: string, commitOid: string) =>
+    execute({
+      operation,
+      cwd,
+      args: ["-c", "log.showSignature=false", "log", "--no-walk", "--format=%ct", commitOid],
+    }).pipe(Effect.map((result) => Number(result.stdout.trim()) * 1_000));
+
+  /**
+   * Which of `entries` were not written since the checkpoint and read to Git as it holds them. A
+   * restore would still rewrite their line endings, though no turn touched them.
+   */
+  const listUntouched = Effect.fnUntraced(function* (
+    operation: string,
+    cwd: string,
+    commitOid: string,
+    entries: ReadonlyArray<string>,
+  ) {
+    if (entries.length === 0) return [];
+    const since = yield* checkpointMadeAt(operation, cwd, commitOid);
+    const older = yield* Effect.filter(
+      // `--stdin-paths` reads a line as a quoted or a plain path.
+      [...new Set(entries)].filter((entry) => !/^"|\n/.test(entry)),
+      (entry) =>
+        fileSystem.stat(path.join(cwd, entry)).pipe(
+          Effect.map(
+            (info) =>
+              info.type === "File" && Option.exists(info.mtime, (at) => at.getTime() < since),
+          ),
+          Effect.orElseSucceed(() => false),
+        ),
+      { concurrency: 32 },
+    );
+    if (older.length === 0) return [];
+    const git = (args: ReadonlyArray<string>, stdin?: string) =>
+      execute({
+        operation,
+        cwd,
+        args: [...longPaths, "-c", "core.safecrlf=false", ...args],
+        maxOutputBytes: WORKSPACE_FILES_MAX_OUTPUT_BYTES,
+        ...(stdin === undefined ? {} : { stdin }),
+      });
+    const held = new Map<string, string>();
+    const tree = yield* git(["ls-tree", "-r", "-z", commitOid]);
+    for (const line of splitNullSeparatedGitStdoutPaths(tree)) {
+      const tab = line.indexOf("\t");
+      held.set(line.slice(tab + 1), line.slice(0, tab).split(" ")[2] ?? "");
+    }
+    const snapshotted = older.filter((entry) => held.has(entry));
+    if (snapshotted.length === 0) return [];
+    // `hash-object` applies the path's line-ending rules and filters, as capture did.
+    const hashed = yield* git(
+      ["hash-object", "--stdin-paths"],
+      snapshotted.map((entry) => `${entry}\n`).join(""),
+    );
+    const oids = hashed.stdout.split("\n");
+    return snapshotted.filter((entry, index) => held.get(entry) === oids[index]);
+  });
+
   /**
    * Git for Windows goes through a junction: restore writes, and clean deletes, the files it
    * points at. Removes the links made since the checkpoint among the folders of `entries`.
@@ -1202,14 +1261,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         Effect.orElseSucceed(() => Option.none<Date>()),
       );
       if (Option.isNone(made)) continue;
-      if (since === undefined) {
-        const captured = yield* execute({
-          operation,
-          cwd,
-          args: ["-c", "log.showSignature=false", "log", "--no-walk", "--format=%ct", commitOid],
-        });
-        since = Number(captured.stdout.trim()) * 1_000;
-      }
+      since ??= yield* checkpointMadeAt(operation, cwd, commitOid);
       if (made.value.getTime() >= since) {
         yield* fileSystem
           .remove(full)
@@ -3076,6 +3128,16 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         Effect.map((commit) => commit !== null),
       ),
 
+    isIndexLocked: Effect.fn("GitVcsDriver.checkpoints.isIndexLocked")(function* (cwd) {
+      const located = yield* execute({
+        operation: "GitVcsDriver.checkpoints.isIndexLocked",
+        cwd,
+        args: ["rev-parse", "--git-path", "index"],
+      });
+      const lock = `${path.resolve(cwd, located.stdout.replace(/\n$/, ""))}.lock`;
+      return yield* fileSystem.exists(lock).pipe(Effect.orElseSucceed(() => false));
+    }),
+
     copyCheckpointRef: Effect.fn("GitVcsDriver.checkpoints.copyCheckpointRef")(function* (input) {
       const commit = yield* resolveCheckpointCommit(input.cwd, input.fromCheckpointRef);
       if (commit === null || (yield* listSubmodules(input.cwd)).length > 0) return false;
@@ -3267,14 +3329,25 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         (yield* listPaths([...others, "--ignored", "--directory"], scope)).map(fold),
       );
       // So is a file the snapshot's rules ignored and something staged since: restore would
-      // delete it as a file the snapshot lacks.
+      // delete it as a file the snapshot lacks. A file nobody wrote since stays as it is too.
       const stagedSince = yield* listIgnoredByCheckpoint(
         operation,
         input.cwd,
         commitOid,
-        yield* listPaths([...changed, "--cached", "--diff-filter=A", commitOid], scope),
+        yield* listPaths(
+          [...changed, "--cached", "--ita-visible-in-index", "--diff-filter=A", commitOid],
+          scope,
+        ),
       );
-      for (const entry of stagedSince) ignored.add(fold(entry));
+      const leftAlone = [
+        ...stagedSince,
+        ...(yield* listUntouched(operation, input.cwd, commitOid, [
+          ...(yield* listPaths(others, scope)),
+          ...(yield* listPaths(["ls-files", "--modified", "-z"], scope)),
+          ...(yield* listPaths([...changed, "--cached"], scope)),
+        ])),
+      ];
+      for (const entry of leftAlone) ignored.add(fold(entry));
       // Every folder that holds an ignored path.
       const holders = new Set<string>();
       for (const entry of ignored) {
@@ -3292,8 +3365,8 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         return false;
       };
       // Checkpoint paths that would be written over an ignored file, or replace its folder, and
-      // the staged files left alone above.
-      const clashes: Array<string> = stagedSince.map((entry) => `:(exclude,literal)${entry}`);
+      // the files left alone above.
+      const clashes: Array<string> = leftAlone.map((entry) => `:(exclude,literal)${entry}`);
       if (ignored.size > 0) {
         for (const entry of yield* listPaths(
           ["ls-tree", "-r", "--name-only", "-z", commitOid],

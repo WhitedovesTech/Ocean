@@ -17,7 +17,7 @@ pub mod worktrees;
 
 pub use checkpoint::{
     CaptureOptions, CaptureOutcome, RestoreOutcome, SavedIndex, capture_checkpoint,
-    diff_checkpoints, list_checkpoint_refs, populated_submodules, resolve_checkpoint_commit,
+    diff_checkpoints, list_checkpoint_refs, index_locked, populated_submodules, resolve_checkpoint_commit,
     restore_checkpoint, restore_checkpoint_with_excludes, save_index, validate_checkpoint_ref,
 };
 pub use ops::{

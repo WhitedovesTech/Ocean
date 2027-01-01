@@ -48,8 +48,6 @@ const LACKING = new Set([
   "serverInstallation",
   "serverResolvedCommandContext",
   "textGeneratorUpdates",
-  "threadAutoSettlement",
-  "threadAutoSettlementScope",
   "threadForceStop",
   "threadHandoffBlocked",
   "threadImport",

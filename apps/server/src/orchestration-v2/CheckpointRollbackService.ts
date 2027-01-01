@@ -489,6 +489,9 @@ export const layer: Layer.Layer<
           (turn.runAttemptId === null || !rolledBackAttemptIds.has(turn.runAttemptId)),
       );
 
+      // Asked first: history cut from the provider does not come back if the files cannot.
+      if (restoreFiles) yield* checkpoints.verifyRestorable({ targets: restoreTargets });
+
       // A first prompt stopped before the provider started left no native conversation to rewind.
       const providerNeverStarted =
         providerThread.nativeThreadRef?.nativeId == null && providerThreadTurns.length === 0;

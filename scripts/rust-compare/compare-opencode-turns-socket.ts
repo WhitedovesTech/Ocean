@@ -10,6 +10,7 @@
 import * as NodeAssert from "node:assert/strict";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import * as NodeSqlite from "node:sqlite";
 
 import { type Json, type Kind, openWorkspace } from "./socket-servers.ts";
 
@@ -655,6 +656,42 @@ async function see(kind: Kind) {
         .map((line) => JSON.parse(line) as unknown),
     ]);
 
+    // A finished run can leave its turn stored as running; Node starts the
+    // next message anyway.
+    await dispatch({
+      type: "thread.create",
+      commandId: "create-left",
+      threadId: "left",
+      projectId: "p1",
+      title: "made up",
+      modelSelection: { instanceId: "chat", model: "openai/gpt-9" },
+      runtimeMode: "approval-required",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const left = async () =>
+      (await call("orchestration.getThreadProjection", { threadId: "left" })) as Thread;
+    const leftRuns = async (runs: number) => {
+      for (const deadline = Date.now() + 30_000; Date.now() < deadline; await sleep(200)) {
+        const now = await left();
+        if (now.runs.length >= runs && SETTLED.includes(now.runs.at(-1)!.status)) break;
+      }
+      await sleep(3_000);
+      return (await left()).runs.map((run) => run.status);
+    };
+    await send("hello", { threadId: "left" });
+    await leftRuns(1);
+    const database = new NodeSqlite.DatabaseSync(NodePath.join(state, "statev2.sqlite"));
+    database.exec(`PRAGMA busy_timeout = 5000;
+      UPDATE orchestration_v2_projection_provider_turns
+      SET status = 'running', payload_json = json_set(payload_json, '$.status', 'running')
+      WHERE thread_id = 'left'`);
+    database.close();
+    await send("hello again", { threadId: "left" });
+    steps.push(["a message after a run that left its turn running", await leftRuns(2)]);
     socket.close();
   } catch (error) {
     // Both lists are still compared, up to where this one stopped.
