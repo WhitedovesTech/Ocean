@@ -1,6 +1,7 @@
 // Client-supplied worktrees count only under managed folders or when Git lists them for the project.
 import * as HostProcess from "@ocean/shared/HostProcess";
 import * as NodeSqliteClient from "@ocean/shared/nodeSqliteClient";
+import { isNetworkPath } from "@ocean/shared/path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -13,7 +14,9 @@ import * as ServerConfig from "../config.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import { expandHomePath } from "@ocean/provider-core/server/pathExpansion";
 import { isFilesystemRoot, managedWorktreesDirectories } from "../worktreesDirectory.ts";
+import * as WorkspacePaths from "./WorkspacePaths.ts";
 
 export class UnknownWorkspaceError extends Schema.TaggedError<UnknownWorkspaceError>()(
   "UnknownWorkspaceError",
@@ -43,6 +46,14 @@ export class KnownWorkspaces extends Context.Service<
     readonly contains: (realPath: string) => Effect.Effect<boolean>;
     /** Fails unless `cwd` exists and resolves inside a known workspace. */
     readonly assertContains: (cwd: string) => Effect.Effect<void, UnknownWorkspaceError>;
+    /**
+     * Fails for a folder that must not be listed or searched: the server's own
+     * state folder, or a network share nothing registered. Reports it as
+     * missing, and does not touch such a share.
+     */
+    readonly assertSearchable: (
+      cwd: string,
+    ) => Effect.Effect<void, WorkspacePaths.WorkspaceRootNotExistsError>;
   }
 >()("@ocean/server/workspace/KnownWorkspaces") {}
 
@@ -151,7 +162,46 @@ export const make = Effect.gen(function* () {
     if (!(yield* contains(realCwd))) return yield* new UnknownWorkspaceError({ cwd });
   });
 
-  return KnownWorkspaces.of({ contains, assertContains });
+  const registeredByName = Effect.fnUntraced(function* (folder: string) {
+    const projects = yield* projectStore.listShells().pipe(Effect.orElseSucceed(() => []));
+    const threads = yield* sql<{ readonly worktreePath: string | null }>`
+      SELECT DISTINCT
+        CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.worktreePath') END AS "worktreePath"
+      FROM orchestration_v2_projection_threads
+      WHERE deleted_at IS NULL
+    `.pipe(
+      NodeSqliteClient.readOnly,
+      Effect.orElseSucceed(() => []),
+    );
+    return [
+      ...projects.map((project) => project.workspaceRoot),
+      ...projects.flatMap((project) => (project.trackedFolders ?? []).map((entry) => entry.path)),
+      ...threads.flatMap((thread) => (thread.worktreePath ? [thread.worktreePath] : [])),
+    ].some((root) => isWithinRoot(path, folder, path.resolve(root)));
+  });
+
+  const assertSearchable: KnownWorkspaces["Service"]["assertSearchable"] = Effect.fn(
+    "KnownWorkspaces.assertSearchable",
+  )(function* (cwd) {
+    const expanded = expandHomePath(cwd.trim(), yield* HostProcess.HomeDirectory);
+    const folder = path.resolve(expanded);
+    const refused = new WorkspacePaths.WorkspaceRootNotExistsError({
+      workspaceRoot: cwd,
+      normalizedWorkspaceRoot: folder,
+    });
+    if (isNetworkPath(expanded)) {
+      if (!(yield* registeredByName(folder))) return yield* refused;
+      return;
+    }
+    const realPath = (value: string) =>
+      fileSystem.realPath(value).pipe(Effect.orElseSucceed(() => null));
+    const [real, stateDir] = yield* Effect.all([realPath(folder), realPath(config.stateDir)]);
+    if (real !== null && stateDir !== null && isWithinRoot(path, real, stateDir)) {
+      return yield* refused;
+    }
+  });
+
+  return KnownWorkspaces.of({ contains, assertContains, assertSearchable });
 });
 
 export const layer = Layer.effect(KnownWorkspaces, make);

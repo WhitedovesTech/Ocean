@@ -1,3 +1,7 @@
+import {
+  canUseSourceControlHost,
+  offeredSourceControlHosts,
+} from "@ocean/client-runtime/state/provider-drivers";
 import { thrownErrorMessage } from "@ocean/client-runtime/errors";
 import { sourceControlInstallHintText } from "@ocean/client-runtime/contract-labels";
 import { mSource, msg, T, useGT, useMessages, Var, select } from "gt-react";
@@ -1038,9 +1042,14 @@ function CheckoutGitActionsControl({
   const canOperateThread = useEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope);
   const configAtom = serverEnvironment.configValueAtom(activeEnvironmentId);
   const availableEditors = useAtomValue(configAtom, (config) => config?.availableEditors);
-  const offeredSourceControlProviders = useAtomValue(
+  const chosenSourceControlProviders = useAtomValue(
     configAtom,
     (config) => config?.settings.offeredSourceControlProviders,
+  );
+  const capabilities = useAtomValue(configAtom, (config) => config?.environment.capabilities);
+  const offeredSourceControlProviders = offeredSourceControlHosts(
+    chosenSourceControlProviders,
+    capabilities,
   );
   const openInPreferredEditor = useOpenInPreferredEditor(
     activeEnvironmentId,
@@ -1189,19 +1198,30 @@ function CheckoutGitActionsControl({
   );
   const isDefaultRef = gitStatusForActions?.isDefaultRef ?? false;
 
+  // Plain Git works against any host; its pull requests may not.
+  const hostKind = gitStatus?.sourceControlProvider?.kind;
+  const hostUnread =
+    hostKind !== undefined &&
+    hostKind !== "unknown" &&
+    !canUseSourceControlHost(capabilities, hostKind);
+  const unreadHostReason = gt`Pull requests and issues on this host need the classic server.`;
   const gitActionMenuItems = buildMenuItems(
     gitStatusForActions,
     isGitActionRunning,
     hasPrimaryRemote,
     messages,
-  );
-  const quickAction = resolveQuickAction(
+  ).map((item) => (hostUnread && item.id === "pr" ? { ...item, disabled: true } : item));
+  const resolvedQuickAction = resolveQuickAction(
     gitStatusForActions,
     isGitActionRunning,
     isDefaultRef,
     hasPrimaryRemote,
     messages,
   );
+  const quickAction =
+    hostUnread && resolvedQuickAction.action?.endsWith("pr")
+      ? { ...resolvedQuickAction, disabled: true, hint: unreadHostReason }
+      : resolvedQuickAction;
   const quickActionDisabledReason = !canWriteSourceControl
     ? gt`This connection cannot change source control.`
     : quickAction.disabled
@@ -1565,15 +1585,18 @@ function CheckoutGitActionsControl({
   const gitItems = (
     <>
       {gitActionMenuItems.map((item) => {
-        const disabledReason = getMenuActionDisabledReason(
-          {
-            item,
-            gitStatus: gitStatusForActions,
-            isBusy: isGitActionRunning,
-            hasPrimaryRemote,
-          },
-          messages,
-        );
+        const disabledReason =
+          hostUnread && item.id === "pr"
+            ? unreadHostReason
+            : getMenuActionDisabledReason(
+                {
+                  item,
+                  gitStatus: gitStatusForActions,
+                  isBusy: isGitActionRunning,
+                  hasPrimaryRemote,
+                },
+                messages,
+              );
         if (item.disabled && disabledReason) {
           return (
             <Popover key={`${item.id}-${item.label}`}>
