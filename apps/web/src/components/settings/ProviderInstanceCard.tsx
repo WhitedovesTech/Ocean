@@ -1,4 +1,7 @@
+import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@ocean/client-runtime/errors";
+import { canRunProviderDriver } from "@ocean/client-runtime/state/provider-drivers";
+import { Atom } from "effect/reactivity";
 import { Spinner } from "~/components/ui/spinner";
 
 import {
@@ -32,6 +35,7 @@ import {
   type SecretReference,
   type ServerProvider,
   type ServerProviderModel,
+  type ServerConfig,
 } from "@ocean/contracts";
 
 import {
@@ -39,6 +43,7 @@ import {
   readCustomModelEntries,
   toCustomModelSetting,
 } from "@ocean/shared/model";
+import { serverEnvironment } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useStableCallback } from "../../hooks/useStableCallback";
@@ -764,6 +769,8 @@ interface ProjectOverrideControl {
   readonly onReset: () => void;
 }
 
+const NO_SERVER_CONFIG = Atom.make(null as ServerConfig | null);
+
 interface ProviderInstanceCardProps {
   readonly instanceId: ProviderInstanceId;
   readonly instance: ProviderInstanceConfig;
@@ -876,9 +883,17 @@ export function ProviderInstanceCard({
   const compatibility = enabled ? liveProvider?.compatibilityAdvisory : undefined;
   const statusKey = enabled ? getProviderStatusKey(effectiveProvider) : "disabled";
   const statusStyle = PROVIDER_STATUS_STYLES[statusKey];
-  const summary = enabled
-    ? getProviderSummary(effectiveProvider, m)
-    : { headline: gt({ context: "provider status" })`Disabled`, detail: null };
+  const capabilities = useAtomValue(
+    environmentId ? serverEnvironment.configValueAtom(environmentId) : NO_SERVER_CONFIG,
+  )?.environment.capabilities;
+  const summary = !canRunProviderDriver(capabilities, instance.driver)
+    ? {
+        headline: gt({ context: "provider status" })`Not available`,
+        detail: gt`The new server cannot run this agent. Switch to the classic server in Settings, About.`,
+      }
+    : enabled
+      ? getProviderSummary(effectiveProvider, m)
+      : { headline: gt({ context: "provider status" })`Disabled`, detail: null };
   const authEmail = liveProvider?.auth.email?.trim();
   const isAuthenticated = enabled && liveProvider?.auth.status === "authenticated";
   const authLabel =

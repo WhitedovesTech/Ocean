@@ -228,6 +228,8 @@ const runUsage = Effect.fn("cli.usage")(
                           Object.entries(snapshot.settings.usageLimitSources).every(
                             ([id, source]) =>
                               !source.enabled ||
+                              // The server ignores a saved "cliproxy" source.
+                              source.kind === "cliproxy" ||
                               snapshot.usageLimitSources?.some((value) => value.id === id),
                           ))),
                   ),

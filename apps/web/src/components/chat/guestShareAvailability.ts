@@ -16,6 +16,7 @@ export const canShareWithGuestAtom = Atom.family((environmentId: EnvironmentId) 
     return (
       get(serverEnvironment.createGuestShare.permissionAtom(environmentId)) &&
       serverConfig?.settings.guestSharingEnabled === true &&
+      serverConfig.environment.capabilities.guestLinks !== false &&
       managedCapabilityDenial(serverConfig.managedPolicy, "connect") === undefined
     );
   }).pipe(Atom.withLabel(`guest-share:available:${environmentId}`)),

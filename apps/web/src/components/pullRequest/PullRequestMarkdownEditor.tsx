@@ -53,7 +53,7 @@ export function PullRequestMarkdownEditor({
   const [seed, setSeed] = useState(value);
   if (seed !== value) {
     setSeed(value);
-    setDraft(value);
+    if (draft === seed) setDraft(value);
   }
   const empty = draft.trim().length === 0;
   const saveDisabled = !canWriteSourceControl || saving || (empty && !allowEmpty);
