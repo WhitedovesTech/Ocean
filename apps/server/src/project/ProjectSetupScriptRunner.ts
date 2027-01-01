@@ -253,7 +253,11 @@ function wrapCommandForCompletion(
         // Parse the script at run time: a syntax error or a throw would otherwise drop the sentinel.
         // Only the script itself sees its `$?`: record it at the end of its last block, inside a named block's braces.
         // A native success leaves `$LASTEXITCODE` at 0 through a later cmdlet failure, so a zero code defers to `$?`.
-        "try { $__oceana = [scriptblock]::Create($__oceans).Ast; $__oceane = @($__oceana.EndBlock, $__oceana.ProcessBlock, $__oceana.BeginBlock) | Where-Object { $_ } | Select-Object -First 1; if ($__oceane) { $__oceans = $__oceans.Insert($__oceane.Extent.EndOffset - [int](-not $__oceane.Unnamed), [char]13 + '$global:__oceanok = $?' + [char]13) }; & ([scriptblock]::Create($__oceans)); $__oceanc = if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($false -eq $__oceanok) { 1 } else { 0 } } catch { $_ | Out-Host; $__oceanc = 1 }",
+        // `exit` ends this shell, so a script with one that fits a Windows command line runs in a child.
+        "try { $__oceana = [scriptblock]::Create($__oceans).Ast; $__oceane = @($__oceana.EndBlock, $__oceana.ProcessBlock, $__oceana.BeginBlock) | Where-Object { $_ } | Select-Object -First 1; if ($__oceane) { $__oceans = $__oceans.Insert($__oceane.Extent.EndOffset - [int](-not $__oceane.Unnamed), [char]13 + '$global:__oceanok = $?' + [char]13) };\r" +
+          // On macOS the terminal holds a line over 1,023 bytes until the shell reads raw. PowerShell then
+          // waits for a cursor reply and garbles the line when no viewer sends one, so keep each line shorter.
+          "$__oceanq = $__oceans -replace '[''\\u2018-\\u201b]', '$0$0'; if ($__oceanq.Length -lt 10000 -and $__oceana.Find({ $args[0] -is [System.Management.Automation.Language.ExitStatementAst] }, $true)) { & (Get-Process -Id $PID).Path -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes('$global:LASTEXITCODE = $null; try { & ([scriptblock]::Create(''' + $__oceanq + ''')) } catch { $_ | Out-Host; exit 1 }; exit $(if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($false -eq $global:__oceanok) { 1 } else { 0 })'))) } else { & ([scriptblock]::Create($__oceans)) }; $__oceanc = if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($false -eq $__oceanok) { 1 } else { 0 } } catch { $_ | Out-Host; $__oceanc = 1 }",
         `Write-Host "${sentinel}$__oceanc"`,
       ].join("; ");
     }
@@ -267,7 +271,7 @@ function wrapCommandForCompletion(
       return [
         "$env.LAST_EXIT_CODE = 0",
         "let __oceanf = try { mktemp --tmpdir-path $env.OCEAN_WORKTREE_PATH --suffix .nu .ocean-setup-XXXXXXXX } catch {|e| print -e $e.msg; null }",
-        `if $__oceanf == null { $env.LAST_EXIT_CODE = 1 } else { try { [$"rm --permanent ($__oceanf | to nuon)" "${escaped}"] | str join (char newline) | save --force --raw $__oceanf; ^$nu.current-exe --login --commands $"cd $env.OCEAN_WORKTREE_PATH; source ($__oceanf | to nuon)" } catch {|e| if $e != null and $e.exit_code? == null { print -e $e.msg }; if $env.LAST_EXIT_CODE == 0 { $env.LAST_EXIT_CODE = 1 } } }`,
+        `if $__oceanf == null { $env.LAST_EXIT_CODE = 1 } else { try { [$"rm --permanent ($__oceanf | to nuon)" "${escaped}"] | str join (char newline) | save --force --raw $__oceanf; ^$nu.current-exe --login --commands $"cd ($env.OCEAN_WORKTREE_PATH | to nuon); source ($__oceanf | to nuon)" } catch {|e| if $e != null and $e.exit_code? == null { print -e $e.msg }; if $env.LAST_EXIT_CODE == 0 { $env.LAST_EXIT_CODE = 1 } } }`,
         "let __oceanc = $env.LAST_EXIT_CODE",
         "try { if $__oceanf != null and ($__oceanf | path exists) { rm --permanent $__oceanf } } catch {|e| print -e $e.msg }",
         `print $"\\n${sentinel}($__oceanc)"`,

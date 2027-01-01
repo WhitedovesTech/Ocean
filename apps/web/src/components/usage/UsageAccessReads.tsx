@@ -7,14 +7,17 @@ export function UsageAccessReads({ driver }: { readonly driver: ProviderDriverKi
     case "claudeAgent":
       return (
         <T>
-          Reads its session history, and its sign-in to match limits to your account and ask
-          Anthropic for your reset credits.
+          Reads its session history, and the account ID Claude Code saved, to match limits to your
+          account.
         </T>
       );
-    case "opencode":
-      return <T>Reads its usage database, and its Go key to ask OpenCode for your Go limits.</T>;
     case "antigravity":
-      return <T>Reads its conversation history, and its sign-in to ask Google for your limits.</T>;
+      return (
+        <T>
+          Reads its conversation history, and hands a copy of its sign-in file, unread, to
+          Antigravity to ask Google for your limits.
+        </T>
+      );
     case "cursor":
       return <T>Asks Grok Build for your account's usage, using the API key you gave Ocean.</T>;
     default:

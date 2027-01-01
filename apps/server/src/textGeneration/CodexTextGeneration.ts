@@ -383,6 +383,9 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
           "features.codex_hooks=false",
           "--config",
           "features.hooks=false",
+          // An investigation reads text it must not trust and can read the user's files, so
+          // the ways out that their config could switch on are off. After launch args.
+          ...(investigate ? ["--config", 'web_search="disabled"', "--config", "notify=[]"] : []),
           ...(disableDaybreak ? ["--config", "daybreak=false"] : []),
           ...(serviceTier ? ["--config", `service_tier="${serviceTier}"`] : []),
           "--output-schema",

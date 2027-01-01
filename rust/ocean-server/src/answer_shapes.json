@@ -1,0 +1,4524 @@
+{
+  "IssueViewer": { "viewer": { "login": "s" } },
+  "IssueSearch": {
+    "search": {
+      "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+      "nodes": [
+        "u",
+        [
+          "a",
+          [
+            "u",
+            [
+              "u",
+              {
+                "__typename": ["l", "Issue"],
+                "number": "i",
+                "title": "s",
+                "url": "s",
+                "state": "s",
+                "stateReason": ["u", "s", null],
+                "createdAt": "s",
+                "updatedAt": "s",
+                "closedAt": ["u", "s", null],
+                "author": [
+                  "u",
+                  [
+                    "u",
+                    {
+                      "__typename": ["l", "User"],
+                      "login": "s",
+                      "avatarUrl": "s",
+                      "name": ["u", "s", null]
+                    },
+                    { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+                  ],
+                  null
+                ],
+                "assignees": {
+                  "nodes": [
+                    "u",
+                    [
+                      "a",
+                      ["u", { "login": "s", "name": ["u", "s", null], "avatarUrl": "s" }, null]
+                    ],
+                    null
+                  ]
+                },
+                "labels": [
+                  "u",
+                  { "nodes": ["u", ["a", ["u", { "name": "s", "color": "s" }, null]], null] },
+                  null
+                ],
+                "comments": { "totalCount": "i" }
+              },
+              { "__typename": ["n", "Issue"] }
+            ],
+            null
+          ]
+        ],
+        null
+      ]
+    }
+  },
+  "IssueSearchWithStatus": {
+    "search": {
+      "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+      "nodes": [
+        "u",
+        [
+          "a",
+          [
+            "u",
+            [
+              "u",
+              {
+                "__typename": ["l", "Issue"],
+                "number": "i",
+                "title": "s",
+                "url": "s",
+                "state": "s",
+                "stateReason": ["u", "s", null],
+                "createdAt": "s",
+                "updatedAt": "s",
+                "closedAt": ["u", "s", null],
+                "author": [
+                  "u",
+                  [
+                    "u",
+                    {
+                      "__typename": ["l", "User"],
+                      "login": "s",
+                      "avatarUrl": "s",
+                      "name": ["u", "s", null]
+                    },
+                    { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+                  ],
+                  null
+                ],
+                "status": [
+                  "u",
+                  {
+                    "id": "s",
+                    "name": "s",
+                    "category": { "key": "s", "state": "s", "stateReason": ["u", "s", null] }
+                  },
+                  null
+                ],
+                "assignees": {
+                  "nodes": [
+                    "u",
+                    [
+                      "a",
+                      ["u", { "login": "s", "name": ["u", "s", null], "avatarUrl": "s" }, null]
+                    ],
+                    null
+                  ]
+                },
+                "labels": [
+                  "u",
+                  { "nodes": ["u", ["a", ["u", { "name": "s", "color": "s" }, null]], null] },
+                  null
+                ],
+                "comments": { "totalCount": "i" }
+              },
+              { "__typename": ["n", "Issue"] }
+            ],
+            null
+          ]
+        ],
+        null
+      ]
+    }
+  },
+  "IssueDetail": {
+    "viewer": { "login": "s" },
+    "repository": [
+      "u",
+      {
+        "viewerPermission": ["u", "s", null],
+        "issue": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "state": "s",
+            "stateReason": ["u", "s", null],
+            "createdAt": "s",
+            "updatedAt": "s",
+            "closedAt": ["u", "s", null],
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "assignees": {
+              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                ["a", ["u", { "login": "s", "name": ["u", "s", null], "avatarUrl": "s" }, null]],
+                null
+              ]
+            },
+            "labels": [
+              "u",
+              {
+                "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+                "nodes": ["u", ["a", ["u", { "name": "s", "color": "s" }, null]], null]
+              },
+              null
+            ],
+            "body": "s",
+            "viewerCanUpdate": "b",
+            "viewerCanClose": "b",
+            "viewerCanReopen": "b",
+            "reactionGroups": [
+              "u",
+              [
+                "a",
+                {
+                  "content": "s",
+                  "viewerHasReacted": "b",
+                  "reactors": { "totalCount": "i" },
+                  "named": {
+                    "nodes": [
+                      "u",
+                      [
+                        "a",
+                        [
+                          "u",
+                          [
+                            "u",
+                            { "__typename": ["l", "User"], "login": "s" },
+                            { "__typename": ["l", "Bot"], "login": "s" },
+                            { "__typename": ["l", "Organization"], "login": "s" },
+                            { "__typename": ["l", "Mannequin"], "login": "s" },
+                            { "__typename": ["n", "User", "Bot", "Organization", "Mannequin"] }
+                          ],
+                          null
+                        ]
+                      ],
+                      null
+                    ]
+                  }
+                }
+              ],
+              null
+            ],
+            "comments": {
+              "totalCount": "i",
+              "pageInfo": { "hasPreviousPage": "b", "startCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "id": "s",
+                      "author": [
+                        "u",
+                        { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                        null
+                      ],
+                      "body": "s",
+                      "createdAt": "s",
+                      "url": "s",
+                      "reactionGroups": [
+                        "u",
+                        [
+                          "a",
+                          {
+                            "content": "s",
+                            "viewerHasReacted": "b",
+                            "reactors": { "totalCount": "i" },
+                            "named": {
+                              "nodes": [
+                                "u",
+                                [
+                                  "a",
+                                  [
+                                    "u",
+                                    [
+                                      "u",
+                                      { "__typename": ["l", "User"], "login": "s" },
+                                      { "__typename": ["l", "Bot"], "login": "s" },
+                                      { "__typename": ["l", "Organization"], "login": "s" },
+                                      { "__typename": ["l", "Mannequin"], "login": "s" },
+                                      {
+                                        "__typename": [
+                                          "n",
+                                          "User",
+                                          "Bot",
+                                          "Organization",
+                                          "Mannequin"
+                                        ]
+                                      }
+                                    ],
+                                    null
+                                  ]
+                                ],
+                                null
+                              ]
+                            }
+                          }
+                        ],
+                        null
+                      ]
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            },
+            "closedByPullRequestsReferences": [
+              "u",
+              {
+                "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "number": "i",
+                        "title": "s",
+                        "url": "s",
+                        "state": "s",
+                        "isDraft": "b",
+                        "repository": { "nameWithOwner": "s" }
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ]
+              },
+              null
+            ],
+            "timelineItems": {
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    [
+                      "u",
+                      {
+                        "__typename": ["l", "ClosedEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ]
+                      },
+                      {
+                        "__typename": ["l", "ReopenedEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ]
+                      },
+                      {
+                        "__typename": ["l", "LabeledEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ],
+                        "label": { "name": "s" }
+                      },
+                      {
+                        "__typename": ["l", "UnlabeledEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ],
+                        "label": { "name": "s" }
+                      },
+                      {
+                        "__typename": ["l", "AssignedEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ],
+                        "assignee": [
+                          "u",
+                          [
+                            "u",
+                            { "__typename": ["l", "User"], "login": "s", "name": ["u", "s", null] },
+                            { "__typename": ["l", "Bot"], "login": "s" },
+                            { "__typename": ["n", "User", "Bot"] }
+                          ],
+                          null
+                        ]
+                      },
+                      {
+                        "__typename": ["l", "UnassignedEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ],
+                        "assignee": [
+                          "u",
+                          [
+                            "u",
+                            { "__typename": ["l", "User"], "login": "s", "name": ["u", "s", null] },
+                            { "__typename": ["l", "Bot"], "login": "s" },
+                            { "__typename": ["n", "User", "Bot"] }
+                          ],
+                          null
+                        ]
+                      },
+                      {
+                        "__typename": ["l", "RenamedTitleEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ],
+                        "currentTitle": "s"
+                      },
+                      {
+                        "__typename": ["l", "CrossReferencedEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ],
+                        "source": [
+                          "u",
+                          {
+                            "__typename": ["l", "PullRequest"],
+                            "number": "i",
+                            "title": "s",
+                            "url": "s",
+                            "state": "s",
+                            "isDraft": "b",
+                            "repository": { "nameWithOwner": "s" }
+                          },
+                          {
+                            "__typename": ["l", "Issue"],
+                            "number": "i",
+                            "url": "s",
+                            "repository": { "nameWithOwner": "s" }
+                          },
+                          { "__typename": ["n", "PullRequest", "Issue"] }
+                        ]
+                      },
+                      {
+                        "__typename": [
+                          "n",
+                          "ClosedEvent",
+                          "ReopenedEvent",
+                          "LabeledEvent",
+                          "UnlabeledEvent",
+                          "AssignedEvent",
+                          "UnassignedEvent",
+                          "RenamedTitleEvent",
+                          "CrossReferencedEvent"
+                        ]
+                      }
+                    ],
+                    null
+                  ]
+                ],
+                null
+              ]
+            }
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "IssueDetailWithStatus": {
+    "viewer": { "login": "s" },
+    "repository": [
+      "u",
+      {
+        "viewerPermission": ["u", "s", null],
+        "planningStatuses": [
+          "u",
+          {
+            "nodes": [
+              "u",
+              [
+                "a",
+                [
+                  "u",
+                  {
+                    "id": "s",
+                    "name": "s",
+                    "category": { "key": "s", "state": "s", "stateReason": ["u", "s", null] }
+                  },
+                  null
+                ]
+              ],
+              null
+            ]
+          },
+          null
+        ],
+        "issue": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "state": "s",
+            "stateReason": ["u", "s", null],
+            "createdAt": "s",
+            "updatedAt": "s",
+            "closedAt": ["u", "s", null],
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "assignees": {
+              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                ["a", ["u", { "login": "s", "name": ["u", "s", null], "avatarUrl": "s" }, null]],
+                null
+              ]
+            },
+            "labels": [
+              "u",
+              {
+                "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+                "nodes": ["u", ["a", ["u", { "name": "s", "color": "s" }, null]], null]
+              },
+              null
+            ],
+            "body": "s",
+            "viewerCanUpdate": "b",
+            "viewerCanClose": "b",
+            "viewerCanReopen": "b",
+            "reactionGroups": [
+              "u",
+              [
+                "a",
+                {
+                  "content": "s",
+                  "viewerHasReacted": "b",
+                  "reactors": { "totalCount": "i" },
+                  "named": {
+                    "nodes": [
+                      "u",
+                      [
+                        "a",
+                        [
+                          "u",
+                          [
+                            "u",
+                            { "__typename": ["l", "User"], "login": "s" },
+                            { "__typename": ["l", "Bot"], "login": "s" },
+                            { "__typename": ["l", "Organization"], "login": "s" },
+                            { "__typename": ["l", "Mannequin"], "login": "s" },
+                            { "__typename": ["n", "User", "Bot", "Organization", "Mannequin"] }
+                          ],
+                          null
+                        ]
+                      ],
+                      null
+                    ]
+                  }
+                }
+              ],
+              null
+            ],
+            "comments": {
+              "totalCount": "i",
+              "pageInfo": { "hasPreviousPage": "b", "startCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "id": "s",
+                      "author": [
+                        "u",
+                        { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                        null
+                      ],
+                      "body": "s",
+                      "createdAt": "s",
+                      "url": "s",
+                      "reactionGroups": [
+                        "u",
+                        [
+                          "a",
+                          {
+                            "content": "s",
+                            "viewerHasReacted": "b",
+                            "reactors": { "totalCount": "i" },
+                            "named": {
+                              "nodes": [
+                                "u",
+                                [
+                                  "a",
+                                  [
+                                    "u",
+                                    [
+                                      "u",
+                                      { "__typename": ["l", "User"], "login": "s" },
+                                      { "__typename": ["l", "Bot"], "login": "s" },
+                                      { "__typename": ["l", "Organization"], "login": "s" },
+                                      { "__typename": ["l", "Mannequin"], "login": "s" },
+                                      {
+                                        "__typename": [
+                                          "n",
+                                          "User",
+                                          "Bot",
+                                          "Organization",
+                                          "Mannequin"
+                                        ]
+                                      }
+                                    ],
+                                    null
+                                  ]
+                                ],
+                                null
+                              ]
+                            }
+                          }
+                        ],
+                        null
+                      ]
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            },
+            "closedByPullRequestsReferences": [
+              "u",
+              {
+                "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "number": "i",
+                        "title": "s",
+                        "url": "s",
+                        "state": "s",
+                        "isDraft": "b",
+                        "repository": { "nameWithOwner": "s" }
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ]
+              },
+              null
+            ],
+            "timelineItems": {
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    [
+                      "u",
+                      {
+                        "__typename": ["l", "ClosedEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ]
+                      },
+                      {
+                        "__typename": ["l", "ReopenedEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ]
+                      },
+                      {
+                        "__typename": ["l", "LabeledEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ],
+                        "label": { "name": "s" }
+                      },
+                      {
+                        "__typename": ["l", "UnlabeledEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ],
+                        "label": { "name": "s" }
+                      },
+                      {
+                        "__typename": ["l", "AssignedEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ],
+                        "assignee": [
+                          "u",
+                          [
+                            "u",
+                            { "__typename": ["l", "User"], "login": "s", "name": ["u", "s", null] },
+                            { "__typename": ["l", "Bot"], "login": "s" },
+                            { "__typename": ["n", "User", "Bot"] }
+                          ],
+                          null
+                        ]
+                      },
+                      {
+                        "__typename": ["l", "UnassignedEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ],
+                        "assignee": [
+                          "u",
+                          [
+                            "u",
+                            { "__typename": ["l", "User"], "login": "s", "name": ["u", "s", null] },
+                            { "__typename": ["l", "Bot"], "login": "s" },
+                            { "__typename": ["n", "User", "Bot"] }
+                          ],
+                          null
+                        ]
+                      },
+                      {
+                        "__typename": ["l", "RenamedTitleEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ],
+                        "currentTitle": "s"
+                      },
+                      {
+                        "__typename": ["l", "CrossReferencedEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "actor": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ],
+                        "source": [
+                          "u",
+                          {
+                            "__typename": ["l", "PullRequest"],
+                            "number": "i",
+                            "title": "s",
+                            "url": "s",
+                            "state": "s",
+                            "isDraft": "b",
+                            "repository": { "nameWithOwner": "s" }
+                          },
+                          {
+                            "__typename": ["l", "Issue"],
+                            "number": "i",
+                            "url": "s",
+                            "repository": { "nameWithOwner": "s" }
+                          },
+                          { "__typename": ["n", "PullRequest", "Issue"] }
+                        ]
+                      },
+                      {
+                        "__typename": [
+                          "n",
+                          "ClosedEvent",
+                          "ReopenedEvent",
+                          "LabeledEvent",
+                          "UnlabeledEvent",
+                          "AssignedEvent",
+                          "UnassignedEvent",
+                          "RenamedTitleEvent",
+                          "CrossReferencedEvent"
+                        ]
+                      }
+                    ],
+                    null
+                  ]
+                ],
+                null
+              ]
+            },
+            "viewerCanSetStatus": "b",
+            "status": [
+              "u",
+              {
+                "id": "s",
+                "name": "s",
+                "category": { "key": "s", "state": "s", "stateReason": ["u", "s", null] }
+              },
+              null
+            ]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "IssueLinkMetadata": {
+    "repository": ["u", { "issue": ["u", { "number": "i", "title": "s", "url": "s" }, null] }, null]
+  },
+  "IssueCollections": {
+    "repository": [
+      "u",
+      {
+        "issue": [
+          "u",
+          {
+            "labels?": [
+              "u",
+              {
+                "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+                "nodes": ["u", ["a", ["u", { "name": "s", "color": "s" }, null]], null]
+              },
+              null
+            ],
+            "assignees?": {
+              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                ["a", ["u", { "login": "s", "name": ["u", "s", null], "avatarUrl": "s" }, null]],
+                null
+              ]
+            },
+            "closedByPullRequestsReferences?": [
+              "u",
+              {
+                "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "number": "i",
+                        "title": "s",
+                        "url": "s",
+                        "state": "s",
+                        "isDraft": "b",
+                        "repository": { "nameWithOwner": "s" }
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ]
+              },
+              null
+            ]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "IssueComments": {
+    "viewer": { "login": "s" },
+    "repository": [
+      "u",
+      {
+        "issue": [
+          "u",
+          {
+            "comments": {
+              "pageInfo": { "hasPreviousPage": "b", "startCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "id": "s",
+                      "author": [
+                        "u",
+                        { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                        null
+                      ],
+                      "body": "s",
+                      "createdAt": "s",
+                      "url": "s",
+                      "reactionGroups": [
+                        "u",
+                        [
+                          "a",
+                          {
+                            "content": "s",
+                            "viewerHasReacted": "b",
+                            "reactors": { "totalCount": "i" },
+                            "named": {
+                              "nodes": [
+                                "u",
+                                [
+                                  "a",
+                                  [
+                                    "u",
+                                    [
+                                      "u",
+                                      { "__typename": ["l", "User"], "login": "s" },
+                                      { "__typename": ["l", "Bot"], "login": "s" },
+                                      { "__typename": ["l", "Organization"], "login": "s" },
+                                      { "__typename": ["l", "Mannequin"], "login": "s" },
+                                      {
+                                        "__typename": [
+                                          "n",
+                                          "User",
+                                          "Bot",
+                                          "Organization",
+                                          "Mannequin"
+                                        ]
+                                      }
+                                    ],
+                                    null
+                                  ]
+                                ],
+                                null
+                              ]
+                            }
+                          }
+                        ],
+                        null
+                      ]
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            }
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "IssueNodeId": {
+    "repository": [
+      "u",
+      { "issue": ["u", { "id": "s", "state": "s", "stateReason": ["u", "s", null] }, null] },
+      null
+    ]
+  },
+  "IssueStatuses": {
+    "repository": [
+      "u",
+      {
+        "planningStatuses": [
+          "u",
+          {
+            "nodes": [
+              "u",
+              [
+                "a",
+                [
+                  "u",
+                  {
+                    "id": "s",
+                    "name": "s",
+                    "category": { "key": "s", "state": "s", "stateReason": ["u", "s", null] }
+                  },
+                  null
+                ]
+              ],
+              null
+            ]
+          },
+          null
+        ],
+        "issue": [
+          "u",
+          {
+            "viewerCanSetStatus": "b",
+            "status": [
+              "u",
+              {
+                "id": "s",
+                "name": "s",
+                "category": { "key": "s", "state": "s", "stateReason": ["u", "s", null] }
+              },
+              null
+            ]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "SetIssueStatus": { "setIssueStatus": ["u", { "clientMutationId": ["u", "s", null] }, null] },
+  "IssueCommentScope": {
+    "repository": ["u", { "issue": ["u", { "id": "s" }, null] }, null],
+    "node": [
+      "u",
+      [
+        "u",
+        { "__typename": ["l", "IssueComment"], "issue": { "id": "s" } },
+        { "__typename": ["n", "IssueComment"] }
+      ],
+      null
+    ]
+  },
+  "IssueTemplates": {
+    "repository": [
+      "u",
+      {
+        "templateDirectory": [
+          "u",
+          [
+            "u",
+            {
+              "__typename": ["l", "Tree"],
+              "entries": [
+                "u",
+                [
+                  "a",
+                  {
+                    "name": "s",
+                    "object": [
+                      "u",
+                      [
+                        "u",
+                        {
+                          "__typename": ["l", "Blob"],
+                          "text": ["u", "s", null],
+                          "isTruncated": "b"
+                        },
+                        { "__typename": ["n", "Blob"] }
+                      ],
+                      null
+                    ]
+                  }
+                ],
+                null
+              ]
+            },
+            { "__typename": ["n", "Tree"] }
+          ],
+          null
+        ],
+        "issueTemplates": [
+          "u",
+          [
+            "a",
+            {
+              "filename": "s",
+              "name": "s",
+              "about": ["u", "s", null],
+              "title": ["u", "s", null],
+              "body": ["u", "s", null],
+              "assignees": { "nodes": ["u", ["a", ["u", { "login": "s" }, null]], null] },
+              "labels": ["u", { "nodes": ["u", ["a", ["u", { "name": "s" }, null]], null] }, null]
+            }
+          ],
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "IssueCandidates": {
+    "repository": [
+      "u",
+      {
+        "labels": [
+          "u",
+          {
+            "pageInfo": { "hasNextPage": "b" },
+            "nodes": [
+              "u",
+              ["a", ["u", { "name": "s", "color": "s", "description": ["u", "s", null] }, null]],
+              null
+            ]
+          },
+          null
+        ],
+        "assignableUsers": {
+          "pageInfo": { "hasNextPage": "b" },
+          "nodes": [
+            "u",
+            ["a", ["u", { "login": "s", "name": ["u", "s", null], "avatarUrl": "s" }, null]],
+            null
+          ]
+        }
+      },
+      null
+    ]
+  },
+  "AddReaction": { "addReaction": ["u", { "reaction": ["u", { "content": "s" }, null] }, null] },
+  "RemoveReaction": {
+    "removeReaction": ["u", { "reaction": ["u", { "content": "s" }, null] }, null]
+  },
+  "LabelCandidates": {
+    "repository": [
+      "u",
+      {
+        "labels": [
+          "u",
+          {
+            "pageInfo": { "hasNextPage": "b" },
+            "nodes": [
+              "u",
+              ["a", ["u", { "name": "s", "color": "s", "description": ["u", "s", null] }, null]],
+              null
+            ]
+          },
+          null
+        ],
+        "pullRequest": [
+          "u",
+          { "labels": ["u", { "nodes": ["u", ["a", ["u", { "name": "s" }, null]], null] }, null] },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestActivity": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "author?": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "commits?": {
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "commit": {
+                        "id": "s",
+                        "oid": "s",
+                        "messageHeadline": "s",
+                        "committedDate": "s",
+                        "parents": { "totalCount": "i" },
+                        "authors": {
+                          "nodes": [
+                            "u",
+                            [
+                              "a",
+                              [
+                                "u",
+                                {
+                                  "name": ["u", "s", null],
+                                  "avatarUrl": "s",
+                                  "user": ["u", { "login": "s" }, null]
+                                },
+                                null
+                              ]
+                            ],
+                            null
+                          ]
+                        }
+                      }
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            },
+            "comments?": {
+              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "id": "s",
+                      "body": "s",
+                      "createdAt": "s",
+                      "lastEditedAt": ["u", "s", null],
+                      "url": "s",
+                      "isMinimized": "b",
+                      "author": [
+                        "u",
+                        [
+                          "u",
+                          {
+                            "__typename": ["l", "User"],
+                            "login": "s",
+                            "avatarUrl": "s",
+                            "name": ["u", "s", null]
+                          },
+                          { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+                        ],
+                        null
+                      ]
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            },
+            "reviews?": [
+              "u",
+              {
+                "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "id": "s",
+                        "body": "s",
+                        "state": "s",
+                        "submittedAt": ["u", "s", null],
+                        "lastEditedAt": ["u", "s", null],
+                        "url": "s",
+                        "isMinimized": "b",
+                        "author": [
+                          "u",
+                          [
+                            "u",
+                            {
+                              "__typename": ["l", "User"],
+                              "login": "s",
+                              "avatarUrl": "s",
+                              "name": ["u", "s", null]
+                            },
+                            { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+                          ],
+                          null
+                        ]
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ]
+              },
+              null
+            ]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestBaseMergeRules": {
+    "repository": [
+      "u",
+      {
+        "mergeCommitAllowed": "b",
+        "squashMergeAllowed": "b",
+        "rebaseMergeAllowed": "b",
+        "ref": [
+          "u",
+          {
+            "refUpdateRule": ["u", { "requiresLinearHistory": "b" }, null],
+            "rules": [
+              "u",
+              {
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "type": "s",
+                        "parameters": [
+                          "u",
+                          [
+                            "u",
+                            {
+                              "__typename": ["l", "PullRequestParameters"],
+                              "allowedMergeMethods": ["u", ["a", "s"], null]
+                            },
+                            { "__typename": ["n", "PullRequestParameters"] }
+                          ],
+                          null
+                        ]
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ],
+                "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] }
+              },
+              null
+            ]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestCheckContexts": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "headRefOid": "s",
+            "commits": {
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "commit": {
+                        "statusCheckRollup": [
+                          "u",
+                          {
+                            "contexts": {
+                              "nodes": [
+                                "u",
+                                [
+                                  "a",
+                                  [
+                                    "u",
+                                    [
+                                      "u",
+                                      {
+                                        "__typename": ["l", "StatusContext"],
+                                        "context": "s",
+                                        "state": "s",
+                                        "targetUrl": ["u", "s", null],
+                                        "createdAt": "s",
+                                        "description": ["u", "s", null],
+                                        "isRequired?": "b"
+                                      },
+                                      {
+                                        "__typename": ["l", "CheckRun"],
+                                        "name": "s",
+                                        "status": "s",
+                                        "conclusion": ["u", "s", null],
+                                        "startedAt": ["u", "s", null],
+                                        "completedAt": ["u", "s", null],
+                                        "detailsUrl": ["u", "s", null],
+                                        "isRequired?": "b",
+                                        "checkSuite": {
+                                          "workflowRun": [
+                                            "u",
+                                            {
+                                              "event": "s",
+                                              "runNumber": "i",
+                                              "workflow": { "id": "s", "name": "s" }
+                                            },
+                                            null
+                                          ]
+                                        }
+                                      },
+                                      { "__typename": ["n", "StatusContext", "CheckRun"] }
+                                    ],
+                                    null
+                                  ]
+                                ],
+                                null
+                              ],
+                              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] }
+                            }
+                          },
+                          null
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            }
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestCommitStats": {
+    "nodes": [
+      "a",
+      [
+        "u",
+        [
+          "u",
+          {
+            "__typename": ["l", "Commit"],
+            "oid": "s",
+            "additions": "i",
+            "deletions": "i",
+            "changedFilesIfAvailable": ["u", "i", null]
+          },
+          { "__typename": ["n", "Commit"] }
+        ],
+        null
+      ]
+    ]
+  },
+  "PullRequestConversation": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "comments?": {
+              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "id": "s",
+                      "author": ["u", { "__typename": ["n"], "login": "s" }, null],
+                      "body": "s",
+                      "createdAt": "s",
+                      "lastEditedAt": ["u", "s", null],
+                      "url": "s",
+                      "isMinimized": "b"
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            },
+            "reviews?": [
+              "u",
+              {
+                "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "id": "s",
+                        "author": ["u", { "__typename": ["n"], "login": "s" }, null],
+                        "body": "s",
+                        "state": "s",
+                        "submittedAt": ["u", "s", null],
+                        "lastEditedAt": ["u", "s", null],
+                        "url": "s",
+                        "isMinimized": "b"
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ]
+              },
+              null
+            ],
+            "reviewThreads?": {
+              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "id": "s",
+                      "isResolved": "b",
+                      "isOutdated": "b",
+                      "path": "s",
+                      "line": ["u", "i", null],
+                      "diffSide": "s",
+                      "comments": {
+                        "totalCount": "i",
+                        "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+                        "nodes": [
+                          "u",
+                          [
+                            "a",
+                            [
+                              "u",
+                              {
+                                "id": "s",
+                                "author": ["u", { "__typename": ["n"], "login": "s" }, null],
+                                "body": "s",
+                                "createdAt": "s",
+                                "lastEditedAt": ["u", "s", null],
+                                "url": "s",
+                                "isMinimized": "b"
+                              },
+                              null
+                            ]
+                          ],
+                          null
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            },
+            "reviewDismissals?": {
+              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    [
+                      "u",
+                      {
+                        "__typename": ["l", "ReviewDismissedEvent"],
+                        "dismissalMessage": ["u", "s", null],
+                        "review": ["u", { "id": "s" }, null]
+                      },
+                      { "__typename": ["n", "ReviewDismissedEvent"] }
+                    ],
+                    null
+                  ]
+                ],
+                null
+              ]
+            }
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestCore": {
+    "repository": [
+      "u",
+      {
+        "mergeCommitAllowed": "b",
+        "squashMergeAllowed": "b",
+        "rebaseMergeAllowed": "b",
+        "autoMergeAllowed": "b",
+        "viewerPermission": ["u", "s", null],
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "body": "s",
+            "state": "s",
+            "isDraft": "b",
+            "mergeable": "s",
+            "mergeStateStatus": "s",
+            "reviewDecision": ["u", "s", null],
+            "additions": "i",
+            "deletions": "i",
+            "changedFiles": "i",
+            "createdAt": "s",
+            "updatedAt": "s",
+            "mergedAt": ["u", "s", null],
+            "mergeCommit": ["u", { "oid": "s" }, null],
+            "mergedBy": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "closedAt": ["u", "s", null],
+            "headRefName": "s",
+            "baseRefName": "s",
+            "headRefOid": "s",
+            "isCrossRepository": "b",
+            "maintainerCanModify": "b",
+            "headRepositoryOwner": ["u", { "__typename": ["n"], "login": "s" }, null],
+            "headRepository": [
+              "u",
+              { "nameWithOwner": "s", "viewerPermission": ["u", "s", null] },
+              null
+            ],
+            "headRef": ["u", { "id": "s" }, null],
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "id": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "autoMergeRequest": ["u", { "mergeMethod": "s" }, null],
+            "mergeQueueRemovals?": {
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    [
+                      "u",
+                      {
+                        "__typename": ["l", "RemovedFromMergeQueueEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "reason": ["u", "s", null]
+                      },
+                      { "__typename": ["n", "RemovedFromMergeQueueEvent"] }
+                    ],
+                    null
+                  ]
+                ],
+                null
+              ]
+            },
+            "isInMergeQueue": "b",
+            "mergeQueueEntry": ["u", { "state": "s", "position": "i" }, null],
+            "viewerCanUpdate": "b",
+            "viewerDidAuthor": "b",
+            "viewerCanUpdateBranch": "b",
+            "reviewRequests": [
+              "u",
+              {
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "requestedReviewer": [
+                          "u",
+                          [
+                            "u",
+                            { "__typename": ["l", "User"], "login": "s", "name": ["u", "s", null] },
+                            { "__typename": ["l", "Bot"], "login": "s" },
+                            {
+                              "__typename": ["l", "Team"],
+                              "slug": "s",
+                              "combinedSlug": "s",
+                              "teamName": "s",
+                              "teamAvatarUrl": ["u", "s", null]
+                            },
+                            { "__typename": ["n", "User", "Bot", "Team"] }
+                          ],
+                          null
+                        ]
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ]
+              },
+              null
+            ],
+            "labels": [
+              "u",
+              {
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    ["u", { "name": "s", "color": "s", "description": ["u", "s", null] }, null]
+                  ],
+                  null
+                ]
+              },
+              null
+            ],
+            "commits": {
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "commit": {
+                        "statusCheckRollup": [
+                          "u",
+                          {
+                            "state": "s",
+                            "contexts?": {
+                              "nodes": [
+                                "u",
+                                [
+                                  "a",
+                                  [
+                                    "u",
+                                    [
+                                      "u",
+                                      {
+                                        "__typename": ["l", "StatusContext"],
+                                        "context": "s",
+                                        "state": "s",
+                                        "targetUrl": ["u", "s", null],
+                                        "createdAt": "s",
+                                        "description": ["u", "s", null],
+                                        "isRequired?": "b"
+                                      },
+                                      {
+                                        "__typename": ["l", "CheckRun"],
+                                        "name": "s",
+                                        "status": "s",
+                                        "conclusion": ["u", "s", null],
+                                        "startedAt": ["u", "s", null],
+                                        "completedAt": ["u", "s", null],
+                                        "detailsUrl": ["u", "s", null],
+                                        "isRequired?": "b",
+                                        "checkSuite": {
+                                          "workflowRun": [
+                                            "u",
+                                            {
+                                              "event": "s",
+                                              "runNumber": "i",
+                                              "workflow": { "id": "s", "name": "s" }
+                                            },
+                                            null
+                                          ]
+                                        }
+                                      },
+                                      { "__typename": ["n", "StatusContext", "CheckRun"] }
+                                    ],
+                                    null
+                                  ]
+                                ],
+                                null
+                              ],
+                              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] }
+                            }
+                          },
+                          null
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            },
+            "stack?": ["u", { "baseRefName": "s" }, null],
+            "baseRef": [
+              "u",
+              {
+                "compare": ["u", { "behindBy": "i" }, null],
+                "rules?": [
+                  "u",
+                  {
+                    "nodes": [
+                      "u",
+                      [
+                        "a",
+                        [
+                          "u",
+                          {
+                            "type": "s",
+                            "parameters": [
+                              "u",
+                              [
+                                "u",
+                                {
+                                  "__typename": ["l", "PullRequestParameters"],
+                                  "allowedMergeMethods": ["u", ["a", "s"], null]
+                                },
+                                { "__typename": ["n", "PullRequestParameters"] }
+                              ],
+                              null
+                            ]
+                          },
+                          null
+                        ]
+                      ],
+                      null
+                    ],
+                    "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] }
+                  },
+                  null
+                ],
+                "refUpdateRule?": ["u", { "requiresLinearHistory": "b" }, null]
+              },
+              null
+            ]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestCoreEnterprise": {
+    "repository": [
+      "u",
+      {
+        "mergeCommitAllowed": "b",
+        "squashMergeAllowed": "b",
+        "rebaseMergeAllowed": "b",
+        "autoMergeAllowed": "b",
+        "viewerPermission": ["u", "s", null],
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "body": "s",
+            "state": "s",
+            "isDraft": "b",
+            "mergeable": "s",
+            "mergeStateStatus": "s",
+            "reviewDecision": ["u", "s", null],
+            "additions": "i",
+            "deletions": "i",
+            "changedFiles": "i",
+            "createdAt": "s",
+            "updatedAt": "s",
+            "mergedAt": ["u", "s", null],
+            "mergeCommit": ["u", { "oid": "s" }, null],
+            "mergedBy": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "closedAt": ["u", "s", null],
+            "headRefName": "s",
+            "baseRefName": "s",
+            "headRefOid": "s",
+            "isCrossRepository": "b",
+            "maintainerCanModify": "b",
+            "headRepositoryOwner": ["u", { "__typename": ["n"], "login": "s" }, null],
+            "headRepository": [
+              "u",
+              { "nameWithOwner": "s", "viewerPermission": ["u", "s", null] },
+              null
+            ],
+            "headRef": ["u", { "id": "s" }, null],
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "id": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "autoMergeRequest": ["u", { "mergeMethod": "s" }, null],
+            "mergeQueueRemovals?": {
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    [
+                      "u",
+                      {
+                        "__typename": ["l", "RemovedFromMergeQueueEvent"],
+                        "id": "s",
+                        "createdAt": "s",
+                        "reason": ["u", "s", null]
+                      },
+                      { "__typename": ["n", "RemovedFromMergeQueueEvent"] }
+                    ],
+                    null
+                  ]
+                ],
+                null
+              ]
+            },
+            "isInMergeQueue": "b",
+            "mergeQueueEntry": ["u", { "state": "s", "position": "i" }, null],
+            "viewerCanUpdate": "b",
+            "viewerDidAuthor": "b",
+            "viewerCanUpdateBranch": "b",
+            "reviewRequests": [
+              "u",
+              {
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "requestedReviewer": [
+                          "u",
+                          [
+                            "u",
+                            { "__typename": ["l", "User"], "login": "s", "name": ["u", "s", null] },
+                            { "__typename": ["l", "Bot"], "login": "s" },
+                            {
+                              "__typename": ["l", "Team"],
+                              "slug": "s",
+                              "combinedSlug": "s",
+                              "teamName": "s",
+                              "teamAvatarUrl": ["u", "s", null]
+                            },
+                            { "__typename": ["n", "User", "Bot", "Team"] }
+                          ],
+                          null
+                        ]
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ]
+              },
+              null
+            ],
+            "labels": [
+              "u",
+              {
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    ["u", { "name": "s", "color": "s", "description": ["u", "s", null] }, null]
+                  ],
+                  null
+                ]
+              },
+              null
+            ],
+            "commits": {
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "commit": {
+                        "statusCheckRollup": [
+                          "u",
+                          {
+                            "state": "s",
+                            "contexts?": {
+                              "nodes": [
+                                "u",
+                                [
+                                  "a",
+                                  [
+                                    "u",
+                                    [
+                                      "u",
+                                      {
+                                        "__typename": ["l", "StatusContext"],
+                                        "context": "s",
+                                        "state": "s",
+                                        "targetUrl": ["u", "s", null],
+                                        "createdAt": "s",
+                                        "description": ["u", "s", null],
+                                        "isRequired?": "b"
+                                      },
+                                      {
+                                        "__typename": ["l", "CheckRun"],
+                                        "name": "s",
+                                        "status": "s",
+                                        "conclusion": ["u", "s", null],
+                                        "startedAt": ["u", "s", null],
+                                        "completedAt": ["u", "s", null],
+                                        "detailsUrl": ["u", "s", null],
+                                        "isRequired?": "b",
+                                        "checkSuite": {
+                                          "workflowRun": [
+                                            "u",
+                                            {
+                                              "event": "s",
+                                              "runNumber": "i",
+                                              "workflow": { "id": "s", "name": "s" }
+                                            },
+                                            null
+                                          ]
+                                        }
+                                      },
+                                      { "__typename": ["n", "StatusContext", "CheckRun"] }
+                                    ],
+                                    null
+                                  ]
+                                ],
+                                null
+                              ],
+                              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] }
+                            }
+                          },
+                          null
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            },
+            "baseRef": ["u", { "compare": ["u", { "behindBy": "i" }, null] }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestFileStats": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "files": [
+              "u",
+              {
+                "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+                "nodes": [
+                  "u",
+                  ["a", ["u", { "path": "s", "additions": "i", "deletions": "i" }, null]],
+                  null
+                ]
+              },
+              null
+            ]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestFilesViewed": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "files": [
+              "u",
+              {
+                "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+                "nodes": ["u", ["a", ["u", { "path": "s", "viewerViewedState": "s" }, null]], null]
+              },
+              null
+            ]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestHeads": {
+    "repository": [
+      "u",
+      {
+        "pullRequests": {
+          "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+          "nodes": [
+            "u",
+            [
+              "a",
+              [
+                "u",
+                {
+                  "number": "i",
+                  "headRefOid": "s",
+                  "isCrossRepository": "b",
+                  "headRepositoryOwner": ["u", { "__typename": ["n"], "login": "s" }, null]
+                },
+                null
+              ]
+            ],
+            null
+          ]
+        }
+      },
+      null
+    ]
+  },
+  "PullRequestList": {
+    "repository": [
+      "u",
+      {
+        "pullRequests": {
+          "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+          "nodes": ["u", ["a", "*"], null]
+        }
+      },
+      null
+    ]
+  },
+  "PullRequestMergeability": {
+    "nodes": [
+      "a",
+      [
+        "u",
+        [
+          "u",
+          {
+            "__typename": ["l", "PullRequest"],
+            "id": "s",
+            "state": "s",
+            "mergeable": "s",
+            "updatedAt": "s",
+            "headRefName": "s",
+            "baseRefName": "s"
+          },
+          { "__typename": ["n", "PullRequest"] }
+        ],
+        null
+      ]
+    ]
+  },
+  "PullRequestPreview": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "state": "s",
+            "isDraft": "b",
+            "createdAt": "s",
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestSearch": {
+    "search": {
+      "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+      "nodes": ["u", ["a", "*"], null]
+    }
+  },
+  "PullRequestSearchWithStacks": {
+    "search": {
+      "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+      "nodes": ["u", ["a", "*"], null]
+    }
+  },
+  "PullRequestSearchMoved": {
+    "search": {
+      "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+      "nodes": ["u", ["a", "*"], null]
+    },
+    "moved": { "nodes": ["u", ["a", "*"], null] }
+  },
+  "PullRequestStats": {
+    "repository": [
+      "u",
+      { "pullRequest": ["u", { "additions": "i", "deletions": "i" }, null] },
+      null
+    ]
+  },
+  "PullRequestSummary": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "state": "s",
+            "isDraft": "b",
+            "mergeable": "s",
+            "reviewDecision": ["u", "s", null],
+            "additions": "i",
+            "deletions": "i",
+            "changedFiles": "i",
+            "updatedAt": "s",
+            "mergedAt": ["u", "s", null],
+            "closedAt": ["u", "s", null],
+            "headRefName": "s",
+            "baseRefName": "s",
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "latestReviews": [
+              "u",
+              {
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "state": "s",
+                        "isMinimized": "b",
+                        "author": ["u", { "__typename": ["n"], "login": "s" }, null]
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ]
+              },
+              null
+            ],
+            "latestOpinionatedReviews": [
+              "u",
+              { "nodes": ["u", ["a", ["u", { "state": "s", "isMinimized": "b" }, null]], null] },
+              null
+            ],
+            "commits": {
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  ["u", { "commit": { "statusCheckRollup": ["u", { "state": "s" }, null] } }, null]
+                ],
+                null
+              ]
+            }
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestSummaryWithStacks": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "state": "s",
+            "isDraft": "b",
+            "mergeable": "s",
+            "reviewDecision": ["u", "s", null],
+            "additions": "i",
+            "deletions": "i",
+            "changedFiles": "i",
+            "updatedAt": "s",
+            "mergedAt": ["u", "s", null],
+            "closedAt": ["u", "s", null],
+            "headRefName": "s",
+            "baseRefName": "s",
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "latestReviews": [
+              "u",
+              {
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "state": "s",
+                        "isMinimized": "b",
+                        "author": ["u", { "__typename": ["n"], "login": "s" }, null]
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ]
+              },
+              null
+            ],
+            "latestOpinionatedReviews": [
+              "u",
+              { "nodes": ["u", ["a", ["u", { "state": "s", "isMinimized": "b" }, null]], null] },
+              null
+            ],
+            "commits": {
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  ["u", { "commit": { "statusCheckRollup": ["u", { "state": "s" }, null] } }, null]
+                ],
+                null
+              ]
+            },
+            "stack": ["u", { "number": "i", "size": "i", "baseRefName": "s" }, null],
+            "stackEntry": ["u", { "position": "i" }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestWatchFingerprint": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "state": "s",
+            "mergeable": "s",
+            "headRefOid": "s",
+            "comments": {
+              "totalCount": "i",
+              "nodes": ["u", ["a", ["u", { "lastEditedAt": ["u", "s", null] }, null]], null]
+            },
+            "reviews": [
+              "u",
+              {
+                "totalCount": "i",
+                "nodes": ["u", ["a", ["u", { "lastEditedAt": ["u", "s", null] }, null]], null]
+              },
+              null
+            ],
+            "reviewThreads": { "totalCount": "i" },
+            "mergeQueueRemovals?": { "filteredCount": "i" },
+            "commits": {
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "commit": {
+                        "statusCheckRollup": [
+                          "u",
+                          {
+                            "contexts": {
+                              "checkRunCountsByState": [
+                                "u",
+                                ["a", { "state": "s", "count": "i" }],
+                                null
+                              ],
+                              "statusContextCountsByState": [
+                                "u",
+                                ["a", { "state": "s", "count": "i" }],
+                                null
+                              ]
+                            }
+                          },
+                          null
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            }
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestStackMembership": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "stack": ["u", { "number": "i", "size": "i", "baseRefName": "s" }, null],
+            "stackEntry": ["u", { "position": "i" }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "ReactorNames": {
+    "viewer": { "login": "s" },
+    "nodes": [
+      "a",
+      [
+        "u",
+        [
+          "u",
+          {
+            "__typename": ["l", "IssueComment"],
+            "id": "s",
+            "reactionGroups": [
+              "u",
+              [
+                "a",
+                {
+                  "content": "s",
+                  "viewerHasReacted": "b",
+                  "reactors": { "totalCount": "i" },
+                  "named": {
+                    "nodes": [
+                      "u",
+                      [
+                        "a",
+                        [
+                          "u",
+                          [
+                            "u",
+                            { "__typename": ["l", "User"], "login": "s" },
+                            { "__typename": ["l", "Bot"], "login": "s" },
+                            { "__typename": ["l", "Organization"], "login": "s" },
+                            { "__typename": ["l", "Mannequin"], "login": "s" },
+                            { "__typename": ["n", "User", "Bot", "Organization", "Mannequin"] }
+                          ],
+                          null
+                        ]
+                      ],
+                      null
+                    ]
+                  }
+                }
+              ],
+              null
+            ]
+          },
+          {
+            "__typename": ["l", "PullRequestReview"],
+            "id": "s",
+            "reactionGroups": [
+              "u",
+              [
+                "a",
+                {
+                  "content": "s",
+                  "viewerHasReacted": "b",
+                  "reactors": { "totalCount": "i" },
+                  "named": {
+                    "nodes": [
+                      "u",
+                      [
+                        "a",
+                        [
+                          "u",
+                          [
+                            "u",
+                            { "__typename": ["l", "User"], "login": "s" },
+                            { "__typename": ["l", "Bot"], "login": "s" },
+                            { "__typename": ["l", "Organization"], "login": "s" },
+                            { "__typename": ["l", "Mannequin"], "login": "s" },
+                            { "__typename": ["n", "User", "Bot", "Organization", "Mannequin"] }
+                          ],
+                          null
+                        ]
+                      ],
+                      null
+                    ]
+                  }
+                }
+              ],
+              null
+            ]
+          },
+          {
+            "__typename": ["l", "PullRequestReviewComment"],
+            "id": "s",
+            "reactionGroups": [
+              "u",
+              [
+                "a",
+                {
+                  "content": "s",
+                  "viewerHasReacted": "b",
+                  "reactors": { "totalCount": "i" },
+                  "named": {
+                    "nodes": [
+                      "u",
+                      [
+                        "a",
+                        [
+                          "u",
+                          [
+                            "u",
+                            { "__typename": ["l", "User"], "login": "s" },
+                            { "__typename": ["l", "Bot"], "login": "s" },
+                            { "__typename": ["l", "Organization"], "login": "s" },
+                            { "__typename": ["l", "Mannequin"], "login": "s" },
+                            { "__typename": ["n", "User", "Bot", "Organization", "Mannequin"] }
+                          ],
+                          null
+                        ]
+                      ],
+                      null
+                    ]
+                  }
+                }
+              ],
+              null
+            ]
+          },
+          { "__typename": ["n", "IssueComment", "PullRequestReview", "PullRequestReviewComment"] }
+        ],
+        null
+      ]
+    ]
+  },
+  "RepositoryAuthors": {
+    "repository": [
+      "u",
+      {
+        "mentionableUsers": {
+          "pageInfo": { "hasNextPage": "b" },
+          "nodes": [
+            "u",
+            ["a", ["u", { "login": "s", "name": ["u", "s", null], "avatarUrl": "s" }, null]],
+            null
+          ]
+        }
+      },
+      null
+    ]
+  },
+  "RepositoryLabels": {
+    "repository": [
+      "u",
+      {
+        "labels": [
+          "u",
+          {
+            "pageInfo": { "hasNextPage": "b" },
+            "nodes": ["u", ["a", ["u", { "name": "s", "color": "s" }, null]], null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "RepositoryReferences": {
+    "search": {
+      "pageInfo": { "hasNextPage": "b" },
+      "nodes": [
+        "u",
+        [
+          "a",
+          [
+            "u",
+            [
+              "u",
+              { "__typename": ["l", "Issue"], "number": "i", "title": "s", "issueState": "s" },
+              {
+                "__typename": ["l", "PullRequest"],
+                "number": "i",
+                "title": "s",
+                "pullRequestState": "s"
+              },
+              { "__typename": ["n", "Issue", "PullRequest"] }
+            ],
+            null
+          ]
+        ],
+        null
+      ]
+    },
+    "repository?": [
+      "u",
+      {
+        "issueOrPullRequest": [
+          "u",
+          [
+            "u",
+            { "__typename": ["l", "Issue"], "number": "i", "title": "s", "issueState": "s" },
+            {
+              "__typename": ["l", "PullRequest"],
+              "number": "i",
+              "title": "s",
+              "pullRequestState": "s"
+            },
+            { "__typename": ["n", "Issue", "PullRequest"] }
+          ],
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "ReviewDismissals": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "timelineItems": {
+              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    [
+                      "u",
+                      {
+                        "__typename": ["l", "ReviewDismissedEvent"],
+                        "dismissalMessage": ["u", "s", null],
+                        "review": ["u", { "id": "s" }, null]
+                      },
+                      { "__typename": ["n", "ReviewDismissedEvent"] }
+                    ],
+                    null
+                  ]
+                ],
+                null
+              ]
+            }
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "ReviewThreadComments": {
+    "viewer": { "login": "s" },
+    "repository": ["u", { "pullRequest": ["u", { "id": "s" }, null] }, null],
+    "node": [
+      "u",
+      [
+        "u",
+        {
+          "__typename": ["l", "PullRequestReviewThread"],
+          "pullRequest": { "id": "s" },
+          "comments": {
+            "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+            "nodes": [
+              "u",
+              [
+                "a",
+                [
+                  "u",
+                  {
+                    "id": "s",
+                    "author": ["u", { "__typename": ["n"], "login": "s", "avatarUrl": "s" }, null],
+                    "body": "s",
+                    "createdAt": "s",
+                    "lastEditedAt": ["u", "s", null],
+                    "url": "s",
+                    "isMinimized": "b",
+                    "pullRequestReview": ["u", { "url": "s" }, null],
+                    "reactionGroups": [
+                      "u",
+                      [
+                        "a",
+                        {
+                          "content": "s",
+                          "viewerHasReacted": "b",
+                          "reactors": { "totalCount": "i" },
+                          "named": {
+                            "nodes": [
+                              "u",
+                              [
+                                "a",
+                                [
+                                  "u",
+                                  [
+                                    "u",
+                                    { "__typename": ["l", "User"], "login": "s" },
+                                    { "__typename": ["l", "Bot"], "login": "s" },
+                                    { "__typename": ["l", "Organization"], "login": "s" },
+                                    { "__typename": ["l", "Mannequin"], "login": "s" },
+                                    {
+                                      "__typename": [
+                                        "n",
+                                        "User",
+                                        "Bot",
+                                        "Organization",
+                                        "Mannequin"
+                                      ]
+                                    }
+                                  ],
+                                  null
+                                ]
+                              ],
+                              null
+                            ]
+                          }
+                        }
+                      ],
+                      null
+                    ]
+                  },
+                  null
+                ]
+              ],
+              null
+            ]
+          }
+        },
+        { "__typename": ["n", "PullRequestReviewThread"] }
+      ],
+      null
+    ]
+  },
+  "ConversationThreadComments": {
+    "repository": ["u", { "pullRequest": ["u", { "id": "s" }, null] }, null],
+    "node": [
+      "u",
+      [
+        "u",
+        {
+          "__typename": ["l", "PullRequestReviewThread"],
+          "pullRequest": { "id": "s" },
+          "comments": {
+            "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+            "nodes": [
+              "u",
+              [
+                "a",
+                [
+                  "u",
+                  {
+                    "id": "s",
+                    "author": ["u", { "__typename": ["n"], "login": "s" }, null],
+                    "body": "s",
+                    "createdAt": "s",
+                    "lastEditedAt": ["u", "s", null],
+                    "url": "s",
+                    "isMinimized": "b"
+                  },
+                  null
+                ]
+              ],
+              null
+            ]
+          }
+        },
+        { "__typename": ["n", "PullRequestReviewThread"] }
+      ],
+      null
+    ]
+  },
+  "ReviewThreadPages": {
+    "viewer": { "login": "s" },
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "reviewThreads": {
+              "totalCount": "i",
+              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "id": "s",
+                      "isResolved": "b",
+                      "isOutdated": "b",
+                      "path": "s",
+                      "line": ["u", "i", null],
+                      "diffSide": "s",
+                      "comments": {
+                        "totalCount": "i",
+                        "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+                        "nodes": [
+                          "u",
+                          [
+                            "a",
+                            [
+                              "u",
+                              {
+                                "id": "s",
+                                "author": [
+                                  "u",
+                                  { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                                  null
+                                ],
+                                "body": "s",
+                                "createdAt": "s",
+                                "lastEditedAt": ["u", "s", null],
+                                "url": "s",
+                                "isMinimized": "b",
+                                "pullRequestReview": ["u", { "url": "s" }, null],
+                                "reactionGroups": [
+                                  "u",
+                                  [
+                                    "a",
+                                    {
+                                      "content": "s",
+                                      "viewerHasReacted": "b",
+                                      "reactors": { "totalCount": "i" }
+                                    }
+                                  ],
+                                  null
+                                ]
+                              },
+                              null
+                            ]
+                          ],
+                          null
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            }
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "ReviewThreads": {
+    "viewer": { "login": "s" },
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "reviewThreads": {
+              "totalCount": "i",
+              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "id": "s",
+                      "isResolved": "b",
+                      "isOutdated": "b",
+                      "path": "s",
+                      "line": ["u", "i", null],
+                      "diffSide": "s",
+                      "comments": {
+                        "totalCount": "i",
+                        "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+                        "nodes": [
+                          "u",
+                          [
+                            "a",
+                            [
+                              "u",
+                              {
+                                "id": "s",
+                                "author": [
+                                  "u",
+                                  { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                                  null
+                                ],
+                                "body": "s",
+                                "createdAt": "s",
+                                "lastEditedAt": ["u", "s", null],
+                                "url": "s",
+                                "isMinimized": "b",
+                                "pullRequestReview": ["u", { "url": "s" }, null],
+                                "reactionGroups": [
+                                  "u",
+                                  [
+                                    "a",
+                                    {
+                                      "content": "s",
+                                      "viewerHasReacted": "b",
+                                      "reactors": { "totalCount": "i" }
+                                    }
+                                  ],
+                                  null
+                                ]
+                              },
+                              null
+                            ]
+                          ],
+                          null
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            },
+            "viewerCanUpdate": "b",
+            "viewerDidAuthor": "b",
+            "reactionGroups": [
+              "u",
+              [
+                "a",
+                {
+                  "content": "s",
+                  "viewerHasReacted": "b",
+                  "reactors": { "totalCount": "i" },
+                  "named": {
+                    "nodes": [
+                      "u",
+                      [
+                        "a",
+                        [
+                          "u",
+                          [
+                            "u",
+                            { "__typename": ["l", "User"], "login": "s" },
+                            { "__typename": ["l", "Bot"], "login": "s" },
+                            { "__typename": ["l", "Organization"], "login": "s" },
+                            { "__typename": ["l", "Mannequin"], "login": "s" },
+                            { "__typename": ["n", "User", "Bot", "Organization", "Mannequin"] }
+                          ],
+                          null
+                        ]
+                      ],
+                      null
+                    ]
+                  }
+                }
+              ],
+              null
+            ],
+            "author": ["u", { "__typename": ["n"], "login": "s", "avatarUrl": "s" }, null],
+            "comments": {
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    {
+                      "id": "s",
+                      "lastEditedAt": ["u", "s", null],
+                      "author": [
+                        "u",
+                        { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                        null
+                      ],
+                      "reactionGroups": [
+                        "u",
+                        [
+                          "a",
+                          {
+                            "content": "s",
+                            "viewerHasReacted": "b",
+                            "reactors": { "totalCount": "i" }
+                          }
+                        ],
+                        null
+                      ]
+                    },
+                    null
+                  ]
+                ],
+                null
+              ]
+            },
+            "reviews": [
+              "u",
+              {
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "id": "s",
+                        "lastEditedAt": ["u", "s", null],
+                        "author": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ],
+                        "reactionGroups": [
+                          "u",
+                          [
+                            "a",
+                            {
+                              "content": "s",
+                              "viewerHasReacted": "b",
+                              "reactors": { "totalCount": "i" }
+                            }
+                          ],
+                          null
+                        ]
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ]
+              },
+              null
+            ],
+            "reviewRequests": [
+              "u",
+              {
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "requestedReviewer": [
+                          "u",
+                          [
+                            "u",
+                            {
+                              "__typename": ["l", "User"],
+                              "login": "s",
+                              "name": ["u", "s", null],
+                              "avatarUrl": "s"
+                            },
+                            { "__typename": ["l", "Bot"], "login": "s", "avatarUrl": "s" },
+                            {
+                              "__typename": ["l", "Team"],
+                              "combinedSlug": "s",
+                              "teamName": "s",
+                              "teamAvatarUrl": ["u", "s", null]
+                            },
+                            { "__typename": ["n", "User", "Bot", "Team"] }
+                          ],
+                          null
+                        ]
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ]
+              },
+              null
+            ],
+            "latestReviews": [
+              "u",
+              {
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "state": "s",
+                        "isMinimized": "b",
+                        "author": [
+                          "u",
+                          { "__typename": ["n"], "login": "s", "avatarUrl": "s" },
+                          null
+                        ]
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ]
+              },
+              null
+            ],
+            "reviewDismissals": {
+              "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] },
+              "nodes": [
+                "u",
+                [
+                  "a",
+                  [
+                    "u",
+                    [
+                      "u",
+                      {
+                        "__typename": ["l", "ReviewDismissedEvent"],
+                        "dismissalMessage": ["u", "s", null],
+                        "review": ["u", { "id": "s" }, null]
+                      },
+                      { "__typename": ["n", "ReviewDismissedEvent"] }
+                    ],
+                    null
+                  ]
+                ],
+                null
+              ]
+            }
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "ReviewerCandidates": {
+    "repository": [
+      "u",
+      {
+        "assignableUsers": {
+          "pageInfo": { "hasNextPage": "b" },
+          "nodes": [
+            "u",
+            ["a", ["u", { "login": "s", "name": ["u", "s", null], "avatarUrl": "s" }, null]],
+            null
+          ]
+        },
+        "pullRequest": [
+          "u",
+          {
+            "author": ["u", { "__typename": ["n"], "login": "s" }, null],
+            "reviewRequests": [
+              "u",
+              {
+                "nodes": [
+                  "u",
+                  [
+                    "a",
+                    [
+                      "u",
+                      {
+                        "requestedReviewer": [
+                          "u",
+                          [
+                            "u",
+                            {
+                              "__typename": ["l", "User"],
+                              "login": "s",
+                              "avatarUrl": "s",
+                              "name": ["u", "s", null]
+                            },
+                            {
+                              "__typename": ["l", "Team"],
+                              "slug": "s",
+                              "combinedSlug": "s",
+                              "teamName": "s",
+                              "teamAvatarUrl": ["u", "s", null]
+                            },
+                            { "__typename": ["l", "Bot"], "login": "s", "avatarUrl": "s" },
+                            { "__typename": ["n", "User", "Bot", "Team"] }
+                          ],
+                          null
+                        ]
+                      },
+                      null
+                    ]
+                  ],
+                  null
+                ]
+              },
+              null
+            ]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "RoutingIdentityViewer": { "viewer": { "databaseId": ["u", "i", null], "login": "s" } },
+  "ViewerPermissions": {
+    "repository": [
+      "u",
+      {
+        "autoMergeAllowed": "b",
+        "viewerPermission": ["u", "s", null],
+        "pullRequest": [
+          "u",
+          {
+            "headRefOid": "s",
+            "viewerCanUpdate": "b",
+            "viewerDidAuthor": "b",
+            "headRepository": ["u", { "viewerPermission": ["u", "s", null] }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestsByHead": {
+    "repository": ["u", { "pullRequests": { "nodes": ["u", ["a", "*"], null] } }, null]
+  },
+  "PullRequestByNumber": { "repository": ["u", { "pullRequest": "*" }, null] },
+  "AddComment": { "addComment": ["u", { "clientMutationId": ["u", "s", null] }, null] },
+  "AddReviewThreadReply": {
+    "addPullRequestReviewThreadReply": ["u", { "comment": ["u", { "id": "s" }, null] }, null]
+  },
+  "ClosePullRequest": {
+    "closePullRequest": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "headRefName": "s",
+            "baseRefName": "s",
+            "state": "s",
+            "isDraft": "b",
+            "updatedAt": "s",
+            "mergedAt": ["u", "s", null],
+            "closedAt": ["u", "s", null],
+            "headRefOid": "s",
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "autoMergeRequest": ["u", { "mergeMethod": "s" }, null],
+            "isInMergeQueue": "b",
+            "mergeQueueEntry": ["u", { "state": "s", "position": "i" }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "ConvertPullRequestToDraft": {
+    "convertPullRequestToDraft": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "headRefName": "s",
+            "baseRefName": "s",
+            "state": "s",
+            "isDraft": "b",
+            "updatedAt": "s",
+            "mergedAt": ["u", "s", null],
+            "closedAt": ["u", "s", null],
+            "headRefOid": "s",
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "autoMergeRequest": ["u", { "mergeMethod": "s" }, null],
+            "isInMergeQueue": "b",
+            "mergeQueueEntry": ["u", { "state": "s", "position": "i" }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "DeletePullRequestBranch": {
+    "updateRefs": ["u", { "clientMutationId": ["u", "s", null] }, null]
+  },
+  "DequeuePullRequest": {
+    "dequeuePullRequest": [
+      "u",
+      {
+        "mergeQueueEntry": [
+          "u",
+          {
+            "pullRequest": [
+              "u",
+              {
+                "number": "i",
+                "title": "s",
+                "url": "s",
+                "headRefName": "s",
+                "baseRefName": "s",
+                "state": "s",
+                "isDraft": "b",
+                "updatedAt": "s",
+                "mergedAt": ["u", "s", null],
+                "closedAt": ["u", "s", null],
+                "headRefOid": "s",
+                "author": [
+                  "u",
+                  [
+                    "u",
+                    {
+                      "__typename": ["l", "User"],
+                      "login": "s",
+                      "avatarUrl": "s",
+                      "name": ["u", "s", null]
+                    },
+                    { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+                  ],
+                  null
+                ],
+                "autoMergeRequest": ["u", { "mergeMethod": "s" }, null],
+                "isInMergeQueue": "b",
+                "mergeQueueEntry": ["u", { "state": "s", "position": "i" }, null]
+              },
+              null
+            ]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "DisablePullRequestAutoMerge": {
+    "disablePullRequestAutoMerge": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "headRefName": "s",
+            "baseRefName": "s",
+            "state": "s",
+            "isDraft": "b",
+            "updatedAt": "s",
+            "mergedAt": ["u", "s", null],
+            "closedAt": ["u", "s", null],
+            "headRefOid": "s",
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "autoMergeRequest": ["u", { "mergeMethod": "s" }, null],
+            "isInMergeQueue": "b",
+            "mergeQueueEntry": ["u", { "state": "s", "position": "i" }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "DisableStackAutoMerge": {
+    "disablePullRequestAutoMerge": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "headRefName": "s",
+            "baseRefName": "s",
+            "state": "s",
+            "isDraft": "b",
+            "updatedAt": "s",
+            "mergedAt": ["u", "s", null],
+            "closedAt": ["u", "s", null],
+            "headRefOid": "s",
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "autoMergeRequest": ["u", { "mergeMethod": "s" }, null],
+            "isInMergeQueue": "b",
+            "mergeQueueEntry": ["u", { "state": "s", "position": "i" }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "EnablePullRequestAutoMerge": {
+    "enablePullRequestAutoMerge": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "headRefName": "s",
+            "baseRefName": "s",
+            "state": "s",
+            "isDraft": "b",
+            "updatedAt": "s",
+            "mergedAt": ["u", "s", null],
+            "closedAt": ["u", "s", null],
+            "headRefOid": "s",
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "autoMergeRequest": ["u", { "mergeMethod": "s" }, null],
+            "isInMergeQueue": "b",
+            "mergeQueueEntry": ["u", { "state": "s", "position": "i" }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "EnqueuePullRequest": {
+    "enqueuePullRequest": [
+      "u",
+      {
+        "mergeQueueEntry": [
+          "u",
+          {
+            "pullRequest": [
+              "u",
+              {
+                "number": "i",
+                "title": "s",
+                "url": "s",
+                "headRefName": "s",
+                "baseRefName": "s",
+                "state": "s",
+                "isDraft": "b",
+                "updatedAt": "s",
+                "mergedAt": ["u", "s", null],
+                "closedAt": ["u", "s", null],
+                "headRefOid": "s",
+                "author": [
+                  "u",
+                  [
+                    "u",
+                    {
+                      "__typename": ["l", "User"],
+                      "login": "s",
+                      "avatarUrl": "s",
+                      "name": ["u", "s", null]
+                    },
+                    { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+                  ],
+                  null
+                ],
+                "autoMergeRequest": ["u", { "mergeMethod": "s" }, null],
+                "isInMergeQueue": "b",
+                "mergeQueueEntry": ["u", { "state": "s", "position": "i" }, null]
+              },
+              null
+            ]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "MarkPullRequestReadyForReview": {
+    "markPullRequestReadyForReview": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "headRefName": "s",
+            "baseRefName": "s",
+            "state": "s",
+            "isDraft": "b",
+            "updatedAt": "s",
+            "mergedAt": ["u", "s", null],
+            "closedAt": ["u", "s", null],
+            "headRefOid": "s",
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "autoMergeRequest": ["u", { "mergeMethod": "s" }, null],
+            "isInMergeQueue": "b",
+            "mergeQueueEntry": ["u", { "state": "s", "position": "i" }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "MergePullRequest": {
+    "mergePullRequest": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "headRefName": "s",
+            "baseRefName": "s",
+            "state": "s",
+            "isDraft": "b",
+            "updatedAt": "s",
+            "mergedAt": ["u", "s", null],
+            "closedAt": ["u", "s", null],
+            "headRefOid": "s",
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "autoMergeRequest": ["u", { "mergeMethod": "s" }, null],
+            "isInMergeQueue": "b",
+            "mergeQueueEntry": ["u", { "state": "s", "position": "i" }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestActionState": {
+    "repository": [
+      "u",
+      {
+        "mergeCommitAllowed": "b",
+        "squashMergeAllowed": "b",
+        "rebaseMergeAllowed": "b",
+        "autoMergeAllowed": "b",
+        "pullRequest": [
+          "u",
+          {
+            "id": "s",
+            "headRefOid": "s",
+            "baseRefName": "s",
+            "isMergeQueueEnabled": "b",
+            "isInMergeQueue": "b",
+            "mergeStateStatus": "s",
+            "stack?": ["u", { "baseRefName": "s" }, null],
+            "baseRef": [
+              "u",
+              {
+                "compare": ["u", { "behindBy": "i" }, null],
+                "rules?": [
+                  "u",
+                  {
+                    "nodes": [
+                      "u",
+                      [
+                        "a",
+                        [
+                          "u",
+                          {
+                            "type": "s",
+                            "parameters": [
+                              "u",
+                              [
+                                "u",
+                                {
+                                  "__typename": ["l", "PullRequestParameters"],
+                                  "allowedMergeMethods": ["u", ["a", "s"], null]
+                                },
+                                { "__typename": ["n", "PullRequestParameters"] }
+                              ],
+                              null
+                            ]
+                          },
+                          null
+                        ]
+                      ],
+                      null
+                    ],
+                    "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] }
+                  },
+                  null
+                ],
+                "refUpdateRule?": ["u", { "requiresLinearHistory": "b" }, null]
+              },
+              null
+            ]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestActionStateEnterprise": {
+    "repository": [
+      "u",
+      {
+        "mergeCommitAllowed": "b",
+        "squashMergeAllowed": "b",
+        "rebaseMergeAllowed": "b",
+        "autoMergeAllowed": "b",
+        "pullRequest": [
+          "u",
+          {
+            "id": "s",
+            "headRefOid": "s",
+            "baseRefName": "s",
+            "isMergeQueueEnabled": "b",
+            "isInMergeQueue": "b",
+            "mergeStateStatus": "s",
+            "baseRef": ["u", { "compare": ["u", { "behindBy": "i" }, null] }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestBranchAccess": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "headRepository": ["u", { "viewerPermission": ["u", "s", null] }, null],
+            "maintainerCanModify": "b"
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestBranchToDelete": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "state": "s",
+            "headRefName": "s",
+            "baseRefName": "s",
+            "headRefOid": "s",
+            "headRepository": ["u", { "id": "s" }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestMergeMessage": {
+    "repository": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          { "isMergeQueueEnabled": "b", "headRefOid": "s", "viewerMergeBodyText": "s" },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "PullRequestNodeId": { "repository": ["u", { "pullRequest": ["u", { "id": "s" }, null] }, null] },
+  "PullRequestSourceBranch": {
+    "node": [
+      "u",
+      [
+        "u",
+        {
+          "__typename": ["l", "Repository"],
+          "defaultBranchRef": ["u", { "name": "s" }, null],
+          "ref": ["u", { "target": ["u", { "__typename": ["n"], "oid": "s" }, null] }, null]
+        },
+        { "__typename": ["n", "Repository"] }
+      ],
+      null
+    ]
+  },
+  "PullRequestSubject": {
+    "repository": ["u", { "pullRequest": ["u", { "id": "s" }, null] }, null],
+    "node": [
+      "u",
+      [
+        "u",
+        {
+          "__typename": ["l", "IssueComment"],
+          "id": "s",
+          "pullRequest": ["u", { "id": "s" }, null]
+        },
+        {
+          "__typename": ["l", "PullRequestReviewComment"],
+          "id": "s",
+          "reviewCommentPullRequest": { "id": "s" }
+        },
+        { "__typename": ["l", "PullRequestReview"], "id": "s", "reviewPullRequest": { "id": "s" } },
+        {
+          "__typename": ["l", "PullRequestReviewThread"],
+          "id": "s",
+          "threadPullRequest": { "id": "s" }
+        },
+        {
+          "__typename": [
+            "n",
+            "IssueComment",
+            "PullRequestReviewComment",
+            "PullRequestReview",
+            "PullRequestReviewThread"
+          ],
+          "id": "s"
+        }
+      ],
+      null
+    ]
+  },
+  "ReopenPullRequest": {
+    "reopenPullRequest": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "headRefName": "s",
+            "baseRefName": "s",
+            "state": "s",
+            "isDraft": "b",
+            "updatedAt": "s",
+            "mergedAt": ["u", "s", null],
+            "closedAt": ["u", "s", null],
+            "headRefOid": "s",
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "autoMergeRequest": ["u", { "mergeMethod": "s" }, null],
+            "isInMergeQueue": "b",
+            "mergeQueueEntry": ["u", { "state": "s", "position": "i" }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "ResolveReviewThread": {
+    "resolveReviewThread": ["u", { "thread": ["u", { "isResolved": "b" }, null] }, null]
+  },
+  "RevertPullRequest": {
+    "revertPullRequest": ["u", { "revertPullRequest": ["u", { "id": "s" }, null] }, null]
+  },
+  "SetFileViewed": {
+    "markFileAsViewed?": ["u", { "clientMutationId": ["u", "s", null] }, null],
+    "unmarkFileAsViewed?": ["u", { "clientMutationId": ["u", "s", null] }, null]
+  },
+  "UnresolveReviewThread": {
+    "unresolveReviewThread": ["u", { "thread": ["u", { "isResolved": "b" }, null] }, null]
+  },
+  "UpdateIssueComment": {
+    "updateIssueComment": ["u", { "issueComment": ["u", { "id": "s" }, null] }, null]
+  },
+  "UpdatePullRequest": {
+    "updatePullRequest": ["u", { "pullRequest": ["u", { "id": "s" }, null] }, null]
+  },
+  "UpdatePullRequestBranch": {
+    "updatePullRequestBranch": [
+      "u",
+      {
+        "pullRequest": [
+          "u",
+          {
+            "number": "i",
+            "title": "s",
+            "url": "s",
+            "headRefName": "s",
+            "baseRefName": "s",
+            "state": "s",
+            "isDraft": "b",
+            "updatedAt": "s",
+            "mergedAt": ["u", "s", null],
+            "closedAt": ["u", "s", null],
+            "headRefOid": "s",
+            "author": [
+              "u",
+              [
+                "u",
+                {
+                  "__typename": ["l", "User"],
+                  "login": "s",
+                  "avatarUrl": "s",
+                  "name": ["u", "s", null]
+                },
+                { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+              ],
+              null
+            ],
+            "autoMergeRequest": ["u", { "mergeMethod": "s" }, null],
+            "isInMergeQueue": "b",
+            "mergeQueueEntry": ["u", { "state": "s", "position": "i" }, null]
+          },
+          null
+        ]
+      },
+      null
+    ]
+  },
+  "UpdateReviewComment": {
+    "updatePullRequestReviewComment": [
+      "u",
+      { "pullRequestReviewComment": ["u", { "id": "s" }, null] },
+      null
+    ]
+  },
+  "PullRequestRow": {
+    "id": "s",
+    "number": "i",
+    "title": "s",
+    "url": "s",
+    "author": [
+      "u",
+      [
+        "u",
+        { "__typename": ["l", "User"], "login": "s", "avatarUrl": "s", "name": ["u", "s", null] },
+        { "__typename": ["n", "User"], "login": "s", "avatarUrl": "s" }
+      ],
+      null
+    ],
+    "headRefName": "s",
+    "baseRefName": "s",
+    "state": "s",
+    "isDraft": "b",
+    "mergeable": "s",
+    "reviewDecision": ["u", "s", null],
+    "createdAt": "s",
+    "updatedAt": "s",
+    "mergedAt": ["u", "s", null],
+    "repository": { "nameWithOwner": "s" },
+    "latestReviews": [
+      "u",
+      {
+        "nodes": [
+          "u",
+          [
+            "a",
+            [
+              "u",
+              {
+                "state": "s",
+                "isMinimized": "b",
+                "author": ["u", { "__typename": ["n"], "login": "s" }, null]
+              },
+              null
+            ]
+          ],
+          null
+        ]
+      },
+      null
+    ],
+    "latestOpinionatedReviews": [
+      "u",
+      { "nodes": ["u", ["a", ["u", { "state": "s", "isMinimized": "b" }, null]], null] },
+      null
+    ],
+    "reviewRequests": [
+      "u",
+      {
+        "nodes": [
+          "u",
+          [
+            "a",
+            [
+              "u",
+              {
+                "requestedReviewer": [
+                  "u",
+                  [
+                    "u",
+                    { "__typename": ["l", "User"], "login": "s" },
+                    { "__typename": ["l", "Team"], "slug": "s" },
+                    { "__typename": ["n", "User", "Team"] }
+                  ],
+                  null
+                ]
+              },
+              null
+            ]
+          ],
+          null
+        ]
+      },
+      null
+    ],
+    "labels": [
+      "u",
+      {
+        "nodes": [
+          "u",
+          ["a", ["u", { "name": "s", "color": "s", "description": ["u", "s", null] }, null]],
+          null
+        ]
+      },
+      null
+    ],
+    "additions?": "i",
+    "deletions?": "i"
+  },
+  "PullRequestRowDotCom": {
+    "statusCheckRollup": ["u", { "state": "s" }, null],
+    "stack": ["u", { "number": "i", "size": "i", "baseRefName": "s" }, null],
+    "stackEntry": ["u", { "position": "i" }, null]
+  },
+  "PullRequestRowChecks": {
+    "commits": {
+      "nodes": [
+        "u",
+        ["a", ["u", { "commit": { "statusCheckRollup": ["u", { "state": "s" }, null] } }, null]],
+        null
+      ]
+    }
+  },
+  "WorkflowRuns": {
+    "workflow_runs": [
+      "a",
+      {
+        "id": "j",
+        "pull_requests?": ["a", { "number": "j" }],
+        "name?": ["u", "s", null],
+        "html_url?": ["u", "s", null],
+        "status?": ["u", "s", null]
+      }
+    ]
+  },
+  "OceanViewer": {
+    "viewer": {
+      "id": "s",
+      "name": "s",
+      "displayName": "s",
+      "email": "s",
+      "avatarUrl": ["u", "s", null]
+    },
+    "organization": { "urlKey": "s" },
+    "teams": { "nodes": ["a", { "id": "s", "key": "s", "name": "s" }] }
+  },
+  "OceanIssues": {
+    "issues": {
+      "nodes": [
+        "a",
+        {
+          "id": "s",
+          "identifier": "s",
+          "number": "n",
+          "title": "s",
+          "url": "s",
+          "createdAt": "s",
+          "updatedAt": "s",
+          "completedAt": ["u", "s", null],
+          "canceledAt": ["u", "s", null],
+          "state": { "id": "s", "name": "s", "type": "s", "position": "n" },
+          "team": { "key": "s" },
+          "creator": [
+            "u",
+            {
+              "id": "s",
+              "name": "s",
+              "displayName": "s",
+              "email": "s",
+              "avatarUrl": ["u", "s", null]
+            },
+            null
+          ],
+          "botActor": [
+            "u",
+            {
+              "name": ["u", "s", null],
+              "userDisplayName": ["u", "s", null],
+              "avatarUrl": ["u", "s", null]
+            },
+            null
+          ],
+          "assignee": [
+            "u",
+            {
+              "id": "s",
+              "name": "s",
+              "displayName": "s",
+              "email": "s",
+              "avatarUrl": ["u", "s", null]
+            },
+            null
+          ],
+          "labels": { "nodes": ["a", { "id": "s", "name": "s", "color": "s" }] }
+        }
+      ],
+      "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] }
+    }
+  },
+  "OceanIssue": {
+    "issue": {
+      "id": "s",
+      "identifier": "s",
+      "number": "n",
+      "title": "s",
+      "url": "s",
+      "createdAt": "s",
+      "updatedAt": "s",
+      "completedAt": ["u", "s", null],
+      "canceledAt": ["u", "s", null],
+      "state": { "id": "s", "name": "s", "type": "s", "position": "n" },
+      "team": {
+        "key": "s",
+        "states": { "nodes": ["a", { "id": "s", "name": "s", "type": "s", "position": "n" }] }
+      },
+      "creator": [
+        "u",
+        { "id": "s", "name": "s", "displayName": "s", "email": "s", "avatarUrl": ["u", "s", null] },
+        null
+      ],
+      "botActor": [
+        "u",
+        {
+          "name": ["u", "s", null],
+          "userDisplayName": ["u", "s", null],
+          "avatarUrl": ["u", "s", null]
+        },
+        null
+      ],
+      "assignee": [
+        "u",
+        { "id": "s", "name": "s", "displayName": "s", "email": "s", "avatarUrl": ["u", "s", null] },
+        null
+      ],
+      "labels": { "nodes": ["a", { "id": "s", "name": "s", "color": "s" }] },
+      "allLabels": { "nodes": ["a", { "id": "s", "name": "s", "color": "s" }] },
+      "description": ["u", "s", null],
+      "comments": {
+        "nodes": [
+          "a",
+          {
+            "id": "s",
+            "body": "s",
+            "createdAt": "s",
+            "url": "s",
+            "user": [
+              "u",
+              {
+                "id": "s",
+                "name": "s",
+                "displayName": "s",
+                "email": "s",
+                "avatarUrl": ["u", "s", null]
+              },
+              null
+            ],
+            "botActor": [
+              "u",
+              {
+                "name": ["u", "s", null],
+                "userDisplayName": ["u", "s", null],
+                "avatarUrl": ["u", "s", null]
+              },
+              null
+            ],
+            "reactions": [
+              "a",
+              {
+                "id": "s",
+                "emoji": "s",
+                "user": [
+                  "u",
+                  {
+                    "id": "s",
+                    "name": "s",
+                    "displayName": "s",
+                    "email": "s",
+                    "avatarUrl": ["u", "s", null]
+                  },
+                  null
+                ]
+              }
+            ]
+          }
+        ],
+        "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] }
+      },
+      "reactions": [
+        "a",
+        {
+          "id": "s",
+          "emoji": "s",
+          "user": [
+            "u",
+            {
+              "id": "s",
+              "name": "s",
+              "displayName": "s",
+              "email": "s",
+              "avatarUrl": ["u", "s", null]
+            },
+            null
+          ]
+        }
+      ],
+      "attachments": {
+        "nodes": [
+          "a",
+          { "url": "s", "title": "s", "sourceType": ["u", "s", null], "metadata": "*" }
+        ]
+      },
+      "history": {
+        "nodes": [
+          "a",
+          {
+            "id": "s",
+            "createdAt": "s",
+            "actor": [
+              "u",
+              {
+                "id": "s",
+                "name": "s",
+                "displayName": "s",
+                "email": "s",
+                "avatarUrl": ["u", "s", null]
+              },
+              null
+            ],
+            "botActor": [
+              "u",
+              {
+                "name": ["u", "s", null],
+                "userDisplayName": ["u", "s", null],
+                "avatarUrl": ["u", "s", null]
+              },
+              null
+            ],
+            "fromState": ["u", { "id": "s", "name": "s", "type": "s", "position": "n" }, null],
+            "toState": ["u", { "id": "s", "name": "s", "type": "s", "position": "n" }, null],
+            "fromAssignee": [
+              "u",
+              {
+                "id": "s",
+                "name": "s",
+                "displayName": "s",
+                "email": "s",
+                "avatarUrl": ["u", "s", null]
+              },
+              null
+            ],
+            "toAssignee": [
+              "u",
+              {
+                "id": "s",
+                "name": "s",
+                "displayName": "s",
+                "email": "s",
+                "avatarUrl": ["u", "s", null]
+              },
+              null
+            ],
+            "addedLabels": ["u", ["a", { "id": "s", "name": "s", "color": "s" }], null],
+            "removedLabels": ["u", ["a", { "id": "s", "name": "s", "color": "s" }], null],
+            "fromTitle": ["u", "s", null],
+            "toTitle": ["u", "s", null]
+          }
+        ]
+      }
+    }
+  },
+  "OceanComments": {
+    "issue": {
+      "comments": {
+        "nodes": [
+          "a",
+          {
+            "id": "s",
+            "body": "s",
+            "createdAt": "s",
+            "url": "s",
+            "user": [
+              "u",
+              {
+                "id": "s",
+                "name": "s",
+                "displayName": "s",
+                "email": "s",
+                "avatarUrl": ["u", "s", null]
+              },
+              null
+            ],
+            "botActor": [
+              "u",
+              {
+                "name": ["u", "s", null],
+                "userDisplayName": ["u", "s", null],
+                "avatarUrl": ["u", "s", null]
+              },
+              null
+            ],
+            "reactions": [
+              "a",
+              {
+                "id": "s",
+                "emoji": "s",
+                "user": [
+                  "u",
+                  {
+                    "id": "s",
+                    "name": "s",
+                    "displayName": "s",
+                    "email": "s",
+                    "avatarUrl": ["u", "s", null]
+                  },
+                  null
+                ]
+              }
+            ]
+          }
+        ],
+        "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] }
+      }
+    }
+  },
+  "OceanTeam": {
+    "teams": {
+      "nodes": [
+        "a",
+        {
+          "id": "s",
+          "key": "s",
+          "name": "s",
+          "states": {
+            "nodes": ["a", { "id": "s", "name": "s", "type": "s", "position": "n" }],
+            "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] }
+          },
+          "labels": {
+            "nodes": [
+              "a",
+              { "id": "s", "name": "s", "color": "s", "description": ["u", "s", null] }
+            ],
+            "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] }
+          },
+          "members": {
+            "nodes": [
+              "a",
+              {
+                "id": "s",
+                "name": "s",
+                "displayName": "s",
+                "email": "s",
+                "avatarUrl": ["u", "s", null]
+              }
+            ],
+            "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] }
+          },
+          "templates": {
+            "nodes": [
+              "a",
+              {
+                "id": "s",
+                "name": "s",
+                "description": ["u", "s", null],
+                "content": ["u", "s", null],
+                "type": "s",
+                "hasFormFields": "b",
+                "templateData": "*"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "issueLabels": {
+      "nodes": ["a", { "id": "s", "name": "s", "color": "s", "description": ["u", "s", null] }],
+      "pageInfo": { "hasNextPage": "b", "endCursor": ["u", "s", null] }
+    }
+  },
+  "OceanIssueCreate": {
+    "issueCreate": { "success": "b", "issue": ["u", { "identifier": "s", "url": "s" }, null] }
+  },
+  "OceanIssueUpdate": { "issueUpdate": { "success": "b" } },
+  "OceanCommentCreate": { "commentCreate": { "success": "b" } },
+  "OceanReactionCreate": { "reactionCreate": { "success": "b" } },
+  "OceanReactionDelete": { "reactionDelete": { "success": "b" } },
+  "OceanIssueReactions": {
+    "issue": {
+      "reactions": [
+        "a",
+        {
+          "id": "s",
+          "emoji": "s",
+          "user": [
+            "u",
+            {
+              "id": "s",
+              "name": "s",
+              "displayName": "s",
+              "email": "s",
+              "avatarUrl": ["u", "s", null]
+            },
+            null
+          ]
+        }
+      ]
+    }
+  },
+  "OceanCommentReactions": {
+    "comment": {
+      "issue": ["u", { "id": "s" }, null],
+      "reactions": [
+        "a",
+        {
+          "id": "s",
+          "emoji": "s",
+          "user": [
+            "u",
+            {
+              "id": "s",
+              "name": "s",
+              "displayName": "s",
+              "email": "s",
+              "avatarUrl": ["u", "s", null]
+            },
+            null
+          ]
+        }
+      ]
+    }
+  }
+}

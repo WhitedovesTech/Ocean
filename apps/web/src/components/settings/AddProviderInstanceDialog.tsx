@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@ocean/client-runtime/errors";
 
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
@@ -11,6 +12,10 @@ import {
   deriveAvailableInstanceId,
   deriveInstanceId,
 } from "@ocean/client-runtime/provider-instance-ids";
+import {
+  canRunProviderDriver,
+  offersManagedProviderAccounts,
+} from "@ocean/client-runtime/state/provider-drivers";
 import { squashAtomCommandFailure } from "@ocean/client-runtime/state/runtime";
 import type { ProviderClientDefinition } from "@ocean/provider-core/client";
 import {
@@ -40,6 +45,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collaps
 import { Input } from "../ui/input";
 import { RadioGroup } from "../ui/radio-group";
 import { toastManager } from "../ui/toast";
+import { serverEnvironment } from "../../state/server";
 import { providerClients } from "./providerDriverMeta";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
 import { SettingsGroup } from "./SettingsGroup";
@@ -176,13 +182,17 @@ export function AddProviderInstanceDialog({
   const [addingChatGptAccount, setAddingChatGptAccount] = useState(false);
   // Drivers the administrator's policy leaves out are not offered at all.
   const managedPolicy = useManagedPolicy(environmentId);
+  // Nor are those the environment's server cannot run.
+  const capabilities = useAtomValue(serverEnvironment.configValueAtom(environmentId))?.environment
+    .capabilities;
+  const offered = (driverKind: ProviderDriverKind) =>
+    isManagedDriverAllowed(managedPolicy, driverKind) &&
+    canRunProviderDriver(capabilities, driverKind);
   const featuredDriverOptions = FEATURED_DRIVER_OPTIONS.filter((option) =>
-    isManagedDriverAllowed(managedPolicy, option.driverKind),
+    offered(option.driverKind),
   );
-  const moreDriverOptions = MORE_DRIVER_OPTIONS.filter((option) =>
-    isManagedDriverAllowed(managedPolicy, option.driverKind),
-  );
-  const acpRegistryAllowed = isManagedDriverAllowed(managedPolicy, ACP_REGISTRY_DRIVER_KIND);
+  const moreDriverOptions = MORE_DRIVER_OPTIONS.filter((option) => offered(option.driverKind));
+  const acpRegistryAllowed = offered(ACP_REGISTRY_DRIVER_KIND);
   const [driver, setDriver] = useState<ProviderDriverKind>(
     () =>
       (featuredDriverOptions[0] ?? moreDriverOptions[0])?.driverKind ??
@@ -513,6 +523,7 @@ export function AddProviderInstanceDialog({
                 />
                 <MultipleAccountsNote environmentId={environmentId} driver={driver} />
                 {offerChatGptAccount &&
+                offersManagedProviderAccounts(capabilities) &&
                 driver === "codex" &&
                 !driverLocks?.configKeys.has("setupMode") ? (
                   <Button
