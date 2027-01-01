@@ -439,7 +439,6 @@ const makeLayerConfigSources = () => {
         current: Effect.succeed([]),
         streamChanges: Stream.make([]),
         refresh: Effect.void,
-        consumeResetCredit: () => Effect.succeed({ outcome: "noCredit" as const }),
       }),
     ),
     Layer.succeed(
@@ -2231,7 +2230,6 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
           current: Effect.succeed([]),
           streamChanges: Stream.make([]),
           refresh: Effect.void,
-          consumeResetCredit: () => Effect.succeed({ outcome: "noCredit" as const }),
         }),
       ),
     );
@@ -2643,7 +2641,6 @@ it.effect(
               ),
             ),
             refresh: Effect.void,
-            consumeResetCredit: () => Effect.succeed({ outcome: "noCredit" as const }),
           }),
         ),
       );

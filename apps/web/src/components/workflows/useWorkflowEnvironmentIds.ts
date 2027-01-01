@@ -17,7 +17,13 @@ import { environmentStarting } from "./workflowsStartup.logic";
 const workflowEnvironmentIdsAtom = Atom.make((get) => {
   const connectedIds = get(environmentSummaries.connectedEnvironmentIdsAtom);
   const configs = get(environmentPresentations.serverConfigsAtom);
-  return connectedIds.filter((id) => configs.get(id)?.settings.workflowsEnabled === true);
+  return connectedIds.filter((id) => {
+    const config = configs.get(id);
+    return (
+      config?.settings.workflowsEnabled === true &&
+      config.environment.capabilities.workflows !== false
+    );
+  });
 });
 
 const environmentStartingAtom = Atom.family((environmentId: EnvironmentId) =>

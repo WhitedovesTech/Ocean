@@ -1,0 +1,3858 @@
+{
+  "returned": [
+    "ocean_attachment_prepare_upload",
+    "ocean_attachment_discard",
+    "ocean_thread_send_attachments",
+    "ocean_environment_read",
+    "ocean_environment_preferences_update",
+    "ocean_mcp_servers_read",
+    "ocean_mcp_server_update",
+    "ocean_feedback",
+    "html_render",
+    "send_to_user",
+    "orchestrator_capabilities",
+    "delegate_task",
+    "task_status",
+    "task_cancel",
+    "ocean_workflow_stop",
+    "ocean_background_wait",
+    "schedule_task",
+    "list_scheduled_tasks",
+    "delete_scheduled_task",
+    "request_secret",
+    "create_threads",
+    "ocean_thread_list",
+    "ocean_thread_read",
+    "ocean_thread_update",
+    "ocean_thread_send",
+    "ocean_thread_wait",
+    "ocean_thread_interrupt",
+    "ocean_thread_force_stop",
+    "ocean_environment_links",
+    "ocean_environment_link",
+    "ocean_environment_unlink",
+    "ocean_thread_handoff",
+    "ocean_preview_list",
+    "ocean_preview_close",
+    "ocean_thread_launch",
+    "ocean_thread_import",
+    "ocean_project_list",
+    "ocean_project_read",
+    "ocean_project_create",
+    "ocean_project_update",
+    "ocean_project_delete",
+    "ocean_project_clone",
+    "ocean_theme_read",
+    "ocean_theme_set",
+    "run_scheduled_task_now",
+    "ocean_thread_search",
+    "ocean_thread_configure",
+    "ocean_thread_transfer",
+    "ocean_thread_organize",
+    "ocean_thread_group",
+    "ocean_pending_request",
+    "ocean_queue",
+    "ocean_submit_output",
+    "tool_search",
+    "ocean_workflow",
+    "ocean_worktree_handoff",
+    "ocean_worktree_status",
+    "ocean_worktree_list"
+  ],
+  "rules": {
+    "ocean_attachment_prepare_upload": {
+      "upload": {
+        "required": true,
+        "wrong": "Expected { readonly \"type\"?: \"image\", ... } | { readonly \"type\": \"file\", ... }",
+        "blank": "Expected { readonly \"type\"?: \"image\", ... } | { readonly \"type\": \"file\", ... }",
+        "low": "Expected { readonly \"type\"?: \"image\", ... } | { readonly \"type\": \"file\", ... }",
+        "high": "Expected { readonly \"type\"?: \"image\", ... } | { readonly \"type\": \"file\", ... }",
+        "short": "Expected { readonly \"type\"?: \"image\", ... } | { readonly \"type\": \"file\", ... }",
+        "long": "Expected { readonly \"type\"?: \"image\", ... } | { readonly \"type\": \"file\", ... }"
+      }
+    },
+    "ocean_attachment_discard": {
+      "attachmentId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      }
+    },
+    "ocean_thread_send_attachments": {
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "clientRequestId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      },
+      "message": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      },
+      "attachments": {
+        "required": true,
+        "wrong": "Expected array",
+        "blank": "Expected array",
+        "low": "Expected array",
+        "high": "Expected array",
+        "short": "Expected a value with a length of at least 1"
+      }
+    },
+    "device_screenshot": {
+      "deviceId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      },
+      "hostId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      }
+    },
+    "device_list": {
+      "hostId": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      }
+    },
+    "device_open": {
+      "deviceId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      },
+      "platform": {
+        "wrong": "Expected \"ios\" | \"android\" | null",
+        "blank": "Expected \"ios\" | \"android\"",
+        "low": "Expected \"ios\" | \"android\" | null",
+        "high": "Expected \"ios\" | \"android\" | null",
+        "short": "Expected \"ios\" | \"android\"",
+        "long": "Expected \"ios\" | \"android\""
+      },
+      "hostId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      }
+    },
+    "device_close": {
+      "deviceId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      },
+      "hostId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      },
+      "shutdown": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      }
+    },
+    "ocean_environment_read": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "ocean_environment_preferences_update": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "environmentName": {
+        "wrong": "Expected string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "long": "Expected a value with a length of at most 64"
+      },
+      "defaultThreadEnvMode": {
+        "wrong": "Expected \"local\" | \"worktree\" | null",
+        "blank": "Expected \"local\" | \"worktree\"",
+        "low": "Expected \"local\" | \"worktree\" | null",
+        "high": "Expected \"local\" | \"worktree\" | null",
+        "short": "Expected \"local\" | \"worktree\"",
+        "long": "Expected \"local\" | \"worktree\""
+      },
+      "newWorktreesStartFromOrigin": {
+        "wrong": "Expected boolean",
+        "blank": "Expected boolean",
+        "low": "Expected boolean",
+        "high": "Expected boolean",
+        "short": "Expected boolean",
+        "long": "Expected boolean"
+      },
+      "enableProviderUpdateChecks": {
+        "wrong": "Expected boolean",
+        "blank": "Expected boolean",
+        "low": "Expected boolean",
+        "high": "Expected boolean",
+        "short": "Expected boolean",
+        "long": "Expected boolean"
+      },
+      "backgroundActivity": {
+        "wrong": "Expected object",
+        "blank": "Expected object",
+        "low": "Expected object",
+        "high": "Expected object",
+        "short": "Expected object",
+        "long": "Expected object"
+      },
+      "sourceControlWritingStyle": {
+        "wrong": "Expected object",
+        "blank": "Expected object",
+        "low": "Expected object",
+        "high": "Expected object",
+        "short": "Expected object",
+        "long": "Expected object"
+      }
+    },
+    "ocean_mcp_servers_read": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "ocean_mcp_server_update": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "name": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 48"
+      },
+      "server": {
+        "required": true,
+        "blank": "Expected object | null",
+        "low": "Expected object | null",
+        "high": "Expected object | null",
+        "short": "Expected object | null",
+        "long": "Expected object | null"
+      }
+    },
+    "ocean_feedback": {
+      "kind": {
+        "required": true,
+        "wrong": "Expected \"bug\" | \"confusing\" | \"missing_capability\" | \"wrong_docs\" | \"other\"",
+        "blank": "Expected \"bug\" | \"confusing\" | \"missing_capability\" | \"wrong_docs\" | \"other\"",
+        "low": "Expected \"bug\" | \"confusing\" | \"missing_capability\" | \"wrong_docs\" | \"other\"",
+        "high": "Expected \"bug\" | \"confusing\" | \"missing_capability\" | \"wrong_docs\" | \"other\"",
+        "short": "Expected \"bug\" | \"confusing\" | \"missing_capability\" | \"wrong_docs\" | \"other\"",
+        "long": "Expected \"bug\" | \"confusing\" | \"missing_capability\" | \"wrong_docs\" | \"other\""
+      },
+      "subject": {
+        "required": true,
+        "wrong": "Expected string",
+        "low": "Expected string",
+        "high": "Expected string"
+      },
+      "expected": {
+        "required": true,
+        "wrong": "Expected string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "long": "Expected a string with at most 300 code points"
+      },
+      "actual": {
+        "required": true,
+        "wrong": "Expected string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "long": "Expected a string with at most 300 code points"
+      },
+      "workaround": {
+        "required": true,
+        "wrong": "Expected string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "long": "Expected a string with at most 300 code points"
+      },
+      "userRequested": {
+        "wrong": "Expected boolean",
+        "blank": "Expected boolean",
+        "low": "Expected boolean",
+        "high": "Expected boolean",
+        "short": "Expected boolean",
+        "long": "Expected boolean"
+      },
+      "turns": {
+        "wrong": "Expected number",
+        "blank": "Expected number",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number",
+        "long": "Expected number"
+      }
+    },
+    "html_preview": {
+      "path": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      },
+      "html": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a value with a length of at least 1"
+      },
+      "width": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "appearance": {
+        "wrong": "Expected \"dark\" | \"light\" | null",
+        "blank": "Expected \"dark\" | \"light\"",
+        "low": "Expected \"dark\" | \"light\" | null",
+        "high": "Expected \"dark\" | \"light\" | null",
+        "short": "Expected \"dark\" | \"light\"",
+        "long": "Expected \"dark\" | \"light\""
+      }
+    },
+    "html_render": {
+      "path": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      },
+      "html": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a value with a length of at least 1"
+      },
+      "title": {
+        "required": true,
+        "wrong": "Expected string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a value with a length of at least 1",
+        "long": "Expected a value with a length of at most 200"
+      },
+      "height": {
+        "required": true,
+        "wrong": "Expected number",
+        "blank": "Expected number",
+        "short": "Expected number",
+        "long": "Expected number"
+      }
+    },
+    "list_issues": {
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "state": {
+        "wrong": "Expected \"all\" | \"open\" | \"closed\" | null",
+        "blank": "Expected \"all\" | \"open\" | \"closed\"",
+        "low": "Expected \"all\" | \"open\" | \"closed\" | null",
+        "high": "Expected \"all\" | \"open\" | \"closed\" | null",
+        "short": "Expected \"all\" | \"open\" | \"closed\"",
+        "long": "Expected \"all\" | \"open\" | \"closed\""
+      },
+      "query": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 200"
+      },
+      "limit": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value between 1 and 100",
+        "high": "Expected a value between 1 and 100",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "cursors": {
+        "wrong": "Expected object | null",
+        "blank": "Expected object | null",
+        "low": "Expected object | null",
+        "high": "Expected object | null",
+        "short": "Expected object | null",
+        "long": "Expected object | null"
+      }
+    },
+    "read_issue": {
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "key": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "create_issue": {
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "scope": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "title": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 1024"
+      },
+      "body": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "long": "Expected a value with a length of at most 65536"
+      },
+      "labels": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null",
+        "long": "Expected a value with a length of at most 50"
+      },
+      "assignees": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null",
+        "long": "Expected a value with a length of at most 25"
+      }
+    },
+    "comment_on_issue": {
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "key": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "body": {
+        "required": true,
+        "wrong": "Expected string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a value with a length of at least 1",
+        "long": "Expected a value with a length of at most 65536"
+      },
+      "audience": {
+        "wrong": "Expected \"internal\" | \"public\" | null",
+        "blank": "Expected \"internal\" | \"public\"",
+        "low": "Expected \"internal\" | \"public\" | null",
+        "high": "Expected \"internal\" | \"public\" | null",
+        "short": "Expected \"internal\" | \"public\"",
+        "long": "Expected \"internal\" | \"public\""
+      }
+    },
+    "set_issue_state": {
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "key": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "state": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "link_issue": {
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "key": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "unlink_issue": {
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "key": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "list_thread_issues": {
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "send_to_user": {
+      "message": {
+        "required": true,
+        "wrong": "Expected string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a value with a length of at least 1",
+        "long": "Expected a value with a length of at most 4000"
+      }
+    },
+    "orchestrator_capabilities": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "search": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 200"
+      },
+      "refresh": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      }
+    },
+    "delegate_task": {
+      "task": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "target": {
+        "wrong": "Expected object | string | null",
+        "blank": "Expected a valid JSON string",
+        "low": "Expected object | string | null",
+        "high": "Expected object | string | null",
+        "short": "Expected a valid JSON string",
+        "long": "Expected a valid JSON string"
+      },
+      "title": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 512"
+      },
+      "role": {
+        "wrong": "Expected \"implementation\" | \"research\" | \"review\" | \"design\" | \"test\" | \"general\" | null",
+        "blank": "Expected \"implementation\" | \"research\" | \"review\" | \"design\" | \"test\" | \"general\"",
+        "low": "Expected \"implementation\" | \"research\" | \"review\" | \"design\" | \"test\" | \"general\" | null",
+        "high": "Expected \"implementation\" | \"research\" | \"review\" | \"design\" | \"test\" | \"general\" | null",
+        "short": "Expected \"implementation\" | \"research\" | \"review\" | \"design\" | \"test\" | \"general\"",
+        "long": "Expected \"implementation\" | \"research\" | \"review\" | \"design\" | \"test\" | \"general\""
+      },
+      "isolation": {
+        "wrong": "Expected \"shared\" | \"worktree\" | null",
+        "blank": "Expected \"shared\" | \"worktree\"",
+        "low": "Expected \"shared\" | \"worktree\" | null",
+        "high": "Expected \"shared\" | \"worktree\" | null",
+        "short": "Expected \"shared\" | \"worktree\"",
+        "long": "Expected \"shared\" | \"worktree\""
+      },
+      "mode": {
+        "wrong": "Expected \"async\" | \"wait\" | null",
+        "blank": "Expected \"async\" | \"wait\"",
+        "low": "Expected \"async\" | \"wait\" | null",
+        "high": "Expected \"async\" | \"wait\" | null",
+        "short": "Expected \"async\" | \"wait\"",
+        "long": "Expected \"async\" | \"wait\""
+      },
+      "timeoutMs": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "clientRequestId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      },
+      "runtimeMode": {
+        "wrong": "Expected \"inherit\" | \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\" | null",
+        "blank": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\"",
+        "low": "Expected \"inherit\" | \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\" | null",
+        "high": "Expected \"inherit\" | \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\" | null",
+        "short": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\"",
+        "long": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\""
+      },
+      "interactionMode": {
+        "wrong": "Expected \"inherit\" | \"default\" | \"plan\" | null",
+        "blank": "Expected \"default\" | \"plan\"",
+        "low": "Expected \"inherit\" | \"default\" | \"plan\" | null",
+        "high": "Expected \"inherit\" | \"default\" | \"plan\" | null",
+        "short": "Expected \"default\" | \"plan\"",
+        "long": "Expected \"default\" | \"plan\""
+      }
+    },
+    "task_status": {
+      "taskId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "task_cancel": {
+      "taskId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "reason": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "long": "Expected a value with a length of at most 2000"
+      },
+      "clientRequestId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      }
+    },
+    "ocean_workflow_stop": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "subagentId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "ocean_background_wait": {
+      "taskIds": {
+        "required": true,
+        "wrong": "Expected array",
+        "blank": "Expected array",
+        "low": "Expected array",
+        "high": "Expected array",
+        "short": "Expected a value with a length of at least 1",
+        "long": "Expected a value with a length of at most 20"
+      },
+      "waiting": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "needsUserAction": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      }
+    },
+    "schedule_task": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "prompt": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "schedule": {
+        "wrong": "Expected { readonly \"type\": \"interval\", ... } | { readonly \"type\": \"fixed_time\", ... } | { readonly \"type\": \"once\", ... } | { readonly \"type\": \"webhook\", ... } | string | null",
+        "blank": "Expected a valid JSON string",
+        "low": "Expected { readonly \"type\": \"interval\", ... } | { readonly \"type\": \"fixed_time\", ... } | { readonly \"type\": \"once\", ... } | { readonly \"type\": \"webhook\", ... } | string | null",
+        "high": "Expected { readonly \"type\": \"interval\", ... } | { readonly \"type\": \"fixed_time\", ... } | { readonly \"type\": \"once\", ... } | { readonly \"type\": \"webhook\", ... } | string | null",
+        "short": "Expected a valid JSON string",
+        "long": "Expected a valid JSON string"
+      },
+      "title": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 512"
+      },
+      "enabled": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "bindToCurrentThread": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "freshSession": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "sendMode": {
+        "wrong": "Expected \"queue\" | \"auto\" | null",
+        "blank": "Expected \"queue\" | \"auto\"",
+        "low": "Expected \"queue\" | \"auto\" | null",
+        "high": "Expected \"queue\" | \"auto\" | null",
+        "short": "Expected \"queue\" | \"auto\"",
+        "long": "Expected \"queue\" | \"auto\""
+      },
+      "clientRequestId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      },
+      "scheduledTaskId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "list_scheduled_tasks": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "scheduledTaskId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "delete_scheduled_task": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "scheduledTaskId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "request_secret": {
+      "label": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "reason": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected an http(s) URL"
+      },
+      "placeholder": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "delivery": {
+        "wrong": "Expected \"secretRef\" | \"file\" | null",
+        "blank": "Expected \"secretRef\" | \"file\"",
+        "low": "Expected \"secretRef\" | \"file\" | null",
+        "high": "Expected \"secretRef\" | \"file\" | null",
+        "short": "Expected \"secretRef\" | \"file\"",
+        "long": "Expected \"secretRef\" | \"file\""
+      },
+      "fields": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null",
+        "short": "Expected a value with a length of at least 1"
+      },
+      "value": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-empty string"
+      },
+      "timeoutMs": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value between 1000 and 3600000",
+        "high": "Expected a value between 1000 and 3600000",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "clientRequestId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      }
+    },
+    "create_threads": {
+      "threads": {
+        "required": true,
+        "wrong": "Expected array",
+        "blank": "Expected array",
+        "low": "Expected array",
+        "high": "Expected array",
+        "short": "Expected a value with a length of at least 1"
+      },
+      "clientRequestId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      }
+    },
+    "ocean_thread_list": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "allProjects": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "clientRequestId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      },
+      "statuses": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null"
+      },
+      "titleContains": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      },
+      "settled": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "snoozed": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "includeSubagents": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "archived": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "cursor": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 0",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "limit": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      }
+    },
+    "ocean_thread_read": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "itemId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "textOffset": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 0",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "view": {
+        "wrong": "Expected \"messages\" | \"activity\" | null",
+        "blank": "Expected \"messages\" | \"activity\"",
+        "low": "Expected \"messages\" | \"activity\" | null",
+        "high": "Expected \"messages\" | \"activity\" | null",
+        "short": "Expected \"messages\" | \"activity\"",
+        "long": "Expected \"messages\" | \"activity\""
+      },
+      "afterPosition": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to -1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "beforePosition": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 0",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "limit": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "runLimit": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "maxCharsPerItem": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      }
+    },
+    "ocean_thread_update": {
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "action": {
+        "required": true,
+        "wrong": "Expected \"rename\" | \"regenerate_title\"",
+        "blank": "Expected \"rename\" | \"regenerate_title\"",
+        "low": "Expected \"rename\" | \"regenerate_title\"",
+        "high": "Expected \"rename\" | \"regenerate_title\"",
+        "short": "Expected \"rename\" | \"regenerate_title\"",
+        "long": "Expected \"rename\" | \"regenerate_title\""
+      },
+      "title": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 512"
+      },
+      "clientRequestId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      },
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "ocean_thread_send": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "message": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "mode": {
+        "wrong": "Expected \"auto\" | \"queue\" | \"steer\" | \"restart\" | null",
+        "blank": "Expected \"auto\" | \"queue\" | \"steer\" | \"restart\"",
+        "low": "Expected \"auto\" | \"queue\" | \"steer\" | \"restart\" | null",
+        "high": "Expected \"auto\" | \"queue\" | \"steer\" | \"restart\" | null",
+        "short": "Expected \"auto\" | \"queue\" | \"steer\" | \"restart\"",
+        "long": "Expected \"auto\" | \"queue\" | \"steer\" | \"restart\""
+      },
+      "freshContext": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "outputSchema": {
+        "wrong": "Expected object | null",
+        "blank": "Expected object | null",
+        "low": "Expected object | null",
+        "high": "Expected object | null",
+        "short": "Expected object | null",
+        "long": "Expected object | null"
+      },
+      "clientRequestId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      }
+    },
+    "ocean_thread_wait": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "runId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "timeoutMs": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "untilDelegatedWorkSettled": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "untilOutput": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      }
+    },
+    "ocean_thread_interrupt": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "runId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "reason": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "long": "Expected a value with a length of at most 2000"
+      },
+      "stop": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "clientRequestId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      }
+    },
+    "ocean_thread_force_stop": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "runId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "ocean_environment_links": {},
+    "ocean_environment_link": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "hint": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "reason": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "requestedAccess": {
+        "wrong": "Expected \"read-only\" | \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\" | null",
+        "blank": "Expected \"read-only\" | \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\"",
+        "low": "Expected \"read-only\" | \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\" | null",
+        "high": "Expected \"read-only\" | \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\" | null",
+        "short": "Expected \"read-only\" | \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\"",
+        "long": "Expected \"read-only\" | \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\""
+      },
+      "clientRequestId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      }
+    },
+    "ocean_environment_unlink": {
+      "environmentId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "ocean_thread_handoff": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "continuationPrompt": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "preview_snapshot": {
+      "tabId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      },
+      "includeImage": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "save": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      }
+    },
+    "preview_dialog": {
+      "tabId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      },
+      "accept": {
+        "required": true,
+        "wrong": "Expected boolean",
+        "blank": "Expected boolean",
+        "low": "Expected boolean",
+        "high": "Expected boolean",
+        "short": "Expected boolean",
+        "long": "Expected boolean"
+      },
+      "promptText": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      },
+      "authChallengeId": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      }
+    },
+    "preview_status": {
+      "tabId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      }
+    },
+    "preview_open": {
+      "tabId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      },
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a string with no leading or trailing whitespace",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a value with a length of at least 1",
+        "long": "Expected a value with a length of at most 2048"
+      },
+      "open": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "show": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "reuseExistingTab": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "profileId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 64"
+      },
+      "target": {
+        "wrong": "Expected { readonly \"kind\": \"environment-port\", ... } | null",
+        "blank": "Expected { readonly \"kind\": \"environment-port\", ... } | null",
+        "low": "Expected { readonly \"kind\": \"environment-port\", ... } | null",
+        "high": "Expected { readonly \"kind\": \"environment-port\", ... } | null",
+        "short": "Expected { readonly \"kind\": \"environment-port\", ... } | null",
+        "long": "Expected { readonly \"kind\": \"environment-port\", ... } | null"
+      }
+    },
+    "preview_navigate": {
+      "tabId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      },
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a string with no leading or trailing whitespace",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a value with a length of at least 1",
+        "long": "Expected a value with a length of at most 2048"
+      },
+      "target": {
+        "wrong": "Expected { readonly \"kind\": \"url\", ... } | { readonly \"kind\": \"environment-port\", ... } | null",
+        "blank": "Expected { readonly \"kind\": \"url\", ... } | { readonly \"kind\": \"environment-port\", ... } | null",
+        "low": "Expected { readonly \"kind\": \"url\", ... } | { readonly \"kind\": \"environment-port\", ... } | null",
+        "high": "Expected { readonly \"kind\": \"url\", ... } | { readonly \"kind\": \"environment-port\", ... } | null",
+        "short": "Expected { readonly \"kind\": \"url\", ... } | { readonly \"kind\": \"environment-port\", ... } | null",
+        "long": "Expected { readonly \"kind\": \"url\", ... } | { readonly \"kind\": \"environment-port\", ... } | null"
+      },
+      "readiness": {
+        "wrong": "Expected \"load\" | \"domContentLoaded\" | \"none\" | null",
+        "blank": "Expected \"load\" | \"domContentLoaded\" | \"none\"",
+        "low": "Expected \"load\" | \"domContentLoaded\" | \"none\" | null",
+        "high": "Expected \"load\" | \"domContentLoaded\" | \"none\" | null",
+        "short": "Expected \"load\" | \"domContentLoaded\" | \"none\"",
+        "long": "Expected \"load\" | \"domContentLoaded\" | \"none\""
+      },
+      "timeoutMs": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than 0",
+        "high": "Expected a value less than or equal to 60000",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      }
+    },
+    "preview_resize": {
+      "tabId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      },
+      "mode": {
+        "required": true,
+        "wrong": "Expected \"fill\" | \"freeform\" | \"preset\"",
+        "blank": "Expected \"fill\" | \"freeform\" | \"preset\"",
+        "low": "Expected \"fill\" | \"freeform\" | \"preset\"",
+        "high": "Expected \"fill\" | \"freeform\" | \"preset\"",
+        "short": "Expected \"fill\" | \"freeform\" | \"preset\"",
+        "long": "Expected \"fill\" | \"freeform\" | \"preset\""
+      },
+      "preset": {
+        "wrong": "Expected \"iphone-se\" | \"iphone-xr\" | \"iphone-12-pro\" | \"iphone-14-pro-max\" | \"pixel-7\" | \"samsung-galaxy-s8-plus\" | \"samsung-galaxy-s20-ultra\" | \"ipad-mini\" | \"ipad-air\" | \"ipad-pro\" | \"surface-pro-7\" | \"surface-duo\" | \"galaxy-z-fold-5\" | \"asus-zenbook-fold\" | \"samsung-galaxy-a51-71\" | \"nest-hub\" | \"nest-hub-max\" | null",
+        "blank": "Expected \"iphone-se\" | \"iphone-xr\" | \"iphone-12-pro\" | \"iphone-14-pro-max\" | \"pixel-7\" | \"samsung-galaxy-s8-plus\" | \"samsung-galaxy-s20-ultra\" | \"ipad-mini\" | \"ipad-air\" | \"ipad-pro\" | \"surface-pro-7\" | \"surface-duo\" | \"galaxy-z-fold-5\" | \"asus-zenbook-fold\" | \"samsung-galaxy-a51-71\" | \"nest-hub\" | \"nest-hub-max\"",
+        "low": "Expected \"iphone-se\" | \"iphone-xr\" | \"iphone-12-pro\" | \"iphone-14-pro-max\" | \"pixel-7\" | \"samsung-galaxy-s8-plus\" | \"samsung-galaxy-s20-ultra\" | \"ipad-mini\" | \"ipad-air\" | \"ipad-pro\" | \"surface-pro-7\" | \"surface-duo\" | \"galaxy-z-fold-5\" | \"asus-zenbook-fold\" | \"samsung-galaxy-a51-71\" | \"nest-hub\" | \"nest-hub-max\" | null",
+        "high": "Expected \"iphone-se\" | \"iphone-xr\" | \"iphone-12-pro\" | \"iphone-14-pro-max\" | \"pixel-7\" | \"samsung-galaxy-s8-plus\" | \"samsung-galaxy-s20-ultra\" | \"ipad-mini\" | \"ipad-air\" | \"ipad-pro\" | \"surface-pro-7\" | \"surface-duo\" | \"galaxy-z-fold-5\" | \"asus-zenbook-fold\" | \"samsung-galaxy-a51-71\" | \"nest-hub\" | \"nest-hub-max\" | null",
+        "short": "Expected \"iphone-se\" | \"iphone-xr\" | \"iphone-12-pro\" | \"iphone-14-pro-max\" | \"pixel-7\" | \"samsung-galaxy-s8-plus\" | \"samsung-galaxy-s20-ultra\" | \"ipad-mini\" | \"ipad-air\" | \"ipad-pro\" | \"surface-pro-7\" | \"surface-duo\" | \"galaxy-z-fold-5\" | \"asus-zenbook-fold\" | \"samsung-galaxy-a51-71\" | \"nest-hub\" | \"nest-hub-max\"",
+        "long": "Expected \"iphone-se\" | \"iphone-xr\" | \"iphone-12-pro\" | \"iphone-14-pro-max\" | \"pixel-7\" | \"samsung-galaxy-s8-plus\" | \"samsung-galaxy-s20-ultra\" | \"ipad-mini\" | \"ipad-air\" | \"ipad-pro\" | \"surface-pro-7\" | \"surface-duo\" | \"galaxy-z-fold-5\" | \"asus-zenbook-fold\" | \"samsung-galaxy-a51-71\" | \"nest-hub\" | \"nest-hub-max\""
+      },
+      "width": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value between 240 and 3840",
+        "high": "Expected a value between 240 and 3840",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "height": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value between 240 and 3840",
+        "high": "Expected a value between 240 and 3840",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "orientation": {
+        "wrong": "Expected \"portrait\" | \"landscape\" | null",
+        "blank": "Expected \"portrait\" | \"landscape\"",
+        "low": "Expected \"portrait\" | \"landscape\" | null",
+        "high": "Expected \"portrait\" | \"landscape\" | null",
+        "short": "Expected \"portrait\" | \"landscape\"",
+        "long": "Expected \"portrait\" | \"landscape\""
+      },
+      "timeoutMs": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than 0",
+        "high": "Expected a value less than or equal to 60000",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      }
+    },
+    "preview_set_appearance": {
+      "tabId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      },
+      "colorScheme": {
+        "required": true,
+        "wrong": "Expected \"system\" | \"light\" | \"dark\"",
+        "blank": "Expected \"system\" | \"light\" | \"dark\"",
+        "low": "Expected \"system\" | \"light\" | \"dark\"",
+        "high": "Expected \"system\" | \"light\" | \"dark\"",
+        "short": "Expected \"system\" | \"light\" | \"dark\"",
+        "long": "Expected \"system\" | \"light\" | \"dark\""
+      }
+    },
+    "preview_act": {
+      "action": {
+        "required": true,
+        "wrong": "Expected \"click\" | \"type\" | \"hover\" | \"select\" | \"drag\" | \"upload\" | \"press\" | \"scroll\"",
+        "blank": "Expected \"click\" | \"type\" | \"hover\" | \"select\" | \"drag\" | \"upload\" | \"press\" | \"scroll\"",
+        "low": "Expected \"click\" | \"type\" | \"hover\" | \"select\" | \"drag\" | \"upload\" | \"press\" | \"scroll\"",
+        "high": "Expected \"click\" | \"type\" | \"hover\" | \"select\" | \"drag\" | \"upload\" | \"press\" | \"scroll\"",
+        "short": "Expected \"click\" | \"type\" | \"hover\" | \"select\" | \"drag\" | \"upload\" | \"press\" | \"scroll\"",
+        "long": "Expected \"click\" | \"type\" | \"hover\" | \"select\" | \"drag\" | \"upload\" | \"press\" | \"scroll\""
+      },
+      "tabId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      },
+      "locator": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "selector": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "x": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "y": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "button": {
+        "wrong": "Expected \"left\" | \"right\" | \"middle\" | null",
+        "blank": "Expected \"left\" | \"right\" | \"middle\"",
+        "low": "Expected \"left\" | \"right\" | \"middle\" | null",
+        "high": "Expected \"left\" | \"right\" | \"middle\" | null",
+        "short": "Expected \"left\" | \"right\" | \"middle\"",
+        "long": "Expected \"left\" | \"right\" | \"middle\""
+      },
+      "clickCount": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "text": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      },
+      "clear": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "values": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null"
+      },
+      "source": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "target": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "paths": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null"
+      },
+      "key": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      },
+      "modifiers": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null"
+      },
+      "deltaX": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "deltaY": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "timeoutMs": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      }
+    },
+    "preview_evaluate": {
+      "tabId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      },
+      "expression": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 64000"
+      },
+      "awaitPromise": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      }
+    },
+    "preview_wait_for": {
+      "tabId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      },
+      "selector": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "locator": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "text": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "urlIncludes": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "timeoutMs": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than 0",
+        "high": "Expected a value less than or equal to 60000",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      }
+    },
+    "preview_recording_start": {
+      "tabId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      }
+    },
+    "preview_recording_stop": {
+      "tabId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      }
+    },
+    "ocean_preview_list": {
+      "cursor": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 0",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "limit": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      }
+    },
+    "ocean_preview_close": {
+      "tabId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 128"
+      }
+    },
+    "ocean_thread_launch": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "scratch": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "reviewPullRequest": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      },
+      "title": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "generateTitle": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "modelSelection": {
+        "wrong": "Expected object",
+        "blank": "Expected object",
+        "low": "Expected object",
+        "high": "Expected object",
+        "short": "Expected object",
+        "long": "Expected object"
+      },
+      "runtimeMode": {
+        "wrong": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\" | null",
+        "blank": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\"",
+        "low": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\" | null",
+        "high": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\" | null",
+        "short": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\"",
+        "long": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\""
+      },
+      "interactionMode": {
+        "wrong": "Expected \"default\" | \"plan\" | null",
+        "blank": "Expected \"default\" | \"plan\"",
+        "low": "Expected \"default\" | \"plan\" | null",
+        "high": "Expected \"default\" | \"plan\" | null",
+        "short": "Expected \"default\" | \"plan\"",
+        "long": "Expected \"default\" | \"plan\""
+      },
+      "workspaceStrategy": {
+        "wrong": "Expected { readonly \"type\": \"root\", ... } | { readonly \"type\": \"existing_worktree\", ... } | { readonly \"type\": \"worktree\", ... } | null",
+        "blank": "Expected { readonly \"type\": \"root\", ... } | { readonly \"type\": \"existing_worktree\", ... } | { readonly \"type\": \"worktree\", ... } | null",
+        "low": "Expected { readonly \"type\": \"root\", ... } | { readonly \"type\": \"existing_worktree\", ... } | { readonly \"type\": \"worktree\", ... } | null",
+        "high": "Expected { readonly \"type\": \"root\", ... } | { readonly \"type\": \"existing_worktree\", ... } | { readonly \"type\": \"worktree\", ... } | null",
+        "short": "Expected { readonly \"type\": \"root\", ... } | { readonly \"type\": \"existing_worktree\", ... } | { readonly \"type\": \"worktree\", ... } | null",
+        "long": "Expected { readonly \"type\": \"root\", ... } | { readonly \"type\": \"existing_worktree\", ... } | { readonly \"type\": \"worktree\", ... } | null"
+      },
+      "message": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      },
+      "attachments": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null"
+      },
+      "outputSchema": {
+        "wrong": "Expected object | null",
+        "blank": "Expected object | null",
+        "low": "Expected object | null",
+        "high": "Expected object | null",
+        "short": "Expected object | null",
+        "long": "Expected object | null"
+      },
+      "clientRequestId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      },
+      "notifyOnCompletion": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "delegatedFrom": {
+        "wrong": "Expected object | null",
+        "blank": "Expected object | null",
+        "low": "Expected object | null",
+        "high": "Expected object | null",
+        "short": "Expected object | null",
+        "long": "Expected object | null"
+      },
+      "workflowRun": {
+        "wrong": "Expected object | null",
+        "blank": "Expected object | null",
+        "low": "Expected object | null",
+        "high": "Expected object | null",
+        "short": "Expected object | null",
+        "long": "Expected object | null"
+      }
+    },
+    "ocean_thread_import": {
+      "group": {
+        "wrong": "Expected object | null",
+        "blank": "Expected object | null",
+        "low": "Expected object | null",
+        "high": "Expected object | null",
+        "short": "Expected object | null",
+        "long": "Expected object | null"
+      },
+      "source": {
+        "required": true,
+        "wrong": "Expected object",
+        "blank": "Expected object",
+        "low": "Expected object",
+        "high": "Expected object",
+        "short": "Expected object",
+        "long": "Expected object"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "scratch": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 256"
+      },
+      "title": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 512"
+      },
+      "modelSelection": {
+        "required": true,
+        "wrong": "Expected object",
+        "blank": "Expected object",
+        "low": "Expected object",
+        "high": "Expected object",
+        "short": "Expected object",
+        "long": "Expected object"
+      },
+      "runtimeMode": {
+        "wrong": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\" | null",
+        "blank": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\"",
+        "low": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\" | null",
+        "high": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\" | null",
+        "short": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\"",
+        "long": "Expected \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\""
+      },
+      "interactionMode": {
+        "wrong": "Expected \"default\" | \"plan\" | null",
+        "blank": "Expected \"default\" | \"plan\"",
+        "low": "Expected \"default\" | \"plan\" | null",
+        "high": "Expected \"default\" | \"plan\" | null",
+        "short": "Expected \"default\" | \"plan\"",
+        "long": "Expected \"default\" | \"plan\""
+      },
+      "worktreePath": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "branch": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "bundle": {
+        "wrong": "Expected object | null",
+        "blank": "Expected object | null",
+        "low": "Expected object | null",
+        "high": "Expected object | null",
+        "short": "Expected object | null",
+        "long": "Expected object | null"
+      },
+      "subagentBranches": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null"
+      },
+      "messages": {
+        "required": true,
+        "wrong": "Expected array",
+        "blank": "Expected array",
+        "low": "Expected array",
+        "high": "Expected array"
+      },
+      "continuationPrompt": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "ocean_project_list": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "cursor": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 0",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "limit": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      }
+    },
+    "ocean_project_read": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "ocean_project_create": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "title": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "workspaceRoot": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "createWorkspaceRootIfMissing": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "defaultModelSelection": {
+        "wrong": "Expected object",
+        "blank": "Expected object",
+        "low": "Expected object",
+        "high": "Expected object",
+        "short": "Expected object",
+        "long": "Expected object"
+      },
+      "scripts": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null"
+      },
+      "trackedFolders": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null"
+      }
+    },
+    "ocean_project_update": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "title": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "workspaceRoot": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "defaultModelSelection": {
+        "wrong": "Expected object",
+        "blank": "Expected object",
+        "low": "Expected object",
+        "high": "Expected object",
+        "short": "Expected object",
+        "long": "Expected object"
+      },
+      "autoPull": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "projectIcon": {
+        "wrong": "Expected { readonly \"kind\": \"lucide\", ... } | { readonly \"kind\": \"emoji\", ... } | { readonly \"kind\": \"monogram\", ... } | null | null",
+        "blank": "Expected { readonly \"kind\": \"lucide\", ... } | { readonly \"kind\": \"emoji\", ... } | { readonly \"kind\": \"monogram\", ... } | null | null",
+        "low": "Expected { readonly \"kind\": \"lucide\", ... } | { readonly \"kind\": \"emoji\", ... } | { readonly \"kind\": \"monogram\", ... } | null | null",
+        "high": "Expected { readonly \"kind\": \"lucide\", ... } | { readonly \"kind\": \"emoji\", ... } | { readonly \"kind\": \"monogram\", ... } | null | null",
+        "short": "Expected { readonly \"kind\": \"lucide\", ... } | { readonly \"kind\": \"emoji\", ... } | { readonly \"kind\": \"monogram\", ... } | null | null",
+        "long": "Expected { readonly \"kind\": \"lucide\", ... } | { readonly \"kind\": \"emoji\", ... } | { readonly \"kind\": \"monogram\", ... } | null | null"
+      },
+      "faviconPath": {
+        "wrong": "Expected string | null | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null | null",
+        "high": "Expected string | null | null",
+        "short": "Expected a non-blank string"
+      },
+      "defaultThreadEnvMode": {
+        "wrong": "Expected \"local\" | \"worktree\" | null | null",
+        "blank": "Expected \"local\" | \"worktree\"",
+        "low": "Expected \"local\" | \"worktree\" | null | null",
+        "high": "Expected \"local\" | \"worktree\" | null | null",
+        "short": "Expected \"local\" | \"worktree\"",
+        "long": "Expected \"local\" | \"worktree\""
+      },
+      "scripts": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null"
+      },
+      "trackedFolders": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null"
+      },
+      "pinned": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "archived": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      }
+    },
+    "ocean_project_delete": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "projectId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "force": {
+        "wrong": "Expected boolean",
+        "blank": "Expected boolean",
+        "low": "Expected boolean",
+        "high": "Expected boolean",
+        "short": "Expected boolean",
+        "long": "Expected boolean"
+      }
+    },
+    "ocean_project_clone": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "provider": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 64"
+      },
+      "repository": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "remoteUrl": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "destinationPath": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "protocol": {
+        "wrong": "Expected \"auto\" | \"ssh\" | \"https\" | null",
+        "blank": "Expected \"auto\" | \"ssh\" | \"https\"",
+        "low": "Expected \"auto\" | \"ssh\" | \"https\" | null",
+        "high": "Expected \"auto\" | \"ssh\" | \"https\" | null",
+        "short": "Expected \"auto\" | \"ssh\" | \"https\"",
+        "long": "Expected \"auto\" | \"ssh\" | \"https\""
+      }
+    },
+    "link_pull_request": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "repository": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "number": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "host": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "link_pull_requests": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "urls": {
+        "required": true,
+        "wrong": "Expected array",
+        "blank": "Expected array",
+        "low": "Expected array",
+        "high": "Expected array",
+        "short": "Expected a value with a length of at least 1"
+      }
+    },
+    "unlink_pull_request": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "repository": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "number": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "host": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "unlink_pull_requests": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "states": {
+        "required": true,
+        "wrong": "Expected array",
+        "blank": "Expected array",
+        "low": "Expected array",
+        "high": "Expected array",
+        "short": "Expected a value with a length of at least 1"
+      }
+    },
+    "list_thread_pull_requests": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "states": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null"
+      },
+      "cursor": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      }
+    },
+    "watch_pull_request": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "repository": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "number": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "host": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "until": {
+        "wrong": "Expected \"checks\" | \"merged\" | null",
+        "blank": "Expected \"checks\" | \"merged\"",
+        "low": "Expected \"checks\" | \"merged\" | null",
+        "high": "Expected \"checks\" | \"merged\" | null",
+        "short": "Expected \"checks\" | \"merged\"",
+        "long": "Expected \"checks\" | \"merged\""
+      }
+    },
+    "unwatch_pull_request": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "repository": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "number": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "host": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "write_pull_request_guides": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "pullRequests": {
+        "required": true,
+        "wrong": "Expected array",
+        "blank": "Expected array",
+        "low": "Expected array",
+        "high": "Expected array",
+        "short": "Expected a value with a length of at least 1"
+      }
+    },
+    "read_pull_request_guide": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "url": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "repository": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "number": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "host": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "pull_request_read": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "number": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "repository": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "include": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null"
+      },
+      "includeResolved": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "artifact": {
+        "wrong": "Expected number | string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected a non-blank string"
+      },
+      "cursor": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "pull_request_list": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "state": {
+        "wrong": "Expected \"all\" | \"open\" | \"closed\" | \"merged\" | null",
+        "blank": "Expected \"all\" | \"open\" | \"closed\" | \"merged\"",
+        "low": "Expected \"all\" | \"open\" | \"closed\" | \"merged\" | null",
+        "high": "Expected \"all\" | \"open\" | \"closed\" | \"merged\" | null",
+        "short": "Expected \"all\" | \"open\" | \"closed\" | \"merged\"",
+        "long": "Expected \"all\" | \"open\" | \"closed\" | \"merged\""
+      },
+      "involvement": {
+        "wrong": "Expected \"all\" | \"reviewing\" | \"authored\" | null",
+        "blank": "Expected \"all\" | \"reviewing\" | \"authored\"",
+        "low": "Expected \"all\" | \"reviewing\" | \"authored\" | null",
+        "high": "Expected \"all\" | \"reviewing\" | \"authored\" | null",
+        "short": "Expected \"all\" | \"reviewing\" | \"authored\"",
+        "long": "Expected \"all\" | \"reviewing\" | \"authored\""
+      },
+      "query": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 200"
+      },
+      "limit": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value between 1 and 100",
+        "high": "Expected a value between 1 and 100",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "cursor": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "pull_request_create": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "head": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "title": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "body": {
+        "required": true,
+        "wrong": "Expected string",
+        "low": "Expected string",
+        "high": "Expected string"
+      },
+      "base": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "draft": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "private": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "labels": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null",
+        "short": "Expected a value with a length of at least 1",
+        "long": "Expected a value with a length of at most 25"
+      },
+      "stack": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      }
+    },
+    "pull_request_update": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "number": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "repository": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "title": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "body": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      },
+      "ready": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "state": {
+        "wrong": "Expected \"open\" | \"closed\" | null",
+        "blank": "Expected \"open\" | \"closed\"",
+        "low": "Expected \"open\" | \"closed\" | null",
+        "high": "Expected \"open\" | \"closed\" | null",
+        "short": "Expected \"open\" | \"closed\"",
+        "long": "Expected \"open\" | \"closed\""
+      },
+      "addLabels": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null",
+        "short": "Expected a value with a length of at least 1",
+        "long": "Expected a value with a length of at most 25"
+      },
+      "removeLabels": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null",
+        "short": "Expected a value with a length of at least 1",
+        "long": "Expected a value with a length of at most 25"
+      },
+      "requestReviewers": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null",
+        "short": "Expected a value with a length of at least 1",
+        "long": "Expected a value with a length of at most 25"
+      }
+    },
+    "pull_request_respond": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "number": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "repository": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "reviewThreadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "body": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "resolved": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      }
+    },
+    "pull_request_review": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "number": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "repository": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "verdict": {
+        "required": true,
+        "wrong": "Expected \"comment\" | \"approve\" | \"request-changes\"",
+        "blank": "Expected \"comment\" | \"approve\" | \"request-changes\"",
+        "low": "Expected \"comment\" | \"approve\" | \"request-changes\"",
+        "high": "Expected \"comment\" | \"approve\" | \"request-changes\"",
+        "short": "Expected \"comment\" | \"approve\" | \"request-changes\"",
+        "long": "Expected \"comment\" | \"approve\" | \"request-changes\""
+      },
+      "expectedHeadSha": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "body": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      },
+      "comments": {
+        "wrong": "Expected array | null",
+        "blank": "Expected array | null",
+        "low": "Expected array | null",
+        "high": "Expected array | null"
+      }
+    },
+    "pull_request_merge": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "number": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "repository": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "expectedHeadSha": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "method": {
+        "wrong": "Expected \"merge\" | \"squash\" | \"rebase\" | \"fast-forward\" | null",
+        "blank": "Expected \"merge\" | \"squash\" | \"rebase\" | \"fast-forward\"",
+        "low": "Expected \"merge\" | \"squash\" | \"rebase\" | \"fast-forward\" | null",
+        "high": "Expected \"merge\" | \"squash\" | \"rebase\" | \"fast-forward\" | null",
+        "short": "Expected \"merge\" | \"squash\" | \"rebase\" | \"fast-forward\"",
+        "long": "Expected \"merge\" | \"squash\" | \"rebase\" | \"fast-forward\""
+      },
+      "auto": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "stack": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      }
+    },
+    "ci_logs": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "number": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "repository": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "check": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "tailLines": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value between 1 and 2000",
+        "high": "Expected a value between 1 and 2000",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      }
+    },
+    "ci_rerun": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "number": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "repository": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "check": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "ocean_theme_read": {
+      "themeId": {
+        "wrong": "Expected string",
+        "blank": "Expected a string matching the RegExp ^(?!(?:system|light|dark)$)[a-z0-9](?:[a-z0-9-]{0,47})$",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a string matching the RegExp ^(?!(?:system|light|dark)$)[a-z0-9](?:[a-z0-9-]{0,47})$",
+        "long": "Expected a string matching the RegExp ^(?!(?:system|light|dark)$)[a-z0-9](?:[a-z0-9-]{0,47})$"
+      }
+    },
+    "ocean_theme_set": {
+      "themeId": {
+        "wrong": "Expected string",
+        "blank": "Expected a string matching the RegExp ^(?!(?:system|light|dark)$)[a-z0-9](?:[a-z0-9-]{0,47})$",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a string matching the RegExp ^(?!(?:system|light|dark)$)[a-z0-9](?:[a-z0-9-]{0,47})$",
+        "long": "Expected a string matching the RegExp ^(?!(?:system|light|dark)$)[a-z0-9](?:[a-z0-9-]{0,47})$"
+      },
+      "theme": {
+        "wrong": "Expected object",
+        "blank": "Expected object",
+        "low": "Expected object",
+        "high": "Expected object",
+        "short": "Expected object",
+        "long": "Expected object"
+      },
+      "appearance": {
+        "wrong": "Expected \"light\" | \"dark\" | \"system\"",
+        "blank": "Expected \"light\" | \"dark\" | \"system\"",
+        "low": "Expected \"light\" | \"dark\" | \"system\"",
+        "high": "Expected \"light\" | \"dark\" | \"system\"",
+        "short": "Expected \"light\" | \"dark\" | \"system\"",
+        "long": "Expected \"light\" | \"dark\" | \"system\""
+      },
+      "sidebarRowLayout": {
+        "wrong": "Expected object",
+        "blank": "Expected object",
+        "low": "Expected object",
+        "high": "Expected object",
+        "short": "Expected object",
+        "long": "Expected object"
+      }
+    },
+    "run_scheduled_task_now": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "taskId": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "ocean_thread_search": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "query": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a value with a length of at least 2",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a value with a length of at least 2",
+        "long": "Expected a value with a length of at most 200"
+      },
+      "limit": {
+        "wrong": "Expected number",
+        "blank": "Expected number",
+        "low": "Expected a value between 1 and 50",
+        "high": "Expected a value between 1 and 50",
+        "short": "Expected number",
+        "long": "Expected number"
+      },
+      "projectId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "ocean_thread_configure": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "modelSelection": {
+        "wrong": "Expected object",
+        "blank": "Expected object",
+        "low": "Expected object",
+        "high": "Expected object",
+        "short": "Expected object",
+        "long": "Expected object"
+      }
+    },
+    "ocean_thread_transfer": {
+      "action": {
+        "required": true,
+        "wrong": "Expected \"fork\" | \"merge_back\" | \"status\"",
+        "blank": "Expected \"fork\" | \"merge_back\" | \"status\"",
+        "low": "Expected \"fork\" | \"merge_back\" | \"status\"",
+        "high": "Expected \"fork\" | \"merge_back\" | \"status\"",
+        "short": "Expected \"fork\" | \"merge_back\" | \"status\"",
+        "long": "Expected \"fork\" | \"merge_back\" | \"status\""
+      },
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "sourcePoint": {
+        "wrong": "Expected { readonly \"type\": \"latest_stable\", ... } | { readonly \"type\": \"run\", ... } | { readonly \"type\": \"checkpoint\", ... } | null",
+        "blank": "Expected { readonly \"type\": \"latest_stable\", ... } | { readonly \"type\": \"run\", ... } | { readonly \"type\": \"checkpoint\", ... } | null",
+        "low": "Expected { readonly \"type\": \"latest_stable\", ... } | { readonly \"type\": \"run\", ... } | { readonly \"type\": \"checkpoint\", ... } | null",
+        "high": "Expected { readonly \"type\": \"latest_stable\", ... } | { readonly \"type\": \"run\", ... } | { readonly \"type\": \"checkpoint\", ... } | null",
+        "short": "Expected { readonly \"type\": \"latest_stable\", ... } | { readonly \"type\": \"run\", ... } | { readonly \"type\": \"checkpoint\", ... } | null",
+        "long": "Expected { readonly \"type\": \"latest_stable\", ... } | { readonly \"type\": \"run\", ... } | { readonly \"type\": \"checkpoint\", ... } | null"
+      },
+      "targetThreadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "title": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "ocean_thread_organize": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "action": {
+        "required": true,
+        "wrong": "Expected \"pin\" | \"unpin\" | \"snooze\" | \"unsnooze\" | \"settle\" | \"unsettle\" | \"archive\" | \"unarchive\" | \"mark_unread\"",
+        "blank": "Expected \"pin\" | \"unpin\" | \"snooze\" | \"unsnooze\" | \"settle\" | \"unsettle\" | \"archive\" | \"unarchive\" | \"mark_unread\"",
+        "low": "Expected \"pin\" | \"unpin\" | \"snooze\" | \"unsnooze\" | \"settle\" | \"unsettle\" | \"archive\" | \"unarchive\" | \"mark_unread\"",
+        "high": "Expected \"pin\" | \"unpin\" | \"snooze\" | \"unsnooze\" | \"settle\" | \"unsettle\" | \"archive\" | \"unarchive\" | \"mark_unread\"",
+        "short": "Expected \"pin\" | \"unpin\" | \"snooze\" | \"unsnooze\" | \"settle\" | \"unsettle\" | \"archive\" | \"unarchive\" | \"mark_unread\"",
+        "long": "Expected \"pin\" | \"unpin\" | \"snooze\" | \"unsnooze\" | \"settle\" | \"unsettle\" | \"archive\" | \"unarchive\" | \"mark_unread\""
+      },
+      "snoozedUntil": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      }
+    },
+    "ocean_thread_group": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "action": {
+        "required": true,
+        "wrong": "Expected \"group\" | \"ungroup\"",
+        "blank": "Expected \"group\" | \"ungroup\"",
+        "low": "Expected \"group\" | \"ungroup\"",
+        "high": "Expected \"group\" | \"ungroup\"",
+        "short": "Expected \"group\" | \"ungroup\"",
+        "long": "Expected \"group\" | \"ungroup\""
+      },
+      "group": {
+        "wrong": "Expected object | null",
+        "blank": "Expected object | null",
+        "low": "Expected object | null",
+        "high": "Expected object | null",
+        "short": "Expected object | null",
+        "long": "Expected object | null"
+      }
+    },
+    "ocean_pending_request": {
+      "action": {
+        "required": true,
+        "wrong": "Expected \"list\" | \"read\" | \"respond\"",
+        "blank": "Expected \"list\" | \"read\" | \"respond\"",
+        "low": "Expected \"list\" | \"read\" | \"respond\"",
+        "high": "Expected \"list\" | \"read\" | \"respond\"",
+        "short": "Expected \"list\" | \"read\" | \"respond\"",
+        "long": "Expected \"list\" | \"read\" | \"respond\""
+      },
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "requestId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "answers": {
+        "wrong": "Expected object | null",
+        "blank": "Expected object | null",
+        "low": "Expected object | null",
+        "high": "Expected object | null",
+        "short": "Expected object | null",
+        "long": "Expected object | null"
+      }
+    },
+    "ocean_queue": {
+      "action": {
+        "required": true,
+        "wrong": "Expected \"list\" | \"read\" | \"edit\" | \"cancel\" | \"reorder\" | \"promote_to_steer\"",
+        "blank": "Expected \"list\" | \"read\" | \"edit\" | \"cancel\" | \"reorder\" | \"promote_to_steer\"",
+        "low": "Expected \"list\" | \"read\" | \"edit\" | \"cancel\" | \"reorder\" | \"promote_to_steer\"",
+        "high": "Expected \"list\" | \"read\" | \"edit\" | \"cancel\" | \"reorder\" | \"promote_to_steer\"",
+        "short": "Expected \"list\" | \"read\" | \"edit\" | \"cancel\" | \"reorder\" | \"promote_to_steer\"",
+        "long": "Expected \"list\" | \"read\" | \"edit\" | \"cancel\" | \"reorder\" | \"promote_to_steer\""
+      },
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "queuedRunId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "text": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      },
+      "beforeRunId": {
+        "wrong": "Expected string | null | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null | null",
+        "high": "Expected string | null | null",
+        "short": "Expected a non-blank string"
+      },
+      "targetRunId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "cursor": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 0",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "limit": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      }
+    },
+    "ocean_submit_output": {
+      "json": {
+        "required": true,
+        "wrong": "Expected string",
+        "low": "Expected string",
+        "high": "Expected string"
+      }
+    },
+    "tool_search": {
+      "query": {
+        "required": true,
+        "wrong": "Expected string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "long": "Expected a value with a length of at most 500"
+      }
+    },
+    "ocean_workflow": {
+      "action": {
+        "required": true,
+        "wrong": "Expected \"list\" | \"read\" | \"questions\" | \"store\" | \"hooks\" | \"start\" | \"signal\" | \"resume\" | \"cancel\" | \"withdraw\" | \"store_set\" | \"store_delete\"",
+        "blank": "Expected \"list\" | \"read\" | \"questions\" | \"store\" | \"hooks\" | \"start\" | \"signal\" | \"resume\" | \"cancel\" | \"withdraw\" | \"store_set\" | \"store_delete\"",
+        "low": "Expected \"list\" | \"read\" | \"questions\" | \"store\" | \"hooks\" | \"start\" | \"signal\" | \"resume\" | \"cancel\" | \"withdraw\" | \"store_set\" | \"store_delete\"",
+        "high": "Expected \"list\" | \"read\" | \"questions\" | \"store\" | \"hooks\" | \"start\" | \"signal\" | \"resume\" | \"cancel\" | \"withdraw\" | \"store_set\" | \"store_delete\"",
+        "short": "Expected \"list\" | \"read\" | \"questions\" | \"store\" | \"hooks\" | \"start\" | \"signal\" | \"resume\" | \"cancel\" | \"withdraw\" | \"store_set\" | \"store_delete\"",
+        "long": "Expected \"list\" | \"read\" | \"questions\" | \"store\" | \"hooks\" | \"start\" | \"signal\" | \"resume\" | \"cancel\" | \"withdraw\" | \"store_set\" | \"store_delete\""
+      },
+      "workflow": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "input": {},
+      "idempotencyKey": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "runId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "status": {
+        "wrong": "Expected \"running\" | \"waiting\" | \"paused\" | \"completed\" | \"stopped\" | \"skipped\" | \"cancelled\" | null",
+        "blank": "Expected \"running\" | \"waiting\" | \"paused\" | \"completed\" | \"stopped\" | \"skipped\" | \"cancelled\"",
+        "low": "Expected \"running\" | \"waiting\" | \"paused\" | \"completed\" | \"stopped\" | \"skipped\" | \"cancelled\" | null",
+        "high": "Expected \"running\" | \"waiting\" | \"paused\" | \"completed\" | \"stopped\" | \"skipped\" | \"cancelled\" | null",
+        "short": "Expected \"running\" | \"waiting\" | \"paused\" | \"completed\" | \"stopped\" | \"skipped\" | \"cancelled\"",
+        "long": "Expected \"running\" | \"waiting\" | \"paused\" | \"completed\" | \"stopped\" | \"skipped\" | \"cancelled\""
+      },
+      "tag": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "subject": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "kind": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "wait": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "key": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "channel": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "value": {},
+      "signalId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "reason": {
+        "wrong": "Expected string | null",
+        "low": "Expected string | null",
+        "high": "Expected string | null"
+      },
+      "before": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "limit": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value between 1 and 500",
+        "high": "Expected a value between 1 and 500",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      }
+    },
+    "ocean_worktree_handoff": {
+      "branch": {
+        "required": true,
+        "wrong": "Expected string",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string",
+        "high": "Expected string",
+        "short": "Expected a non-blank string"
+      },
+      "baseRef": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "startFromOrigin": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "runSetupScript": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      },
+      "continuationPrompt": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      }
+    },
+    "ocean_worktree_status": {},
+    "ocean_worktree_list": {
+      "environmentId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "threadId": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string"
+      },
+      "query": {
+        "wrong": "Expected string | null",
+        "blank": "Expected a non-blank string",
+        "low": "Expected string | null",
+        "high": "Expected string | null",
+        "short": "Expected a non-blank string",
+        "long": "Expected a value with a length of at most 4096"
+      },
+      "cursor": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 0",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "limit": {
+        "wrong": "Expected number | null",
+        "blank": "Expected number | null",
+        "low": "Expected a value greater than or equal to 1",
+        "high": "Expected a value less than or equal to 200",
+        "short": "Expected number | null",
+        "long": "Expected number | null"
+      },
+      "refKind": {
+        "wrong": "Expected \"all\" | \"local\" | \"remote\" | null",
+        "blank": "Expected \"all\" | \"local\" | \"remote\"",
+        "low": "Expected \"all\" | \"local\" | \"remote\" | null",
+        "high": "Expected \"all\" | \"local\" | \"remote\" | null",
+        "short": "Expected \"all\" | \"local\" | \"remote\"",
+        "long": "Expected \"all\" | \"local\" | \"remote\""
+      },
+      "includeMatchingRemoteRefs": {
+        "wrong": "Expected boolean | null",
+        "blank": "Expected boolean | null",
+        "low": "Expected boolean | null",
+        "high": "Expected boolean | null",
+        "short": "Expected boolean | null",
+        "long": "Expected boolean | null"
+      }
+    }
+  }
+}
