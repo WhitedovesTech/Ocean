@@ -1,0 +1,18 @@
+{
+  "sourceCommit": "c977c73748ffab4aa3941e2981e25d4a4dcfdd2a",
+  "branch": "ci/rust-beta1-full",
+  "runId": "53181008319",
+  "runNumber": "142",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/53181008319",
+  "shortRun": true,
+  "scriptCount": 16,
+  "checkResult": "success",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-turns.ts (3/3)"
+  ],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2027-01-01T19:10:00.148Z"
+}
