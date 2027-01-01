@@ -1,0 +1,26 @@
+{
+  "sourceCommit": "d5b50310eb7ffa5bdada6004d7b76cf9c3731f1f",
+  "branch": "ci/rust-beta1",
+  "runId": "53180787976",
+  "runNumber": "141",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/53180787976",
+  "shortRun": true,
+  "scriptCount": 9,
+  "checkResult": "cancelled",
+  "buildResult": "cancelled",
+  "status": "failed",
+  "failedScripts": [],
+  "unstableScripts": [],
+  "notRunScripts": [
+    "compare-orchestrator.ts",
+    "compare-delete-socket.ts",
+    "compare-between-turns-socket.ts",
+    "compare-chat-socket.ts",
+    "compare-limit-resume-socket.ts",
+    "compare-thread-view-socket.ts",
+    "compare-turns.ts (1/3)",
+    "compare-turns.ts (2/3)",
+    "compare-turns.ts (3/3)"
+  ],
+  "finishedAt": "2027-01-01T18:36:10.675Z"
+}
