@@ -1,0 +1,19 @@
+{
+  "sourceCommit": "e040a661a075780ed57b9adc8bb9f0484192224f",
+  "branch": "ci/rust-antig-a12",
+  "runId": "53115003806",
+  "runNumber": "133",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/53115003806",
+  "shortRun": true,
+  "scriptCount": 3,
+  "checkResult": "failure",
+  "buildResult": "success",
+  "status": "failed",
+  "failedScripts": [
+    "compare-antigravity-socket.ts",
+    "compare-between-turns-socket.ts"
+  ],
+  "unstableScripts": [],
+  "notRunScripts": [],
+  "finishedAt": "2027-01-01T09:09:01.881Z"
+}
