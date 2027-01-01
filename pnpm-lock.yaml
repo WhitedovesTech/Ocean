@@ -292,6 +292,7 @@ overrides:
   '@pierre/trees': 1.0.0
   dbus-next: 0.10.2
   node-pty: 1.2.0-beta.15
+  prosemirror-view: 1.42.3
   '@vitest/browser': 5.1.2
   app-builder-lib: 26.16.1
   electron-updater: 6.8.9
@@ -353,11 +354,11 @@ patchedDependencies:
   '@effect/vitest@4.2.0': ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0
   '@exodus/bytes@1.15.1': ceab67463db8cb74dcb2ced48eff4cc8ae9de925ae4cd2173a59a0dfba667bd8
   '@ff-labs/fff-node@0.11.0': 41ee39364c5b3873661573353a11d0536a7948911cc75b6fb7cacbb6ca64bdf9
-  '@legendapp/list@3.9.0': 7d9e5fd37ed3e3e3d60086645a41dc75563cf2277c5d4dcecc90b9bdf58bc8e8
+  '@legendapp/list@3.9.0': 1cddf9a92c3a7e8a0cb671f34f660b75f15d108e41b23065084a83645ad674a6
   '@muse-code/sdk@1.4.6': e77dbb28105a39fad317279d9f89343903dcdd4e7048dfc6733338cdb9c234f9
   '@opencode-ai/sdk@1.15.13': 8baa895f1aa22188d41ec6b96e3cbce8d43af74e7e8f57ea497341df40bc1fe4
   '@pierre/diffs@1.7.0-beta.4': 1231fecb931f41cfbd0c0884f39e9c0105c013a4ce03f635a573078b31ac2630
-  '@pierre/trees@1.0.0': fccf9082148350770770aeeff5bea37630c15a2509a71fa1067b1255c53a2eb8
+  '@pierre/trees@1.0.0': 0c01b47b4b1c43f5e2b22b87bc709cf1c84794ff5739a159c87d7857f1644ce8
   '@vitest/browser@5.1.2': 92f36cbf5b1f90691fa696db358eaaf7be96c34fb051b218348437998005cf36
   '@zip.js/zip.js@2.25.0': 62b608aaa02ac3c9e1307c4980f1544b74574da22b26fbca9c29ef8724a6911d
   app-builder-lib@26.16.1: 5b82f5b4a0cdc54b59aea2524a743e727d513ad0935ecea51166024915068606
@@ -373,6 +374,7 @@ patchedDependencies:
   micromark-extension-llm-math@3.1.0: 3652a497931824c56cb3f80628e9ffccc1781ff89ca9e07c08d3395a776e7ff2
   micromark@4.0.2: cb79edde7eca83bbcaaafb6ceb7b044b81b987314cde4910823b15257ecada67
   node-pty@1.2.0-beta.15: baeeeb71bb6889010408bed607ca71f8699497fc26ca4cc7e0eefd006a806eff
+  prosemirror-view@1.42.3: 44e8c5e64c27d3912e6b85f9781737c7bfebaaaac51a16dd5aee3e394892c6f8
 
 importers:
 
@@ -778,7 +780,7 @@ importers:
         version: 5.3.0
       '@legendapp/list':
         specifier: 3.9.0
-        version: 3.9.0(patch_hash=7d9e5fd37ed3e3e3d60086645a41dc75563cf2277c5d4dcecc90b9bdf58bc8e8)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 3.9.0(patch_hash=1cddf9a92c3a7e8a0cb671f34f660b75f15d108e41b23065084a83645ad674a6)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@noble/ciphers':
         specifier: 2.4.0
         version: 2.4.0
@@ -811,7 +813,7 @@ importers:
         version: 1.7.0-beta.4(patch_hash=1231fecb931f41cfbd0c0884f39e9c0105c013a4ce03f635a573078b31ac2630)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@pierre/trees':
         specifier: 1.0.0
-        version: 1.0.0(patch_hash=fccf9082148350770770aeeff5bea37630c15a2509a71fa1067b1255c53a2eb8)(@pierre/theme@2.0.0)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(shiki@4.6.0)
+        version: 1.0.0(patch_hash=0c01b47b4b1c43f5e2b22b87bc709cf1c84794ff5739a159c87d7857f1644ce8)(@pierre/theme@2.0.0)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(shiki@4.6.0)
       '@pierre/words':
         specifier: file:deps/pierre-words-0.2.2-ocean.9-95a24f16.tgz
         version: file:apps/web/deps/pierre-words-0.2.2-ocean.9-95a24f16.tgz(@pierre/highlights@0.5.1)(react@19.3.0)
@@ -11227,7 +11229,7 @@ snapshots:
   '@koromix/koffi-win32-x64@3.3.6':
     optional: true
 
-  '@legendapp/list@3.9.0(patch_hash=7d9e5fd37ed3e3e3d60086645a41dc75563cf2277c5d4dcecc90b9bdf58bc8e8)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@legendapp/list@3.9.0(patch_hash=1cddf9a92c3a7e8a0cb671f34f660b75f15d108e41b23065084a83645ad674a6)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
       react: 19.3.0
       use-sync-external-store: 1.7.0(react@19.3.0)
@@ -12044,7 +12046,7 @@ snapshots:
       react-dom: 19.3.0(react@19.3.0)
       shiki: 4.6.0
 
-  '@pierre/trees@1.0.0(patch_hash=fccf9082148350770770aeeff5bea37630c15a2509a71fa1067b1255c53a2eb8)(@pierre/theme@2.0.0)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(shiki@4.6.0)':
+  '@pierre/trees@1.0.0(patch_hash=0c01b47b4b1c43f5e2b22b87bc709cf1c84794ff5739a159c87d7857f1644ce8)(@pierre/theme@2.0.0)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(shiki@4.6.0)':
     dependencies:
       '@pierre/theming': 1.0.2(@pierre/theme@2.0.0)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(shiki@4.6.0)
       preact: 11.0.0-beta.0
@@ -12549,7 +12551,7 @@ snapshots:
       prosemirror-state: 1.4.4
       prosemirror-tables: 1.8.5
       prosemirror-transform: 1.12.1
-      prosemirror-view: 1.42.3
+      prosemirror-view: 1.42.3(patch_hash=44e8c5e64c27d3912e6b85f9781737c7bfebaaaac51a16dd5aee3e394892c6f8)
 
   '@tiptap/react@3.31.3(@floating-ui/dom@1.8.0)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
@@ -16226,20 +16228,20 @@ snapshots:
     dependencies:
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.1
-      prosemirror-view: 1.42.3
+      prosemirror-view: 1.42.3(patch_hash=44e8c5e64c27d3912e6b85f9781737c7bfebaaaac51a16dd5aee3e394892c6f8)
 
   prosemirror-gapcursor@1.4.1:
     dependencies:
       prosemirror-keymap: 1.2.3
       prosemirror-model: 1.25.11
       prosemirror-state: 1.4.4
-      prosemirror-view: 1.42.3
+      prosemirror-view: 1.42.3(patch_hash=44e8c5e64c27d3912e6b85f9781737c7bfebaaaac51a16dd5aee3e394892c6f8)
 
   prosemirror-history@1.5.0:
     dependencies:
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.1
-      prosemirror-view: 1.42.3
+      prosemirror-view: 1.42.3(patch_hash=44e8c5e64c27d3912e6b85f9781737c7bfebaaaac51a16dd5aee3e394892c6f8)
       rope-sequence: 1.3.4
 
   prosemirror-inputrules@1.5.1:
@@ -16266,7 +16268,7 @@ snapshots:
     dependencies:
       prosemirror-model: 1.25.11
       prosemirror-transform: 1.12.1
-      prosemirror-view: 1.42.3
+      prosemirror-view: 1.42.3(patch_hash=44e8c5e64c27d3912e6b85f9781737c7bfebaaaac51a16dd5aee3e394892c6f8)
 
   prosemirror-tables@1.8.5:
     dependencies:
@@ -16274,13 +16276,13 @@ snapshots:
       prosemirror-model: 1.25.11
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.1
-      prosemirror-view: 1.42.3
+      prosemirror-view: 1.42.3(patch_hash=44e8c5e64c27d3912e6b85f9781737c7bfebaaaac51a16dd5aee3e394892c6f8)
 
   prosemirror-transform@1.12.1:
     dependencies:
       prosemirror-model: 1.25.11
 
-  prosemirror-view@1.42.3:
+  prosemirror-view@1.42.3(patch_hash=44e8c5e64c27d3912e6b85f9781737c7bfebaaaac51a16dd5aee3e394892c6f8):
     dependencies:
       prosemirror-model: 1.25.11
       prosemirror-state: 1.4.4
