@@ -32,11 +32,14 @@ delete process.env.GITHUB_TOKEN;
 
 // What the stand-in agent does to the folder while its next turn runs.
 const edits = NodePath.join(run, "edits.mjs");
+// One line each time a server cuts the agent's history.
+const cuts = NodePath.join(run, "cuts.log");
 NodeFS.writeFileSync(
   NodePath.join(run, "codex.mjs"),
   `import * as fs from "node:fs";
 if (!process.argv.includes("exec") && !process.argv.includes("mcp")) {
   process.stdin.on("data", (chunk) => {
+    if (String(chunk).includes('"thread/revert"')) fs.appendFileSync(${JSON.stringify(cuts)}, "cut\\n");
     if (!String(chunk).includes('"turn/start"') || !fs.existsSync(${JSON.stringify(edits)})) return;
     const source = fs.readFileSync(${JSON.stringify(edits)}, "utf8");
     fs.rmSync(${JSON.stringify(edits)});
@@ -155,7 +158,10 @@ async function turnsCases(
   const worktree = at("cases-linked");
   write(NodePath.join(repo, "a.txt"), "one\n");
   write(NodePath.join(repo, "data", "a.txt"), "committed\n");
-  write(NodePath.join(repo, ".gitignore"), "secret.env\n");
+  write(NodePath.join(repo, ".gitignore"), "secret.env\nita.env\n");
+  // Only these: Git rewrites their line endings when it checks them out.
+  write(NodePath.join(repo, ".gitattributes"), "*.eol text eol=crlf\n");
+  write(NodePath.join(repo, "committed.eol"), "committed\n");
   git(repo, "init");
   git(repo, "config", "user.name", "Compare");
   git(repo, "config", "user.email", "compare@example.invalid");
@@ -166,6 +172,10 @@ async function turnsCases(
   // Before the first turn: a local secret, and a file named after a device, as
   // `> NUL` in a POSIX shell makes on Windows.
   write(NodePath.join(worktree, "secret.env"), "TOKEN\n");
+  write(NodePath.join(worktree, "ita.env"), "INTENDED\n");
+  // Uncommitted work that no turn touches, with endings of both kinds.
+  write(NodePath.join(worktree, "committed.eol"), "one\r\ntwo\n");
+  write(NodePath.join(worktree, "new.eol"), "one\r\ntwo\n");
   const device = `\\\\?\\${NodePath.join(worktree, "nested", "NUL")}`;
   write(NodePath.join(worktree, "nested", "real.txt"), "real\n");
   NodeFS.writeFileSync(device, "device\n");
@@ -197,6 +207,8 @@ async function turnsCases(
       if (Date.now() > deadline) return found;
     }
   };
+  // The snapshot's time has whole seconds.
+  await sleep(1_500);
   NodeFS.writeFileSync(edits, `fs.writeFileSync(${inCases("a.txt")}, "first turn\\n");`);
   await socket.call("orchestration.launchThread", {
     commandId: "c-cases-launch",
@@ -235,7 +247,16 @@ async function turnsCases(
 
   // The turn drops an ignore rule and stages everything.
   write(NodePath.join(worktree, ".gitignore"), "");
-  tryGit(worktree, ["add", "-A", "--", ".", ":(exclude,icase,glob)**/nul"]);
+  tryGit(worktree, [
+    "add",
+    "-A",
+    "--",
+    ".",
+    ":(exclude,icase,glob)**/nul",
+    ":(exclude)ita.env",
+    ":(exclude)*.eol",
+  ]);
+  git(worktree, "add", "-N", "ita.env");
   // The turn makes a junction where a folder was.
   NodeFS.rmSync(NodePath.join(worktree, "data"), { recursive: true });
   NodeFS.symlinkSync(at("outside"), NodePath.join(worktree, "data"), "junction");
@@ -243,10 +264,12 @@ async function turnsCases(
   git(worktree, "submodule", "update", "--init", "lib");
   write(NodePath.join(worktree, "lib", "lib.txt"), "work in a submodule opened later\n");
 
-  if (first !== undefined) {
+  /** Asks for the undo and waits until it happened or was given up on. */
+  const rewind = async (commandId: string) => {
+    if (first === undefined) return;
     await call("orchestration.dispatchCommand", {
       type: "checkpoint.rollback",
-      commandId: "c-cases-rewind",
+      commandId,
       threadId: "thread:cases",
       scopeId: first.scopeId as string,
       checkpointId: first.id as string,
@@ -254,11 +277,31 @@ async function turnsCases(
     });
     for (const deadline = Date.now() + 240_000; Date.now() < deadline; await sleep(200)) {
       const found = await projection();
-      if (found.thread.rollbackFailure) break;
+      if ((found.thread.rollbackFailure as Json | null | undefined)?.requestId === commandId) break;
       if (found.runs.some((entry) => entry.status === "rolled_back")) break;
     }
     await sleep(1_500);
+  };
+  const cut = () => (NodeFS.existsSync(cuts) ? NodeFS.readFileSync(cuts, "utf8").length : 0);
+
+  // The files cannot be restored, so the agent must not forget the turn either.
+  const uncut = cut();
+  const lock = `${git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "index").trim()}.lock`;
+  NodeFS.writeFileSync(lock, "");
+  await rewind("c-cases-locked");
+  NodeFS.rmSync(lock);
+  check("an undo over a locked index leaves the history whole", cut() - uncut, 0);
+  if (first !== undefined) {
+    const ref = first.ref as string;
+    const snapshot = git(worktree, "rev-parse", ref).trim();
+    git(worktree, "update-ref", "-d", ref);
+    await rewind("c-cases-gone");
+    git(worktree, "update-ref", ref, snapshot);
+    check("an undo without its snapshot leaves the history whole", cut() - uncut, 0);
   }
+
+  await rewind("c-cases-rewind");
+  check("the history is cut by the undo that works", cut() > uncut, true);
   const read = (...parts: string[]) =>
     NodeFS.existsSync(NodePath.join(...parts))
       ? NodeFS.readFileSync(NodePath.join(...parts), "utf8")
@@ -273,6 +316,12 @@ async function turnsCases(
     "a local file staged after its ignore rule went stays",
     read(worktree, "secret.env"),
     "TOKEN\n",
+  );
+  check("an ignored file added with intent only stays", read(worktree, "ita.env"), "INTENDED\n");
+  check(
+    "uncommitted files no turn touched keep their bytes",
+    [read(worktree, "committed.eol"), read(worktree, "new.eol")],
+    ["one\r\ntwo\n", "one\r\ntwo\n"],
   );
   check(
     "work in a submodule opened after the snapshot stays",

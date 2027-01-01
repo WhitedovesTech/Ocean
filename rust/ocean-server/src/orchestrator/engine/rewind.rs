@@ -46,7 +46,6 @@ struct Rewind {
     thread: Value,
     provider_thread: Value,
     session: Option<Value>,
-    scope: Value,
     target: Value,
     /// The conversation's turns that have not been rewound already.
     turns: Vec<Value>,
@@ -310,7 +309,6 @@ impl Inner {
             thread,
             provider_thread,
             session,
-            scope,
             target,
             turns: kept_turns,
             stale_refs,
@@ -325,7 +323,13 @@ impl Inner {
         };
         let thread_id = effect.thread_id.as_str();
         let restore_files = effect.payload["restoreFiles"] != false;
-        let _cwd = PathBuf::from(text(&rewind.scope, "cwd"));
+        // Asked first: history cut from the provider does not come back if the
+        // files cannot.
+        let targets = rewind.restore_targets.clone();
+        tokio::task::spawn_blocking(move || restore::verify_restorable(&targets))
+            .await
+            .map_err(failure)?
+            .map_err(failure)?;
         let selection = rewind.thread["modelSelection"].clone();
         let policy = self.policy(&rewind.thread).map_err(failure)?;
         let opened = self

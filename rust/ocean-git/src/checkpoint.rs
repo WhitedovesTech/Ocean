@@ -836,7 +836,7 @@ fn restore_worktree(
             "--".to_string(),
         ];
         restore_args.extend(scope.iter().cloned());
-        restore_args.extend(kept.staged_exclusions());
+        restore_args.extend(kept.left_alone_exclusions());
         restore_args.extend(
             kept.clashes(cwd, target_oid)?
                 .iter()
@@ -878,6 +878,13 @@ fn restore_worktree(
     reset_args.extend(scope);
     let _ = run_git("checkpoint reset index", cwd, &reset_args, &[], None, false)?;
     cleaned
+}
+
+/// Whether another Git operation holds the index lock, which a restore needs.
+pub fn index_locked(cwd: &Path) -> Result<bool, GitError> {
+    let mut lock = resolve_index_path(cwd)?.into_os_string();
+    lock.push(".lock");
+    Ok(Path::new(&lock).exists())
 }
 
 fn resolve_index_path(cwd: &Path) -> Result<PathBuf, GitError> {

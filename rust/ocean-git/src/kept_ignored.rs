@@ -5,7 +5,7 @@
 //! a junction made since it.
 
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     ffi::OsStr,
     fs,
     path::{Path, PathBuf},
@@ -105,6 +105,95 @@ fn ignored_by(cwd: &Path, oid: &str, entries: &[String]) -> Result<Vec<String>, 
         .collect())
 }
 
+/// When the snapshot's commit was made, to tell what was written since.
+fn made_at(cwd: &Path, oid: &str) -> Result<SystemTime, GitError> {
+    let output = run_git_large(
+        "checkpoint captured at",
+        cwd,
+        &[
+            "-c",
+            "log.showSignature=false",
+            "log",
+            "--no-walk",
+            "--format=%ct",
+            oid,
+        ],
+        &[],
+        false,
+    )?;
+    let seconds = output
+        .stdout_lossy()
+        .trim()
+        .parse()
+        .map_err(|_| failed("checkpoint without a time".to_string()))?;
+    Ok(UNIX_EPOCH + Duration::from_secs(seconds))
+}
+
+/// Which of `entries` were not written since the snapshot `oid` and read to
+/// Git as it holds them. A restore would still rewrite their line endings,
+/// though no turn touched them.
+fn untouched(cwd: &Path, oid: &str, entries: Vec<String>) -> Result<Vec<String>, GitError> {
+    if entries.is_empty() {
+        return Ok(Vec::new());
+    }
+    let since = made_at(cwd, oid)?;
+    let older: BTreeSet<String> = entries
+        .into_iter()
+        // `--stdin-paths` reads a line as a quoted or a plain path.
+        .filter(|entry| !entry.starts_with('"') && !entry.contains('\n'))
+        .filter(|entry| {
+            fs::metadata(cwd.join(entry)).is_ok_and(|meta| {
+                meta.is_file() && meta.modified().is_ok_and(|written| written < since)
+            })
+        })
+        .collect();
+    if older.is_empty() {
+        return Ok(Vec::new());
+    }
+    let tree = run_git_large(
+        "checkpoint tree",
+        cwd,
+        &["ls-tree", "-r", "-z", oid],
+        &[],
+        false,
+    )?
+    .stdout_lossy()
+    .to_string();
+    let held: HashMap<&str, &str> = tree
+        .split('\0')
+        .filter_map(|line| line.split_once('\t'))
+        .filter_map(|(entry, path)| Some((path, entry.split(' ').nth(2)?)))
+        .collect();
+    let snapshotted: Vec<String> = older
+        .into_iter()
+        .filter(|entry| held.contains_key(entry.as_str()))
+        .collect();
+    if snapshotted.is_empty() {
+        return Ok(Vec::new());
+    }
+    let stdin: String = snapshotted
+        .iter()
+        .map(|entry| format!("{entry}\n"))
+        .collect();
+    // `hash-object` applies the path's line-ending rules and filters, as capture did.
+    let hashed = run_process_git(
+        cwd,
+        &["-c", "core.safecrlf=false", "hash-object", "--stdin-paths"],
+        Some(stdin.as_bytes()),
+        256 * 1024 * 1024,
+        Duration::from_secs(120),
+    )?;
+    if hashed.code != 0 {
+        return Err(failed(hashed.stderr_lossy().trim().to_string()));
+    }
+    Ok(snapshotted
+        .iter()
+        .zip(hashed.stdout_lossy().lines())
+        .filter(|(entry, oid)| held.get(entry.as_str()) == Some(oid))
+        .map(|(entry, _)| entry.clone())
+        .collect())
+}
+
 /// A temporary folder that goes when dropped.
 struct Scratch(PathBuf);
 
@@ -156,28 +245,7 @@ pub(crate) fn remove_new_links(cwd: &Path, oid: &str, scope: &[String]) -> Resul
         }
         let since = match since {
             Some(since) => since,
-            None => {
-                let captured = run_git_large(
-                    "checkpoint captured at",
-                    cwd,
-                    &[
-                        "-c",
-                        "log.showSignature=false",
-                        "log",
-                        "--no-walk",
-                        "--format=%ct",
-                        oid,
-                    ],
-                    &[],
-                    false,
-                )?;
-                let seconds = captured
-                    .stdout_lossy()
-                    .trim()
-                    .parse()
-                    .map_err(|_| failed("checkpoint without a time".to_string()))?;
-                *since.insert(UNIX_EPOCH + Duration::from_secs(seconds))
-            }
+            None => *since.insert(made_at(cwd, oid)?),
         };
         if meta.created().is_ok_and(|made| made >= since) {
             fs::remove_dir(&path)
@@ -193,8 +261,9 @@ pub(crate) struct Kept {
     ignored: HashSet<String>,
     /// Every folder that holds one of them.
     holders: HashSet<String>,
-    /// Staged since a snapshot whose rules ignored them.
-    staged: Vec<String>,
+    /// Files the restore must pass over: staged since a snapshot whose rules
+    /// ignored them, or not written since it.
+    left_alone: Vec<String>,
 }
 
 impl Kept {
@@ -215,9 +284,20 @@ impl Kept {
         // A file the snapshot's rules ignored is not in it: staged since, the
         // restore would delete it as one the snapshot lacks.
         let mut added = CHANGED.to_vec();
-        added.extend(["--cached", "--diff-filter=A", target_oid]);
-        let staged = ignored_by(cwd, target_oid, &listed(cwd, &added, scope)?)?;
-        ignored.extend(staged.iter().map(|path| folded(path)));
+        added.extend([
+            "--cached",
+            "--ita-visible-in-index",
+            "--diff-filter=A",
+            target_oid,
+        ]);
+        let mut left_alone = ignored_by(cwd, target_oid, &listed(cwd, &added, scope)?)?;
+        let mut cached = CHANGED.to_vec();
+        cached.push("--cached");
+        let mut dirty = listed(cwd, &UNTRACKED, scope)?;
+        dirty.extend(listed(cwd, &["ls-files", "--modified", "-z"], scope)?);
+        dirty.extend(listed(cwd, &cached, scope)?);
+        left_alone.extend(untouched(cwd, target_oid, dirty)?);
+        ignored.extend(left_alone.iter().map(|path| folded(path)));
         let holders = ignored
             .iter()
             .flat_map(|path| {
@@ -228,7 +308,7 @@ impl Kept {
         Ok(Self {
             ignored,
             holders,
-            staged,
+            left_alone,
         })
     }
 
@@ -245,9 +325,9 @@ impl Kept {
         self.holders.contains(folded(folder).trim_end_matches('/'))
     }
 
-    /// Pathspecs that keep the restore off the staged ones.
-    pub(crate) fn staged_exclusions(&self) -> impl Iterator<Item = String> {
-        self.staged
+    /// Pathspecs that keep the restore off the files left alone.
+    pub(crate) fn left_alone_exclusions(&self) -> impl Iterator<Item = String> {
+        self.left_alone
             .iter()
             .map(|path| format!(":(exclude,literal){path}"))
     }

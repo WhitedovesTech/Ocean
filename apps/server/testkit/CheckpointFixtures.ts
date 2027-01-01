@@ -156,6 +156,7 @@ export function checkpointStoreTestLayer(
     resolveCleanHead: () => Effect.succeed(null),
     captureHeadCheckpoint: unused("CheckpointStore.captureHeadCheckpoint"),
     hasCheckpointRef: () => Effect.succeed(false),
+    isIndexLocked: () => Effect.succeed(false),
     copyCheckpointRef: () => Effect.succeed(false),
     copyCheckpointRefIfUnchanged: () => Effect.succeed(false),
     restoreCheckpoint: unused("CheckpointStore.restoreCheckpoint"),

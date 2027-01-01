@@ -10,7 +10,7 @@ use std::{
 };
 
 use ocean_git::{
-    CaptureOptions, capture_checkpoint, list_checkpoint_refs, populated_submodules,
+    CaptureOptions, capture_checkpoint, index_locked, list_checkpoint_refs, populated_submodules,
     resolve_checkpoint_commit, restore_checkpoint_with_excludes, run_process_git, save_index,
 };
 use ocean_orchestrator::RestoreIsolation;
@@ -105,6 +105,7 @@ fn kept_snapshots(cwd: &Path, base: &str) -> Result<Vec<String>, RestoreError> {
 }
 
 /// One folder to restore during a rewind.
+#[derive(Clone)]
 pub struct RestoreTarget {
     pub cwd: PathBuf,
     pub checkpoint_ref: String,
@@ -168,6 +169,23 @@ pub(crate) async fn restore_under_lease(
     request_id: String,
 ) -> Result<Option<Lease>, RestoreError> {
     restore_holding(take_lease(worktree).await, targets, request_id).await
+}
+
+/// Fails as [`restore_targets`] would before it changes anything, so a rewind
+/// that cannot restore the files does not cut the provider's history either.
+pub fn verify_restorable(targets: &[RestoreTarget]) -> Result<(), RestoreError> {
+    for target in targets {
+        if resolve_checkpoint_commit(&target.cwd, &target.checkpoint_ref)
+            .map_err(failed)?
+            .is_none()
+        {
+            return Err(RestoreError::Missing);
+        }
+        if index_locked(&target.cwd).map_err(failed)? {
+            return Err(failed("another Git operation holds index.lock"));
+        }
+    }
+    Ok(())
 }
 
 /// Restores all `targets` together under sorted per-folder locks

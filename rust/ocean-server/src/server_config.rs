@@ -114,6 +114,8 @@ fn capabilities() -> Value {
         "threadPinning": true,
         "threadPinReorder": true,
         "threadActiveReorder": true,
+        "threadAutoSettlement": true,
+        "threadAutoSettlementScope": true,
         "threadAutoSettleOptOut": true,
         "threadGroups": true,
         "threadStop": true,
