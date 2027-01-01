@@ -10,6 +10,7 @@ import type {
 } from "@ocean/contracts";
 import { vendorCliInstallCommand } from "@ocean/shared/vendorCliInstall";
 import { scopeProjectRef, scopeThreadRef } from "@ocean/client-runtime/environment";
+import { canRunProviderDriver } from "@ocean/client-runtime/state/provider-drivers";
 import { resolveProviderInstanceDisplayName as agentName } from "@ocean/client-runtime/state/provider-instance-display";
 import {
   isAtomCommandInterrupted,
@@ -538,8 +539,13 @@ function useWelcomeAgents(environmentId: EnvironmentId) {
   return {
     providers,
     serverConfig,
-    ...groupWelcomeAgents(providers, serverConfig?.settings, agentName, (provider) =>
-      isManagedDriverAllowed(managedPolicy, provider.driver),
+    ...groupWelcomeAgents(
+      providers,
+      serverConfig?.settings,
+      agentName,
+      (provider) =>
+        isManagedDriverAllowed(managedPolicy, provider.driver) &&
+        canRunProviderDriver(serverConfig?.environment.capabilities, provider.driver),
     ),
   };
 }
@@ -589,7 +595,9 @@ function AgentsSection({
     setMoreOpen(true);
   }
   const showMore = moreOpen ?? false;
-  const acpAllowed = isManagedDriverAllowed(serverConfig?.managedPolicy, ACP_REGISTRY_DRIVER_KIND);
+  const acpAllowed =
+    isManagedDriverAllowed(serverConfig?.managedPolicy, ACP_REGISTRY_DRIVER_KIND) &&
+    canRunProviderDriver(serverConfig?.environment.capabilities, ACP_REGISTRY_DRIVER_KIND);
   const settings = serverConfig?.settings;
   const stateOf = (provider: ServerProvider) => welcomeAgentState(provider, settings);
   const setupModeLocked = (provider: ServerProvider) =>
@@ -1015,7 +1023,7 @@ function FindProjectsSection({
         </RowIcon>
         <span className="text-muted-foreground">
           <T>
-            Also show my usage stats from these agents, which can read their sign-in to check limits
+            Also show my usage stats from these agents, which can use their sign-in to check limits
           </T>
         </span>
       </label>

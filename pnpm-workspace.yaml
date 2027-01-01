@@ -113,6 +113,7 @@ overrides:
   "@pierre/trees": 1.0.0
   dbus-next: 0.10.2
   node-pty: 1.2.0-beta.15
+  prosemirror-view: 1.42.3
   "@vitest/browser": 5.1.2
   app-builder-lib: 26.16.1
   electron-updater: 6.8.9
@@ -190,6 +191,7 @@ packageExtensions:
       vite-plus: "catalog:"
 
 patchedDependencies:
+  prosemirror-view@1.42.3: patches/prosemirror-view@1.42.3.patch
   "@exodus/bytes@1.15.1": patches/@exodus__bytes@1.15.1.patch
   mdast-util-math@3.0.0: patches/mdast-util-math@3.0.0.patch
   micromark-extension-llm-math@3.1.0: patches/micromark-extension-llm-math@3.1.0.patch

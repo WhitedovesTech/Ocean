@@ -519,7 +519,8 @@ function SidebarUpdateControl() {
     getDesktopUpdateDisabledReason(state, updatesDenial, messages) === null;
 
   let control: ReactNode = null;
-  if (canRetryUpdateCheck || showUpdateDetails || showCheckIcon) {
+  const showIdleCheck = isElectron && state?.enabled === true && canCheckForUpdate(state);
+  if (canRetryUpdateCheck || showIdleCheck || showUpdateDetails || showCheckIcon) {
     const statusIcon = (
       <DesktopUpdateStatusIcon
         key={showCheckIcon ? checkAnimationKey : iconStatus}
@@ -570,6 +571,15 @@ function SidebarUpdateControl() {
         </SidebarMenuItem>
       );
     } else {
+      const updateLabel = !showUpdateIconState
+        ? null
+        : isDownloading
+          ? state.downloadPercent === null
+            ? null
+            : `${Math.floor(state.downloadPercent)}%`
+          : action === "install"
+            ? gt`Restart`
+            : gt`Update`;
       const updateButton = (
         <button
           type="button"
@@ -578,7 +588,8 @@ function SidebarUpdateControl() {
           }
           aria-disabled={isInteractionDisabled || undefined}
           className={cn(
-            "inline-flex size-8 items-center justify-center rounded-full outline-hidden ring-ring transition-colors focus-visible:ring-2 focus-visible:ring-inset",
+            "inline-flex h-8 items-center justify-center rounded-full outline-hidden ring-ring transition-colors focus-visible:ring-2 focus-visible:ring-inset",
+            updateLabel === null ? "w-8" : "gap-1.5 ps-2 pe-3 text-sm font-medium",
             isInteractionDisabled ? "cursor-not-allowed" : "cursor-pointer",
             showUpdateIconState
               ? cn(
@@ -617,6 +628,7 @@ function SidebarUpdateControl() {
           }}
         >
           {statusIcon}
+          {updateLabel}
         </button>
       );
 

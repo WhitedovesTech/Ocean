@@ -111,8 +111,22 @@ function LabsWarning({ targetHash }: { readonly targetHash: string }) {
   );
 }
 
+/** Whether any environment the page is about can do this; a server that says nothing can. */
+function useOffered(capability: "workflows" | "guestLinks" | "backgroundCompaction") {
+  const { connectedEnvironments } = useSettingsScope();
+  return (
+    connectedEnvironments.length === 0 ||
+    connectedEnvironments.some(
+      (environment) => environment.serverConfig?.environment.capabilities[capability] !== false,
+    )
+  );
+}
+
 function LabsSettings() {
   const gt = useGT();
+  const offersGuestLinks = useOffered("guestLinks");
+  const offersWorkflows = useOffered("workflows");
+  const offersBackgroundCompaction = useOffered("backgroundCompaction");
   return (
     <SettingsPageContainer>
       <SettingsSection id="beta" title={gt`Beta`}>
@@ -122,10 +136,18 @@ function LabsSettings() {
         <BroadcastModeRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
         {/* Clerk is only mounted when this build has Ocean Connect. */}
-        {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
-        <WorkflowsRow />
-        <WorkflowSkippedRunsRow />
-        <BackgroundCompactionRow />
+        {!offersGuestLinks ? null : hasCloudPublicConfig() ? (
+          <GuestLinksRowWithSignIn />
+        ) : (
+          <GuestLinksRow />
+        )}
+        {offersWorkflows ? (
+          <>
+            <WorkflowsRow />
+            <WorkflowSkippedRunsRow />
+          </>
+        ) : null}
+        {offersBackgroundCompaction ? <BackgroundCompactionRow /> : null}
         <McpGatewayRow />
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
