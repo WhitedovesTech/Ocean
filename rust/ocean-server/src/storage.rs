@@ -83,7 +83,7 @@ impl Drop for ReadTx<'_> {
 }
 
 /// The last migration `schema.sql` holds: Node's head when this was built.
-pub const SCHEMA_HEAD: i64 = 178;
+pub const SCHEMA_HEAD: i64 = 179;
 
 pub struct Store {
     connection: Connection,
@@ -1298,7 +1298,7 @@ impl Store {
              WHERE thread_id = ?1 ORDER BY started_at ASC, subagent_id ASC",
             thread_id,
         )?;
-        let provider_sessions = self.read_payload_list(
+        let provider_sessions = self.read_provider_sessions(
             "SELECT ps.payload_json FROM orchestration_v2_projection_provider_sessions ps
              INNER JOIN orchestration_v2_projection_provider_session_bindings b
                ON b.provider_session_id = ps.provider_session_id
@@ -1631,66 +1631,19 @@ impl Store {
             .unwrap_or(false)
     }
 
-    pub fn read_thread_history_page(
-        &self,
-        thread_id: &str,
-        before_ordinal: i64,
-        limit: usize,
-    ) -> rusqlite::Result<Option<Value>> {
+    /// Every visible row of a thread, with the records a history page needs,
+    /// and the thread's latest sequence.
+    pub fn read_whole_timeline(&self, thread_id: &str) -> rusqlite::Result<Option<(i64, Value)>> {
         let _tx = self.begin_read_tx()?;
-        let snapshot_sequence = self.read_latest_sequence()?;
-        let cap = limit.clamp(1, 500);
-        let mut stmt = self.connection.prepare(
-            "SELECT payload_json FROM orchestration_v2_projection_turn_items
-             WHERE thread_id = ?1 AND ordinal < ?2
-             ORDER BY ordinal DESC LIMIT ?3",
+        let sequence = self.read_thread_latest_sequence(thread_id)?;
+        let mut visited = HashSet::new();
+        let found = self.read_thread_snapshot_tail(
+            thread_id,
+            i32::MAX as usize,
+            i32::MAX as usize,
+            &mut visited,
         )?;
-        let mut rows_desc: Vec<Value> = Vec::new();
-        let mut has_more = false;
-        let query_rows = stmt
-            .query_map(params![thread_id, before_ordinal, (cap + 1) as i64], |r| {
-                r.get::<_, String>(0)
-            })?;
-        for r in query_rows {
-            let raw = r?;
-            if rows_desc.len() >= cap {
-                has_more = true;
-                break;
-            }
-            if let Ok(parsed) = serde_json::from_str::<Value>(&raw) {
-                rows_desc.push(parsed);
-            }
-        }
-        rows_desc.reverse();
-        let next_cursor = if has_more {
-            rows_desc.first().map(|first| {
-                let id = first.get("id").and_then(Value::as_str).unwrap_or("");
-                let ord = first.get("ordinal").and_then(Value::as_i64).unwrap_or(0);
-                encode_thread_history_cursor(snapshot_sequence, thread_id, id, 0, Some(ord))
-            })
-        } else {
-            None
-        };
-        let visible: Vec<Value> = rows_desc
-            .into_iter()
-            .enumerate()
-            .map(|(idx, item)| {
-                let id = item.get("id").cloned().unwrap_or(Value::Null);
-                json!({
-                    "position": idx,
-                    "visibility": "local",
-                    "sourceThreadId": thread_id,
-                    "sourceItemId": id,
-                    "item": item
-                })
-            })
-            .collect();
-        Ok(Some(json!({
-            "snapshotSequence": snapshot_sequence,
-            "items": visible,
-            "historyCursor": next_cursor,
-            "hasMoreHistory": has_more
-        })))
+        Ok(found.map(|(projection, _, _)| (sequence, projection)))
     }
 
     pub fn read_shell_snapshot(&self, omit_idle_subagents: bool) -> rusqlite::Result<Value> {
@@ -2125,7 +2078,7 @@ impl Store {
              WHERE thread_id = ?1 ORDER BY started_at ASC, subagent_id ASC",
             thread_id,
         )?;
-        let provider_sessions = self.read_payload_list(
+        let provider_sessions = self.read_provider_sessions(
             "SELECT ps.payload_json FROM orchestration_v2_projection_provider_sessions ps
              INNER JOIN orchestration_v2_projection_provider_session_bindings b
                ON b.provider_session_id = ps.provider_session_id
@@ -2242,6 +2195,18 @@ impl Store {
             .query_map(params![thread_id], |row| row.get(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         self.read_thread_shells_in_location(Some(&ids), false, ThreadLocation::Any)
+    }
+
+    /// A client rejects the whole thread over a session without these fields,
+    /// which ACP sessions stored before they were written lack.
+    fn read_provider_sessions(&self, sql: &str, thread_id: &str) -> rusqlite::Result<Vec<Value>> {
+        let mut sessions = self.read_payload_list(sql, thread_id)?;
+        for session in sessions.iter_mut().filter_map(Value::as_object_mut) {
+            for field in ["model", "lastError"] {
+                session.entry(field).or_insert(Value::Null);
+            }
+        }
+        Ok(sessions)
     }
 
     fn read_payload_list(&self, sql: &str, thread_id: &str) -> rusqlite::Result<Vec<Value>> {

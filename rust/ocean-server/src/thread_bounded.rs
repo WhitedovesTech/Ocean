@@ -8,6 +8,7 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use ocean_orchestrator::thread_calls::latest_unheld_run;
 use regex_lite::Regex;
 use serde_json::{Value, json};
 
@@ -92,7 +93,7 @@ fn is_user_turn(item: &Value) -> bool {
         )
 }
 
-fn is_deferrable_work_item(item: &Value) -> bool {
+pub(crate) fn is_deferrable_work_item(item: &Value) -> bool {
     let kind = item["type"].as_str().unwrap_or_default();
     item["status"] == "completed"
         && item["persistentOutput"] != true
@@ -358,7 +359,7 @@ struct CompletedRunInfo {
     retained_assistant_ids: HashSet<String>,
 }
 
-fn encode_cursor(payload: &Value) -> String {
+pub(crate) fn encode_cursor(payload: &Value) -> String {
     URL_SAFE_NO_PAD.encode(serde_json::to_vec(payload).unwrap_or_default())
 }
 
@@ -381,6 +382,18 @@ pub fn encode_gap_cursor(
 /// Applies `deferWork=1` (and optionally `deferTurns=1`) to `projection.visibleTurnItems`
 /// and removes omitted local items from `projection.turnItems`.
 pub fn apply_defer_work(projection: &mut Value, defer_turns: bool) {
+    fold_work(projection, defer_turns, INLINE_WORK_ITEM_LIMIT, None);
+}
+
+/// Folds each turn's work beyond `limit` rows into its first row, and returns
+/// the rows of each fold by that first row. A fold holding `retain` stays open.
+pub(crate) fn fold_work(
+    projection: &mut Value,
+    defer_turns: bool,
+    limit: usize,
+    retain: Option<&str>,
+) -> HashMap<String, HashSet<String>> {
+    let mut folds = HashMap::new();
     let run_statuses: HashMap<String, String> = projection["runs"]
         .as_array()
         .into_iter()
@@ -411,7 +424,7 @@ pub fn apply_defer_work(projection: &mut Value, defer_turns: bool) {
         .and_then(|run| run["id"].as_str().map(str::to_string));
 
     let Some(items) = projection["visibleTurnItems"].as_array().cloned() else {
-        return;
+        return folds;
     };
     let run_status_of = |item: &Value| {
         item["runId"]
@@ -610,8 +623,18 @@ pub fn apply_defer_work(projection: &mut Value, defer_turns: bool) {
             continue;
         };
         let slice = &indices[anchor_offset..];
-        if slice.len() <= INLINE_WORK_ITEM_LIMIT {
+        if slice.len() <= limit {
             continue;
+        }
+        let ids: HashSet<String> = slice
+            .iter()
+            .filter_map(|&idx| items[idx]["sourceItemId"].as_str().map(str::to_string))
+            .collect();
+        if retain.is_some_and(|id| ids.contains(id)) {
+            continue;
+        }
+        if let Some(anchor) = items[slice[0]]["sourceItemId"].as_str() {
+            folds.insert(anchor.to_string(), ids);
         }
         let first = slice[0];
         let last = &items[*slice.last().unwrap_or(&first)];
@@ -661,7 +684,7 @@ pub fn apply_defer_work(projection: &mut Value, defer_turns: bool) {
     }
 
     if omitted.is_empty() {
-        return;
+        return folds;
     }
 
     let mut omitted_local_ids: HashSet<String> = HashSet::new();
@@ -707,6 +730,7 @@ pub fn apply_defer_work(projection: &mut Value, defer_turns: bool) {
             }
         }
     }
+    folds
 }
 
 fn is_provider_native_subagent_thread(thread: &Value) -> bool {
@@ -802,6 +826,36 @@ pub fn drop_rewound_runs(projection: &mut Value) {
             turn["runAttemptId"]
                 .as_str()
                 .is_none_or(|id| !attempts.contains(id))
+        });
+    }
+}
+
+/// Leaves the runs Node's history window loads: those under way, those a turn
+/// item shows, the one the thread presents as latest and the task list's. A
+/// queued run emptied by a steer is none of these.
+pub fn retain_shown_runs(projection: &mut Value) {
+    let mut shown: HashSet<String> = projection["turnItems"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item["runId"].as_str().map(str::to_string))
+        .collect();
+    let runs = projection["runs"].as_array();
+    if let Some(latest) = runs.and_then(|runs| latest_unheld_run(runs)) {
+        shown.extend(latest["id"].as_str().map(str::to_string));
+    }
+    let listed = projection["plans"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|plan| plan["kind"] == "todo_list" && plan["status"] != "superseded");
+    shown.extend(listed.filter_map(|plan| plan["runId"].as_str().map(str::to_string)));
+    if let Some(runs) = projection["runs"].as_array_mut() {
+        runs.retain(|run| {
+            matches!(
+                run["status"].as_str(),
+                Some("queued" | "preparing" | "starting" | "running" | "waiting")
+            ) || run["id"].as_str().is_some_and(|id| shown.contains(id))
         });
     }
 }

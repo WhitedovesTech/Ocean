@@ -35,6 +35,7 @@ use ocean_orchestrator::{
     State, Trigger, TurnStart, abandoned_turns, capture, capture_command_id, failure_note,
     handoff::{message_reference, with_sender_note},
     handoff_start::SessionFacts,
+    handoff_start::rewound_handoff,
     recover_start::{LostHistory, StartFailure, lacks_kept_turns, lost_history, start_failure},
     restart_continuation, running_turn,
     state::Table,
@@ -813,8 +814,13 @@ impl Inner {
                 != true
         {
             let reader = self.reader();
-            lacks_kept_turns(&SqlState(&reader), thread_id, run_id)
+            let state = SqlState(&reader);
+            let rewound = rewound_handoff(&state, thread_id, run_id)
                 .map_err(|error| error.to_string())?
+                .is_some();
+            lacks_kept_turns(&state, thread_id, run_id)
+                .map_err(|error| error.to_string())?
+                .filter(|_| !rewound)
         } else {
             None
         };
@@ -961,6 +967,18 @@ impl Inner {
             };
             let events = plan.events.clone();
             let now = time::format_iso_ms(lock(&self.host).now_ms);
+            // The item of a history given to this turn belongs at its start.
+            for event in &events {
+                if event.event_type == "turn-item.updated" && event.payload["type"] == "handoff" {
+                    self.writer
+                        .reserve_run_start(
+                            thread_id.to_string(),
+                            text(&event.payload, "id").to_string(),
+                            run_id.to_string(),
+                        )
+                        .map_err(|error| error.to_string())?;
+                }
+            }
             if !events.is_empty() {
                 self.writer
                     .write(plan, now)
@@ -1068,6 +1086,10 @@ impl Inner {
         let instance_id = text(selection, "instanceId").to_string();
         let provider = self.provider(&instance_id)?;
         let session_id = text(provider_thread, "providerSessionId").to_string();
+        // Stored under a blank id, one session would answer for every thread without one.
+        if session_id.is_empty() {
+            return Err("the thread's agent session has no id".into());
+        }
         let mut open = json!({
             "threadId": thread_id,
             "providerSessionId": session_id,

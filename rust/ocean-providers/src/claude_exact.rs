@@ -432,6 +432,17 @@ fn ledger_delta(prev: Option<&ModelLedger>, curr: Option<&ModelLedger>) -> Optio
 
 /// Emits exact `ProviderAdapterEvent` wire JSON matching Node's `ClaudeAdapter.ts`
 /// field-for-field.
+/// A session no turn has run on yet, such as one just resumed, has no provider
+/// thread or turn to name: what would publish one without an id says nothing.
+fn named(mut events: Vec<Value>) -> Vec<Value> {
+    events.retain(|event| {
+        !["providerThread", "providerTurn", "providerSession"]
+            .iter()
+            .any(|record| event[*record]["id"] == "")
+    });
+    events
+}
+
 pub struct ClaudeExactEmitter {
     model: String,
     native_session_id: String,
@@ -2957,7 +2968,7 @@ impl ClaudeExactEmitter {
 
     fn handle_frame(&mut self, frame: &Value) -> Vec<Value> {
         if !self.in_turn {
-            return self.handle_turn_frame(frame);
+            return named(self.handle_turn_frame(frame));
         }
         let row = self.stop_hook_row(frame);
         let mut out = Vec::new();
@@ -2968,7 +2979,7 @@ impl ClaudeExactEmitter {
             out.extend(row);
             out.extend(self.handle_turn_frame(frame));
         }
-        out
+        named(out)
     }
 
     /// The row for a Stop hook that sent Claude on, other than the goal's.

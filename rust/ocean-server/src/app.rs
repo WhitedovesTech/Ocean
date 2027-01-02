@@ -1283,15 +1283,6 @@ async fn thread_history_page_handler(
             )
                 .into_response();
         };
-        let before_ordinal = query
-            .get("cursor")
-            .and_then(|c| crate::storage::decode_thread_history_cursor(c))
-            .and_then(|v| v.get("o").or_else(|| v.get("p")).and_then(Value::as_i64))
-            .unwrap_or(i64::MAX);
-        let limit = query
-            .get("limit")
-            .and_then(|l| l.parse::<usize>().ok())
-            .unwrap_or(75);
         let Ok(store) = Store::open(db_path) else {
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -1299,11 +1290,33 @@ async fn thread_history_page_handler(
             )
                 .into_response();
         };
-        match store.read_thread_history_page(&thread_id, before_ordinal, limit) {
-            Ok(Some(page)) => {
-                let mut resp = (StatusCode::OK, Json(page)).into_response();
-                auth::no_store_headers(&mut resp);
-                resp
+        let wanted = |name: &str| query.get(name).map(String::as_str);
+        let view = wanted("view");
+        let asked = crate::history_page::Query {
+            cursor: wanted("cursor").unwrap_or_default(),
+            through_entry_id: wanted("throughEntryId"),
+            view,
+            defer_work: view.is_none() && wanted("deferWork") == Some("1"),
+            defer_turns: wanted("deferTurns") == Some("1"),
+        };
+        match store.read_whole_timeline(&thread_id) {
+            Ok(Some((sequence, projection))) => {
+                match crate::history_page::page(&projection, sequence, &asked) {
+                    Ok(page) => {
+                        let mut resp = (StatusCode::OK, Json(page)).into_response();
+                        auth::no_store_headers(&mut resp);
+                        resp
+                    }
+                    Err(crate::history_page::InvalidCursor) => (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({
+                            "_tag": "EnvironmentRequestInvalidError",
+                            "code": "invalid_request",
+                            "reason": "invalid_history_cursor",
+                        })),
+                    )
+                        .into_response(),
+                }
             }
             Ok(None) => StatusCode::NOT_FOUND.into_response(),
             Err(_) => (

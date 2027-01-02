@@ -67,6 +67,30 @@ fn file_extension(name: &str) -> String {
 
 /// Where an attachment is saved.
 pub fn path(config: &ProviderConfig, attachment: &Value) -> Option<String> {
+    saved_at(&config.attachments_dir, attachment)
+}
+
+/// The line an answer to a question carries for one of its files, as Node's
+/// `appendUserInputAttachmentPaths` writes it.
+pub fn answer_reference(folder: &Path, attachment: &Value) -> Result<String, String> {
+    let name = text(attachment, &["name"]);
+    let Some(path) = saved_at(folder, attachment).filter(|path| Path::new(path).exists()) else {
+        return Err(format!(
+            "Attachment '{name}' is no longer available. Attach it again."
+        ));
+    };
+    let extracted = extracted_text_path(&path)
+        .map(|text| format!(" (text extracted to: {})", string(&text)))
+        .unwrap_or_default();
+    Ok(format!(
+        "Attached {} {}: {}{extracted}",
+        text(attachment, &["type"]),
+        string(name),
+        string(&path)
+    ))
+}
+
+fn saved_at(folder: &Path, attachment: &Value) -> Option<String> {
     let id = text(attachment, &["id"]);
     let name = text(attachment, &["name"]);
     // An id that could leave the folder is refused, as in Node.
@@ -81,13 +105,7 @@ pub fn path(config: &ProviderConfig, attachment: &Value) -> Option<String> {
         "file" => format!("{id}{}", file_extension(name)),
         _ => return None,
     };
-    Some(
-        config
-            .attachments_dir
-            .join(file)
-            .to_string_lossy()
-            .into_owned(),
-    )
+    Some(folder.join(file).to_string_lossy().into_owned())
 }
 
 /// The text Ocean extracted from a document when it was uploaded.

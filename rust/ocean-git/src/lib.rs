@@ -17,8 +17,9 @@ pub mod worktrees;
 
 pub use checkpoint::{
     CaptureOptions, CaptureOutcome, RestoreOutcome, SavedIndex, capture_checkpoint,
-    diff_checkpoints, list_checkpoint_refs, index_locked, populated_submodules, resolve_checkpoint_commit,
-    restore_checkpoint, restore_checkpoint_with_excludes, save_index, validate_checkpoint_ref,
+    diff_checkpoints, index_locked, list_checkpoint_refs, populated_submodules,
+    resolve_checkpoint_commit, restore_checkpoint, restore_checkpoint_with_excludes, save_index,
+    validate_checkpoint_ref,
 };
 pub use ops::{
     add_worktree, branches, commit, diff, diff_numstat, git_common_dir, list_worktrees,
