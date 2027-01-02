@@ -306,6 +306,9 @@ pub struct AntigravityFlavor {
     /// What to tell the user to update, and this server's version, for refusing
     /// a program version.
     pub version_check: Option<(String, String)>,
+    /// A chat session, which alone Node gives a log of its own: not a sign-in,
+    /// a sign-out or a title.
+    pub chat: bool,
     /// The log `agy` was last started with.
     log_file: Arc<Mutex<Option<PathBuf>>>,
     /// Off for a session that only signs out, which needs no sign-in.
@@ -339,6 +342,7 @@ impl Default for AntigravityFlavor {
             authenticates: true,
             defaults: None,
             version_check: None,
+            chat: false,
             log_file: Arc::new(Mutex::new(None)),
             seen_auth_urls: Arc::new(Mutex::new(HashSet::new())),
         }
@@ -468,7 +472,7 @@ impl AcpFlavor for AntigravityFlavor {
                 ["--gemini-dir", home, "--app-data-dir", "antigravity-acp"].map(String::from),
             );
             // A log of its own, to say why `agy` exited.
-            if let Some(profile) = &self.profile_dir {
+            if let Some(profile) = self.profile_dir.as_ref().filter(|_| self.chat) {
                 let folder = profile.join("antigravity-acp").join("log");
                 if std::fs::create_dir_all(&folder).is_ok() {
                     let file = folder.join(format!(
@@ -803,6 +807,10 @@ impl AcpFlavor for AntigravityFlavor {
         let profile = self.profile_dir.clone()?;
         let log = self.log_file.lock().ok()?.clone()?;
         Some(Box::pin(wait_for_profile_mcp(profile, log)))
+    }
+
+    fn compacts_by_command(&self) -> bool {
+        true
     }
 
     /// A cancel would also end its detached children, so not while one works.

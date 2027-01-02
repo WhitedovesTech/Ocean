@@ -135,6 +135,59 @@ fn send_answer(
     delegated::record_followup(state, &answer, asking_run, env, emit)
 }
 
+/// Says in the chat that an answer may not have reached the agent.
+pub(crate) fn delivery_failed(
+    state: &dyn State,
+    command: &Value,
+    env: &mut Env<'_>,
+    emit: &mut Emitter,
+) -> Result<(), Refusal> {
+    let thread_id = text(command, "threadId");
+    let request_id = text(command, "requestId");
+    let Some(thread) = state.thread(thread_id)?.filter(|t| !set(t, "deletedAt")) else {
+        return Ok(());
+    };
+    let requests = state.rows(thread_id, Table::RuntimeRequests)?;
+    let nodes = state.rows(thread_id, Table::Nodes)?;
+    let Some(node) =
+        by_id(&requests, request_id).and_then(|request| by_id(&nodes, text(request, "nodeId")))
+    else {
+        return Ok(());
+    };
+    let now = env.now_iso();
+    let item = json!({
+        "id": format!("turn-item:runtime-request-delivery-failure:{request_id}"),
+        "threadId": thread_id,
+        "runId": node["runId"],
+        "nodeId": node["id"],
+        "providerThreadId": node["providerThreadId"],
+        "providerTurnId": node["providerTurnId"],
+        "nativeItemRef": null,
+        "parentItemId": null,
+        "ordinal": state.next_turn_item_ordinal(thread_id)?,
+        "status": "failed",
+        "title": "Answer delivery not confirmed",
+        "startedAt": now,
+        "completedAt": now,
+        "updatedAt": now,
+        "type": "error",
+        "failure": {
+            "class": "transport_error",
+            "message": "Ocean could not confirm that your answer reached the agent. If the run stays stuck, stop it and try again.",
+            "code": null,
+            "retryable": null,
+        },
+    });
+    let meta = Meta {
+        run_id: opt_text(node, "runId"),
+        node_id: opt_text(node, "id"),
+        provider_instance_id: opt_text(&thread, "providerInstanceId"),
+        driver: None,
+    };
+    emit.event(env, "turn-item.updated", thread_id, meta, item);
+    Ok(())
+}
+
 /// Puts away a question asked in a message, which nothing waits for.
 pub(crate) fn dismiss(
     state: &dyn State,

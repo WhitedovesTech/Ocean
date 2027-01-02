@@ -64,6 +64,7 @@ mod local_servers;
 mod machine;
 mod managed_folders;
 pub mod mcp;
+mod mcp_apps;
 mod mcp_gateway;
 mod mcp_oauth;
 pub mod message_search;

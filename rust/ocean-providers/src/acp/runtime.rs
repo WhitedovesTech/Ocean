@@ -49,7 +49,11 @@ use crate::{
     prompt_suggestion,
 };
 
+mod app_notes;
 mod subagent_rows;
+
+/// How long a loaded session has to advertise its commands.
+const LOADED_COMMANDS_WAIT: Duration = Duration::from_secs(2);
 use subagent_rows::SubagentState;
 
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(90);
@@ -133,6 +137,12 @@ struct ActiveTurn {
     provider_turn_id: String,
     native_turn_id: String,
     native_session_id: String,
+    /// The MCP app notes this turn's prompts carried, with those held before.
+    notes: Option<app_notes::Notes>,
+    /// The turn compacts the agent's history.
+    compacts: bool,
+    /// It is the bare `/compact` that shows a "Context compacted" row.
+    compacts_bare: bool,
     assistant_text: String,
     assistant_started_at: Option<String>,
     assistant_emitted: bool,
@@ -268,6 +278,8 @@ struct RuntimeState {
     background_tool_ids: HashSet<String>,
     prompt_instruction_state: Option<AcpInstructionState>,
     prompt_runtime_instructions: Option<String>,
+    /// The MCP app notes the session's history holds.
+    delivered_notes: app_notes::Notes,
     last_activity: Instant,
     /// When the running prompt last showed progress.
     prompt_progress: Instant,
@@ -920,6 +932,7 @@ impl AcpSession {
             resumed_unprompted: None,
             prompt_instruction_state: None,
             prompt_runtime_instructions: None,
+            delivered_notes: Default::default(),
             last_activity: Instant::now(),
             prompt_progress: Instant::now(),
             next_turn_ordinal: 1,
@@ -1651,6 +1664,10 @@ impl AcpSession {
             .map(|st| (st.native_session_id.clone(), st.cwd.clone()))
             .unwrap_or_default();
         self.restart(input).await?;
+        // A dropped prompt may have lost its notes with the old program.
+        if let Ok(mut st) = self.state.lock() {
+            st.delivered_notes.clear();
+        }
         if let Some(session_id) = session_id {
             let cwd = input["runtimePolicy"]["cwd"]
                 .as_str()
@@ -1683,6 +1700,9 @@ impl AcpSession {
             st.native_session_id = Some(session_id.clone());
             st.prompt_instruction_state = None;
             st.prompt_runtime_instructions = None;
+            st.delivered_notes.clear();
+            // The new session is on the agent's defaults, not the thread's.
+            st.configured = None;
         }
         Ok(session_id)
     }
@@ -1980,19 +2000,26 @@ impl AcpSession {
             return;
         }
         // Outcome inspection reads the agent's files, so it runs unlocked.
+        let inspect = |stop_reason: &str| {
+            self.flavor.inspect_prompt_outcome(
+                &prompt.session_id,
+                prompt.baseline,
+                stop_reason,
+                &self.conn().stderr_tail(),
+            )
+        };
         let failure = match &outcome {
-            Some(Ok(response)) => {
-                let stop_reason = response["stopReason"].as_str().unwrap_or("end_turn");
-                self.flavor.inspect_prompt_outcome(
-                    &prompt.session_id,
-                    prompt.baseline,
-                    stop_reason,
-                    &self.conn().stderr_tail(),
-                )
-            }
-            _ => None,
+            Some(Ok(response)) => inspect(response["stopReason"].as_str().unwrap_or("end_turn")),
+            // A silent prompt's records may still say how it went.
+            None => inspect("end_turn"),
+            Some(Err(_)) => None,
         };
         let silent = outcome.is_none();
+        let finished = silent
+            && failure.is_none()
+            && self
+                .flavor
+                .finished_without_answering(&prompt.session_id, prompt.baseline);
         if self
             .hold_for_background(&prompt.provider_turn_id, &outcome, failure.is_none())
             .await
@@ -2040,6 +2067,7 @@ impl AcpSession {
                         .then(|| exit.unwrap_or_else(|| self.refusal_failure(err)));
                     (status, failure)
                 }
+                None if finished => ("completed", None),
                 None => {
                     let limit = self.hooks.limits.prompt_inactivity;
                     let minutes = ((limit.as_secs() + 30) / 60).max(1);
@@ -2062,18 +2090,16 @@ impl AcpSession {
                             &done_at,
                         ));
                     }
-                    (
-                        "failed",
-                        Some(json!({
-                            "class": "provider_error",
-                            "message": format!(
-                                "{} sent nothing for {minutes} {unit}, so Ocean stopped the turn and restarted the agent. Send a message to continue.",
-                                self.flavor.harness_name()
-                            ),
-                            "code": Value::Null,
-                            "retryable": Value::Null,
-                        })),
-                    )
+                    let silence = json!({
+                        "class": "provider_error",
+                        "message": format!(
+                            "{} sent nothing for {minutes} {unit}, so Ocean stopped the turn and restarted the agent. Send a message to continue.",
+                            self.flavor.harness_name()
+                        ),
+                        "code": Value::Null,
+                        "retryable": Value::Null,
+                    });
+                    ("failed", Some(failure.unwrap_or(silence)))
                 }
             };
             // A message the agent did not take up is for the host to send again.
@@ -2085,6 +2111,13 @@ impl AcpSession {
             if status != "completed" {
                 st.prompt_instruction_state = None;
                 st.prompt_runtime_instructions = Some("__resend__".into());
+            } else if turn.compacts {
+                // The compacted history holds neither.
+                st.prompt_instruction_state = None;
+                st.prompt_runtime_instructions = Some("__resend__".into());
+                st.delivered_notes.clear();
+            } else if let Some(notes) = turn.notes.take() {
+                st.delivered_notes = notes;
             }
             let instance_id = st.instance_id.clone();
             let mut pt = st.provider_thread.clone();
@@ -2477,6 +2510,38 @@ impl AcpSession {
         }
         let status = effective_status;
         let failure = effective_failure;
+        if status == "completed" && turn.compacts_bare {
+            if let Some(usage) = provider_thread
+                .as_mut()
+                .and_then(|pt| pt.get_mut("contextUsage"))
+            {
+                *usage = Value::Null;
+            }
+            let native_id = format!("{}:compaction", turn.native_turn_id);
+            let ordinal = turn.resolve_ordinal(&native_id);
+            out.push(json!({
+                "type": "turn_item.updated",
+                "driver": driver,
+                "turnItem": {
+                    "id": ids::turn_item_from_item(driver, &native_id),
+                    "threadId": turn.thread_id,
+                    "runId": turn.run_id,
+                    "nodeId": turn.root_node_id,
+                    "providerThreadId": turn.provider_thread_id,
+                    "providerTurnId": turn.provider_turn_id,
+                    "nativeItemRef": { "driver": driver, "nativeId": native_id, "strength": "weak" },
+                    "parentItemId": Value::Null,
+                    "ordinal": ordinal,
+                    "type": "compaction",
+                    "driver": driver,
+                    "status": "completed",
+                    "title": "Context compacted",
+                    "startedAt": turn.started_at,
+                    "completedAt": now,
+                    "updatedAt": now,
+                },
+            }));
+        }
         out.push(json!({
             "type": "provider_turn.updated",
             "driver": driver,
@@ -4423,6 +4488,8 @@ impl LiveSession for AcpSession {
                     .take_if(|resumed| *resumed == session_id)
                     .is_some()
             });
+            self.configure_session(input).await?;
+
             // What a restart cut off is continued by the prompt, not by the agent itself.
             if freshly_resumed
                 && input["restartContinuationOfRunId"].is_string()
@@ -4433,8 +4500,6 @@ impl LiveSession for AcpSession {
                     .notify("session/cancel", json!({ "sessionId": session_id }))
                     .await;
             }
-
-            self.configure_session(input).await?;
 
             let driver = self.flavor.driver();
             let run_ordinal = input
@@ -4584,6 +4649,18 @@ impl LiveSession for AcpSession {
                     "ACP turn requires non-empty text or attachments".into(),
                 ));
             }
+            // A command takes no notes; they wait for the next prompt.
+            let notes = (!is_native_slash)
+                .then(|| {
+                    let held = self.state.lock().ok()?.delivered_notes.clone();
+                    app_notes::unsent(&input["appContext"], &held)
+                })
+                .flatten();
+            let notes = notes.map(|(mut blocks, held)| {
+                blocks.append(&mut prompt_blocks);
+                prompt_blocks = blocks;
+                held
+            });
             if include_runtime_instructions {
                 prompt_blocks.push(json!({ "type": "text", "text": runtime_instructions }));
             }
@@ -4632,6 +4709,11 @@ impl LiveSession for AcpSession {
                     provider_turn_id: provider_turn_id.clone(),
                     native_turn_id: native_turn_id.clone(),
                     native_session_id: session_id.clone(),
+                    notes,
+                    compacts: self.flavor.compacts_by_command()
+                        && app_notes::is_compact_command(&input["message"]),
+                    compacts_bare: self.flavor.compacts_by_command()
+                        && app_notes::is_bare_compact(&input["message"]),
                     assistant_text: String::new(),
                     assistant_started_at: None,
                     assistant_emitted: false,
@@ -4769,12 +4851,33 @@ impl LiveSession for AcpSession {
         })
     }
 
-    fn compact_thread<'a>(&'a self, _input: &'a Value) -> LiveFuture<'a, ()> {
-        Box::pin(async {
-            Err(LiveError::Unsupported(format!(
-                "{} does not support compaction",
-                self.flavor.driver()
-            )))
+    /// `/compact` goes as a prompt, and only to a session that advertises it.
+    fn compact_thread<'a>(&'a self, input: &'a Value) -> LiveFuture<'a, ()> {
+        Box::pin(async move {
+            let unsupported = || {
+                LiveError::Blocked(
+                    "This provider does not support /compact. Start a new thread to continue with a fresh context.".into(),
+                )
+            };
+            if !self.flavor.compacts_by_command() {
+                return Err(unsupported());
+            }
+            // A loaded session advertises its commands shortly after it answers.
+            let until = Instant::now() + LOADED_COMMANDS_WAIT;
+            let advertised = || {
+                self.state.lock().is_ok_and(|st| {
+                    st.available_commands
+                        .iter()
+                        .any(|command| command["name"] == "compact")
+                })
+            };
+            while !advertised() {
+                if Instant::now() >= until {
+                    return Err(unsupported());
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            self.start_turn(input).await
         })
     }
 
@@ -4825,6 +4928,10 @@ impl LiveSession for AcpSession {
                 prompt.push(json!({ "type": "text", "text": text }));
             }
             prompt.extend(blocks.into_iter().flatten());
+            // Node treats a steer's text the same as a prompt's.
+            let command = message["text"]
+                .as_str()
+                .is_some_and(|text| text.trim_start().starts_with('/'));
 
             let wanted = input["providerTurnId"].as_str().unwrap_or_default();
             let now = now_iso(&self.hooks);
@@ -4835,15 +4942,21 @@ impl LiveSession for AcpSession {
                     .map_err(|_| LiveError::Ended("the ACP session is gone".into()))?;
                 let asking = !st.pending_requests.is_empty();
                 let instance_id = st.instance_id.clone();
+                let delivered = st.delivered_notes.clone();
+                // Nothing was sent, so a message for a turn that just ended can run
+                // as its own.
                 let Some(turn) = st
                     .active_turn
                     .as_mut()
-                    .filter(|turn| turn.provider_turn_id == wanted && !turn.cancelling)
+                    .filter(|turn| turn.provider_turn_id == wanted)
                 else {
+                    return Err(LiveError::SteerDeclined);
+                };
+                if turn.cancelling {
                     return Err(LiveError::Invalid(format!(
                         "Provider turn {wanted} is not active and cannot be steered."
                     )));
-                };
+                }
                 if asking {
                     return Err(LiveError::SteerDeclined);
                 }
@@ -4867,6 +4980,15 @@ impl LiveSession for AcpSession {
                         );
                     }
                     _ => {}
+                }
+                if !command {
+                    let held = turn.notes.as_ref().unwrap_or(&delivered);
+                    if let Some((mut blocks, held)) = app_notes::unsent(&input["appContext"], held)
+                    {
+                        blocks.append(&mut prompt);
+                        prompt = blocks;
+                        turn.notes = Some(held);
+                    }
                 }
                 turn.prompts += 1;
                 let (number, previous) = (turn.prompts, turn.waiting.take());

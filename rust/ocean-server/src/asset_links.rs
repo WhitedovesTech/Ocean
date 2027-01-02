@@ -154,6 +154,14 @@ pub(crate) fn decode(value: &Value) -> Option<Resource> {
             fields.insert((*key).into(), value.clone());
         }
     }
+    if tag == "attachment"
+        && let Some(value) = source.get("mcpAppDocumentId")
+    {
+        if !value.as_str().is_some_and(is_document_id) {
+            return None;
+        }
+        fields.insert("mcpAppDocumentId".into(), value.clone());
+    }
     if tag == "media-file"
         && let Some(value) = source.get("hostOnly")
     {
@@ -163,6 +171,24 @@ pub(crate) fn decode(value: &Value) -> Option<Resource> {
         fields.insert("hostOnly".into(), value.clone());
     }
     Some(Resource(fields))
+}
+
+/// The contract's UUID check, versions 1 to 8.
+fn is_document_id(text: &str) -> bool {
+    let shaped = text.len() == 36
+        && text.bytes().enumerate().all(|(at, byte)| match at {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        });
+    let only = |digit: u8| {
+        text.bytes()
+            .all(|byte| byte == b'-' || byte.eq_ignore_ascii_case(&digit))
+    };
+    shaped
+        && (matches!(text.as_bytes()[14], b'1'..=b'8')
+            && matches!(text.as_bytes()[19], b'8' | b'9' | b'a' | b'b' | b'A' | b'B')
+            || only(b'0')
+            || only(b'f'))
 }
 
 fn home() -> PathBuf {
@@ -642,9 +668,7 @@ fn attachment_link(
             claimed.filter(|_| download).map(str::to_string)
         }
     });
-    if resource.text("renderIntent") == Some("mcp-app") && inline == Some("text/html") {
-        return Err(resource.not_served("MCP app pages"));
-    }
+    let app_page = resource.text("renderIntent") == Some("mcp-app") && inline == Some("text/html");
     // Stable links let reloads of an unchanged page reuse the cache.
     let expires_at = if mime_type.as_deref() == Some("text/html") {
         (expires_at + BUCKET_MS - 1) / BUCKET_MS * BUCKET_MS
@@ -661,6 +685,10 @@ fn attachment_link(
             download,
             file_name: resource.text("fileName").map(str::to_string),
             mime_type,
+            render_intent: app_page.then(|| "mcp-app".to_string()),
+            mcp_app_document_id: app_page
+                .then(|| resource.text("mcpAppDocumentId").map(str::to_string))
+                .flatten(),
             expires_at,
         },
         file_name,
@@ -770,7 +798,20 @@ pub(crate) fn create(context: &Context<'_>, resource: &Resource) -> Result<Value
     };
     let url = assets::signed_link(context.state_dir, &finalized.claims, &finalized.file_name)
         .map_err(|error| resource.failed("AssetSigningKeyLoadError", &error))?;
+    let proof = match &finalized.claims {
+        Claims::Attachment {
+            mcp_app_document_id: Some(_),
+            ..
+        } => url
+            .strip_prefix("/api/assets/")
+            .and_then(|link| link.split('/').next())
+            .and_then(|token| assets::document_proof(context.state_dir, token)),
+        _ => None,
+    };
     let mut reply = json!({"relativeUrl": url, "expiresAt": finalized.claims.expires_at()});
+    if let Some(proof) = proof {
+        reply["mcpAppDocumentProof"] = proof.into();
+    }
     if let Some(source) = source_path {
         reply["sourcePath"] = source.into();
     }

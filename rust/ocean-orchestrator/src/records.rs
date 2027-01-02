@@ -5,8 +5,14 @@
 use serde_json::{Value, json};
 
 use crate::{
-    Emitter, Env, PendingEffect, Refusal, State, emit::Meta, ids, not_supported, queue::cancel_run,
-    rejected, rules::*, state::Table,
+    Emitter, Env, PendingEffect, Refusal, State,
+    delegated_delivery::{Parent, WakePlan, is_live_run, plan_wake},
+    emit::Meta,
+    ids,
+    queue::cancel_run,
+    rejected,
+    rules::*,
+    state::Table,
 };
 
 /// How much of the results a wake quotes before it only names the tasks.
@@ -336,16 +342,6 @@ fn wake_policy(
             "Delegated task {task_id} already wakes the parent with completionWake {wake}."
         )));
     }
-    // A finished task that must now wake a running parent delivers its result
-    // at once.
-    if wake == "always"
-        && matches!(
-            text(task, "status"),
-            "completed" | "failed" | "cancelled" | "interrupted"
-        )
-    {
-        return Err(not_supported("delivering a finished task's result"));
-    }
     let now = env.now_iso();
     let mut payload = task.clone();
     payload["completionWake"] = json!(wake);
@@ -353,7 +349,79 @@ fn wake_policy(
     let mut meta = Meta::default().node(task_id).driver(text(task, "driver"));
     meta.run_id = opt_text(task, "runId");
     meta.provider_instance_id = opt_text(task, "providerInstanceId");
+    // A finished task that must now wake a running parent delivers its result
+    // at once. For an ended one finalisation already offered it.
+    if wake == "always" && terminal(task) {
+        let runs = state.rows(parent_id, Table::Runs)?;
+        let parent_run = by_id(&runs, text(task, "runId"));
+        if parent_run.is_some_and(is_live_run) {
+            let updated = payload;
+            let plan = planned(state, parent_id, parent_run, &updated, &updated, &now, env)?;
+            emit.event(env, "subagent.updated", parent_id, meta, plan.task.clone());
+            return emit_wake(state, parent_id, &plan, env, emit);
+        }
+    }
     emit.event(env, "subagent.updated", parent_id, meta, payload);
+    Ok(())
+}
+
+/// `planDelegatedCompletionDelivery` over the parent's stored records.
+fn planned(
+    state: &dyn State,
+    parent_id: &str,
+    parent_run: Option<&Value>,
+    task: &Value,
+    updated: &Value,
+    now: &str,
+    env: &mut Env<'_>,
+) -> Result<WakePlan, Refusal> {
+    let thread = thread_of(state, parent_id)?;
+    let runs = state.rows(parent_id, Table::Runs)?;
+    let messages = state.rows(parent_id, Table::Messages)?;
+    let subagents = state.rows(parent_id, Table::Subagents)?;
+    let parent = Parent {
+        thread: &thread,
+        runs: &runs,
+        messages: &messages,
+        subagents: &subagents,
+    };
+    Ok(plan_wake(
+        &parent,
+        parent_run,
+        task,
+        updated,
+        now,
+        &mut || env.ids.uuid_v4(),
+    ))
+}
+
+/// The parent run and wake message a planned delivery changes.
+fn emit_wake(
+    state: &dyn State,
+    parent_id: &str,
+    plan: &WakePlan,
+    env: &mut Env<'_>,
+    emit: &mut Emitter,
+) -> Result<(), Refusal> {
+    let thread = thread_of(state, parent_id)?;
+    if let Some(run) = &plan.parent_run {
+        let mut meta = Meta::run(text(run, "id"), text(run, "providerInstanceId"));
+        meta.node_id = opt_text(run, "rootNodeId");
+        emit.event(env, "run.updated", parent_id, meta, run.clone());
+    }
+    if let Some(message) = &plan.message {
+        let meta = Meta {
+            run_id: opt_text(message, "runId"),
+            node_id: opt_text(message, "nodeId"),
+            provider_instance_id: plan
+                .parent_run
+                .as_ref()
+                .and_then(|run| opt_text(run, "providerInstanceId"))
+                .or_else(|| opt_text(&thread, "providerInstanceId")),
+            driver: None,
+        };
+        emit.event(env, "message.updated", parent_id, meta, message.clone());
+    }
     Ok(())
 }
 
@@ -455,7 +523,19 @@ fn resolve_delivery(
         if !terminal(task) || delivery_state != "pending" || live {
             return Ok(());
         }
-        return Err(not_supported("delivering a finished task's result"));
+        let now = env.now_iso();
+        let plan = planned(state, parent_id, parent_run, task, task, &now, env)?;
+        if text(&plan.task["completionDelivery"], "state") == "pending" {
+            return Ok(());
+        }
+        emit.event(
+            env,
+            "subagent.updated",
+            parent_id,
+            task_meta(task),
+            plan.task.clone(),
+        );
+        return emit_wake(state, parent_id, &plan, env, emit);
     }
     // Two reads of one result can race; the second stores the task again.
     if delivery_state == text(&resolution, "state")

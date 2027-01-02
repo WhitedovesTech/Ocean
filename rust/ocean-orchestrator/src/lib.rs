@@ -6,8 +6,7 @@
 
 #![forbid(unsafe_code)]
 
-pub mod idle_window;
-mod stored_item;
+pub use stored_item::is_mcp_app;
 mod checkpoint;
 mod consumer;
 mod delegated;
@@ -21,6 +20,7 @@ mod fork_history;
 pub mod fork_start;
 pub mod handoff;
 pub mod handoff_start;
+pub mod idle_window;
 pub mod ids;
 mod ingest;
 mod interrupt;
@@ -47,6 +47,7 @@ mod run_execution;
 pub mod settlement;
 pub mod state;
 mod steer;
+mod stored_item;
 mod streaming;
 mod switch;
 pub mod task_result;
@@ -116,6 +117,21 @@ pub struct LiveSession {
     pub busy_threads: Vec<String>,
     /// Whether it takes a model change while a turn runs.
     pub applies_model_selection: bool,
+    pub own_turn: OwnTurn,
+}
+
+/// Asks a session about a message.
+pub type Asks = dyn Fn(&str) -> bool + Send + Sync;
+
+/// Whether a session would give a message a turn of its own and decline it as
+/// a steer: one naming a skill, for the agents that have them.
+#[derive(Clone, Default)]
+pub struct OwnTurn(pub Option<std::sync::Arc<Asks>>);
+
+impl std::fmt::Debug for OwnTurn {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("OwnTurn")
+    }
 }
 
 /// Server settings the decisions read.
@@ -282,6 +298,9 @@ pub fn decide(state: &dyn State, command: &Value, env: &mut Env<'_>) -> Result<P
         "checkpoint.rollback.fail" => rewind::failed(state, command, env, &mut emit)?,
         "runtime-request.respond" => requests::respond(state, command, env, &mut emit)?,
         "thread.user-input.dismiss" => requests::dismiss(state, command, env, &mut emit)?,
+        "runtime-request.delivery.fail" => {
+            requests::delivery_failed(state, command, env, &mut emit)?;
+        }
         "queue.resume" | "queued-run.start" => queue::resume(state, command, env, &mut emit)?,
         "queued-run.reorder" => queue::reorder(state, command, env, &mut emit)?,
         "queued-run.cancel" => queue::cancel(state, command, env, &mut emit)?,

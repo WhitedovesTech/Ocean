@@ -195,6 +195,10 @@ impl RunConsumer {
         &self.identity.run_id
     }
 
+    pub fn thread_id(&self) -> &str {
+        self.execution.thread_id()
+    }
+
     /// When the loop next has something held back to store, if nothing arrives.
     pub fn next_wake(&self) -> Option<i64> {
         if self.idle_closed {
@@ -615,6 +619,30 @@ impl RunConsumer {
     /// The provider's process is gone, so this run fails now.
     pub fn stream_failed(&mut self, host: &mut dyn RunHost, message: &str) -> Result<(), Refusal> {
         self.fail(host, ("unknown", message))
+    }
+
+    /// The session let go of this run's thread, so its turn will never report
+    /// an end. One that moved its own chat settles as cut off; any other fails.
+    pub fn detached(&mut self, host: &mut dyn RunHost, message: &str) -> Result<(), Refusal> {
+        if self.finalized {
+            return Ok(());
+        }
+        let mut moved = false;
+        let execution = &self.execution;
+        host.commit(&mut |state, _| {
+            moved = execution.moved(state)?;
+            Ok(Vec::new())
+        })?;
+        if !moved {
+            return self.stream_failed(host, message);
+        }
+        self.terminal = Some(json!({
+            "type": "turn.terminal",
+            "status": "interrupted",
+            "providerTurnId": self.routing.root_provider_turn,
+            "threadDisposition": "reusable",
+        }));
+        self.finalize(host)
     }
 
     /// The provider did not take the turn.

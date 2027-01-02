@@ -29,6 +29,34 @@ fn live(session: &Value) -> bool {
     !matches!(text(session, "status"), "stopped" | "error")
 }
 
+/// The thread lets go of `session`, and the effect ends it.
+pub(crate) fn detach(
+    env: &mut Env<'_>,
+    emit: &mut Emitter,
+    thread_id: &str,
+    session: &Value,
+    reason: &str,
+    now: &str,
+) {
+    let session_id = text(session, "id");
+    emit.event(
+        env,
+        "provider-session.detached",
+        thread_id,
+        Meta::provider(text(session, "providerInstanceId")).driver(text(session, "driver")),
+        json!({ "providerSessionId": session_id, "detachedAt": now, "reason": reason }),
+    );
+    emit.effect(
+        thread_id,
+        session_id,
+        json!({
+            "type": "provider-session.detach",
+            "providerSessionId": session_id,
+            "detail": reason,
+        }),
+    );
+}
+
 /// `ProviderSwitchService.plan` for the thread's move to `target`.
 pub(crate) fn plan(
     state: &dyn State,
@@ -204,23 +232,13 @@ pub(crate) fn select(
         updated,
     );
     for session in detached {
-        let session_id = text(session, "id");
-        let reason = "Provider or model selection changed.";
-        emit.event(
+        detach(
             env,
-            "provider-session.detached",
+            emit,
             thread_id,
-            Meta::provider(text(session, "providerInstanceId")).driver(text(session, "driver")),
-            json!({ "providerSessionId": session_id, "detachedAt": now, "reason": reason }),
-        );
-        emit.effect(
-            thread_id,
-            session_id,
-            json!({
-                "type": "provider-session.detach",
-                "providerSessionId": session_id,
-                "detail": reason,
-            }),
+            session,
+            "Provider or model selection changed.",
+            &now,
         );
     }
     if let Some(provider_thread) = applies {

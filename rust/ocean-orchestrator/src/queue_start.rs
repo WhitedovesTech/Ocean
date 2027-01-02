@@ -4,7 +4,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::{
-    Env, PendingEffect, PendingEvent, Plan, Refusal, State, ids, limits,
+    Emitter, Env, PendingEffect, PendingEvent, Plan, Refusal, State, ids, limits, messages,
     messages::{
         Delivery, checkpoint_cwd, model_switch_since,
         queue_switch::{self, QueuedSwitch},
@@ -13,7 +13,7 @@ use crate::{
     not_supported, pull_wake,
     rules::*,
     state::Table,
-    unavailable_agent,
+    switch, unavailable_agent,
 };
 
 /// Why the queue is being started.
@@ -31,30 +31,39 @@ pub struct QueueStart<'a> {
     pub latest_run_ended: bool,
 }
 
-/// Holds every queued message until the user resumes. Buffered provider wakes
-/// and fresh scheduled runs would be exempt; neither is ported.
+/// Holds the queued messages until the user resumes. A provider's failure,
+/// named by the run that `failed`, leaves two kinds to start: news the provider
+/// already buffered, and the next fresh run of a scheduled task that failed,
+/// since holding it would block every later tick.
 fn hold_queue(
     runs: &[Value],
     messages: &[Value],
+    turn_items: &[Value],
+    failed: Option<&Value>,
     thread_id: &str,
     env: &mut Env<'_>,
 ) -> Result<Plan, Refusal> {
-    let queued: Vec<&Value> = runs
-        .iter()
-        .filter(|run| text(run, "status") == "queued")
-        .collect();
-    if queued.iter().any(|run| {
-        flag(run, "freshContext")
-            || by_id(messages, text(run, "userMessageId"))
-                .is_some_and(is_buffered_provider_notification)
-    }) {
-        return Err(not_supported(
-            "holding a queue with buffered notifications or fresh runs",
-        ));
-    }
+    let failed_task = failed
+        .filter(|run| {
+            latest_root_failure(run, turn_items).is_some_and(|failure| {
+                matches!(text(failure, "class"), "provider_error" | "transport_error")
+            })
+        })
+        .and_then(|run| scheduled_run_task_id(run, turn_items));
+    let starts = |run: &Value| {
+        failed.is_some()
+            && !flag(run, "queueHeld")
+            && by_id(messages, text(run, "userMessageId")).is_some_and(|message| {
+                is_buffered_provider_notification(message)
+                    || (flag(run, "freshContext")
+                        && failed_task.is_some()
+                        && opt_text(message, "scheduledTaskId") == failed_task)
+            })
+    };
     let now = env.now_iso();
-    let events = queued
-        .into_iter()
+    let events = runs
+        .iter()
+        .filter(|run| text(run, "status") == "queued" && !starts(run))
         .map(|run| {
             let mut payload = run.clone();
             payload["queueHeld"] = json!(true);
@@ -195,10 +204,11 @@ fn queued_start(
         || provider_failed
         || limits::provider_disabled(env, text(&thread, "projectId"), &instance_id)
     {
-        return hold_queue(&runs, &messages, thread_id, env);
-    }
-    if set(run, "freshContext") {
-        return Err(not_supported("starting a fresh session"));
+        let failed = latest.filter(|_| {
+            !worktree_missing
+                && !limits::provider_disabled(env, text(&thread, "projectId"), &instance_id)
+        });
+        return hold_queue(&runs, &messages, &turn_items, failed, thread_id, env);
     }
     if text(&thread, "historyOrigin") == "v1_import"
         && !runs.iter().any(|run| text(run, "status") == "completed")
@@ -206,13 +216,6 @@ fn queued_start(
         return Err(not_supported(
             "starting an imported thread's queued message",
         ));
-    }
-    if state
-        .rows(thread_id, Table::ContextTransfers)?
-        .iter()
-        .any(|transfer| text(transfer, "status") == "pending")
-    {
-        return Err(not_supported("a fork or merge-back still being applied"));
     }
     let mut run_now = run.clone();
     run_now["modelSelection"] = selection.clone();
@@ -263,18 +266,32 @@ fn queued_start(
 
     // A queued message that follows the conversation moves to its active session.
     let active_thread = by_id(&provider_threads, text(&thread, "activeProviderThreadId"));
-    if runs.iter().any(|r| flag(r, "freshContext")) {
-        return Err(not_supported("starting the queue after a fresh session"));
-    }
-    let switches = active_thread.is_some_and(|p| text(p, "providerInstanceId") != instance_id)
-        || text(stored_thread, "providerInstanceId") != instance_id
-        || runs.iter().any(|other| {
-            text(other, "status") != "queued" && text(other, "providerInstanceId") != instance_id
-        });
+    // A fresh session resumes and hands over nothing. A run queued before one
+    // started belongs to the conversation that run left behind.
+    let fresh = flag(run, "freshContext");
+    let boundary = context_boundary_ordinal(&runs, &turn_items);
+    let switches = !fresh
+        && (active_thread.is_some_and(|p| text(p, "providerInstanceId") != instance_id)
+            || text(stored_thread, "providerInstanceId") != instance_id
+            || runs.iter().any(|other| {
+                text(other, "status") != "queued"
+                    && text(other, "providerInstanceId") != instance_id
+            }));
+    let follows_latest = !fresh
+        && (follows_current || messages::provider_predates_boundary(stored_thread, boundary));
     let target = match active_thread {
-        Some(active) if follows_current => active,
+        Some(active)
+            if follows_latest && !messages::provider_predates_boundary(active, boundary) =>
+        {
+            active
+        }
         _ => stored_thread,
     };
+    // The row reserved for this run may have been taken by another since.
+    let taken = fresh
+        && (text(target, "providerInstanceId") != instance_id
+            || set(target, "firstRunOrdinal")
+            || set(target, "nativeThreadRef"));
 
     let info = env
         .providers
@@ -290,6 +307,38 @@ fn queued_start(
     };
     // The thread may have moved between worktree and checkout while this waited.
     let reusable_scope = stored_scope.filter(|scope| text(scope, "cwd") == cwd);
+    let mut target = target.clone();
+    if taken {
+        target = json!({
+            "id": ids::provider_thread(&info.driver, &format!("pending:{run_id}:fresh")),
+            "driver": info.driver,
+            "providerInstanceId": instance_id,
+            "providerSessionId": null,
+            "appThreadId": thread_id,
+            "ownerNodeId": null,
+            "nativeThreadRef": null,
+            "nativeConversationHeadRef": null,
+            "status": "not_loaded",
+            "firstRunOrdinal": null,
+            "lastRunOrdinal": null,
+            "handoffIds": [],
+            "forkedFrom": null,
+            "createdAt": now,
+            "updatedAt": now,
+        });
+    }
+    let target = &target;
+    let released = if fresh {
+        messages::released_by_fresh_start(
+            state,
+            env,
+            thread_id,
+            active_thread,
+            set(message, "scheduledTaskId"),
+        )?
+    } else {
+        Vec::new()
+    };
     let target_id = text(target, "id").to_string();
     let scope = match reusable_scope {
         Some(scope) => scope.clone(),
@@ -307,28 +356,6 @@ fn queued_start(
             "createdAt": now,
         }),
     };
-    let session_id = match opt_text(target, "providerSessionId") {
-        Some(id) => id.to_string(),
-        None if info
-            .capabilities
-            .get("sessions")
-            .is_some_and(|s| flag(s, "supportsMultipleProviderThreadsPerSession")) =>
-        {
-            ids::shared_provider_session(&instance_id)
-        }
-        None => ids::thread_provider_session(&instance_id, thread_id, &env.ids.uuid_v4()),
-    };
-    let mut provider_thread = target.clone();
-    provider_thread["providerSessionId"] = json!(session_id);
-    if text(target, "status") != "error" {
-        provider_thread["status"] = json!("not_loaded");
-    }
-    if !set(target, "firstRunOrdinal") {
-        provider_thread["firstRunOrdinal"] = json!(ordinal);
-    }
-    provider_thread["lastRunOrdinal"] = json!(ordinal);
-    provider_thread["updatedAt"] = json!(now);
-
     // A queued send after an interrupted turn, or one released from a hold, was
     // asked for by name.
     let delivery = match ended_run_id {
@@ -360,6 +387,28 @@ fn queued_start(
             },
         );
     }
+    let session_id = match opt_text(target, "providerSessionId") {
+        Some(id) => id.to_string(),
+        None if info
+            .capabilities
+            .get("sessions")
+            .is_some_and(|s| flag(s, "supportsMultipleProviderThreadsPerSession")) =>
+        {
+            ids::shared_provider_session(&instance_id)
+        }
+        None => ids::thread_provider_session(&instance_id, thread_id, &env.ids.uuid_v4()),
+    };
+    let mut provider_thread = target.clone();
+    provider_thread["providerSessionId"] = json!(session_id);
+    if text(target, "status") != "error" {
+        provider_thread["status"] = json!("not_loaded");
+    }
+    if !set(target, "firstRunOrdinal") {
+        provider_thread["firstRunOrdinal"] = json!(ordinal);
+    }
+    provider_thread["lastRunOrdinal"] = json!(ordinal);
+    provider_thread["updatedAt"] = json!(now);
+
     let subagents = state.rows(thread_id, Table::Subagents)?;
     let mut starting = run_now.clone();
     starting["providerThreadId"] = json!(target_id);
@@ -406,6 +455,7 @@ fn queued_start(
                 "senderThreadId",
                 "linkedSender",
                 "idleCompaction",
+                "freshContext",
             ]
             .iter()
             .filter_map(|key| {
@@ -420,13 +470,16 @@ fn queued_start(
             item
         }
     };
+    if fresh {
+        item["freshContext"] = json!(true);
+    }
     item["providerThreadId"] = json!(target_id);
     item["inputIntent"] = json!("queued_turn");
     item["status"] = json!("completed");
     item["startedAt"] = json!(now);
     item["completedAt"] = json!(now);
     item["updatedAt"] = json!(now);
-    if let Some(switch) = model_switch_since(&runs, &turn_items, &selection, None) {
+    if !fresh && let Some(switch) = model_switch_since(&runs, &turn_items, &selection, None) {
         item["modelSwitch"] = switch;
     }
 
@@ -492,6 +545,21 @@ fn queued_start(
             new_attempt,
         );
     }
+    // A restart can return this run to the queue after its earlier start was
+    // cancelled, so the effect id is unique.
+    let command_id = format!("command:system:start-queued:{run_id}");
+    let mut detaching = Emitter::new(&command_id);
+    for session in &released {
+        switch::detach(
+            env,
+            &mut detaching,
+            thread_id,
+            session,
+            "Started a fresh session.",
+            &now,
+        );
+    }
+    let detaching = detaching.finish();
     event(env, "provider-thread.updated", None, None, provider_thread);
     event(
         env,
@@ -508,9 +576,8 @@ fn queued_start(
         starting,
     );
 
-    // A restart can return this run to the queue after its earlier start was
-    // cancelled, so the effect id is unique.
-    let command_id = format!("command:system:start-queued:{run_id}");
+    plan.events.extend(detaching.events);
+    plan.effects.extend(detaching.effects);
     plan.effects.push(PendingEffect {
         effect_id: format!("effect:{command_id}:provider-turn.start:{run_id}:event:{effect_nonce}"),
         command_id,
