@@ -1227,10 +1227,12 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
     }
     const snapshotted = older.filter((entry) => held.has(entry));
     if (snapshotted.length === 0) return [];
-    // `hash-object` applies the path's line-ending rules and filters, as capture did.
+    // `hash-object` applies the path's line-ending rules and filters, as capture did. It reads
+    // `--stdin-paths` from the repository's root, whatever folder it runs in.
+    const prefix = (yield* git(["rev-parse", "--show-prefix"])).stdout.replace(/\r?\n$/, "");
     const hashed = yield* git(
       ["hash-object", "--stdin-paths"],
-      snapshotted.map((entry) => `${entry}\n`).join(""),
+      snapshotted.map((entry) => `${prefix}${entry}\n`).join(""),
     );
     const oids = hashed.stdout.split("\n");
     return snapshotted.filter((entry, index) => held.get(entry) === oids[index]);

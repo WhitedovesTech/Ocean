@@ -65,6 +65,7 @@ mod machine;
 mod managed_folders;
 pub mod mcp;
 mod mcp_apps;
+mod tool_output;
 mod mcp_gateway;
 mod mcp_oauth;
 pub mod message_search;

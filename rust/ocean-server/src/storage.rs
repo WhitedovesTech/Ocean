@@ -1298,7 +1298,7 @@ impl Store {
              WHERE thread_id = ?1 ORDER BY started_at ASC, subagent_id ASC",
             thread_id,
         )?;
-        let provider_sessions = self.read_payload_list(
+        let provider_sessions = self.read_provider_sessions(
             "SELECT ps.payload_json FROM orchestration_v2_projection_provider_sessions ps
              INNER JOIN orchestration_v2_projection_provider_session_bindings b
                ON b.provider_session_id = ps.provider_session_id
@@ -2125,7 +2125,7 @@ impl Store {
              WHERE thread_id = ?1 ORDER BY started_at ASC, subagent_id ASC",
             thread_id,
         )?;
-        let provider_sessions = self.read_payload_list(
+        let provider_sessions = self.read_provider_sessions(
             "SELECT ps.payload_json FROM orchestration_v2_projection_provider_sessions ps
              INNER JOIN orchestration_v2_projection_provider_session_bindings b
                ON b.provider_session_id = ps.provider_session_id
@@ -2242,6 +2242,18 @@ impl Store {
             .query_map(params![thread_id], |row| row.get(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         self.read_thread_shells_in_location(Some(&ids), false, ThreadLocation::Any)
+    }
+
+    /// A client rejects the whole thread over a session without these fields,
+    /// which ACP sessions stored before they were written lack.
+    fn read_provider_sessions(&self, sql: &str, thread_id: &str) -> rusqlite::Result<Vec<Value>> {
+        let mut sessions = self.read_payload_list(sql, thread_id)?;
+        for session in sessions.iter_mut().filter_map(Value::as_object_mut) {
+            for field in ["model", "lastError"] {
+                session.entry(field).or_insert(Value::Null);
+            }
+        }
+        Ok(sessions)
     }
 
     fn read_payload_list(&self, sql: &str, thread_id: &str) -> rusqlite::Result<Vec<Value>> {

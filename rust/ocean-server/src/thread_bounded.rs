@@ -8,6 +8,7 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use ocean_orchestrator::thread_calls::latest_unheld_run;
 use regex_lite::Regex;
 use serde_json::{Value, json};
 
@@ -802,6 +803,36 @@ pub fn drop_rewound_runs(projection: &mut Value) {
             turn["runAttemptId"]
                 .as_str()
                 .is_none_or(|id| !attempts.contains(id))
+        });
+    }
+}
+
+/// Leaves the runs Node's history window loads: those under way, those a turn
+/// item shows, the one the thread presents as latest and the task list's. A
+/// queued run emptied by a steer is none of these.
+pub fn retain_shown_runs(projection: &mut Value) {
+    let mut shown: HashSet<String> = projection["turnItems"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item["runId"].as_str().map(str::to_string))
+        .collect();
+    let runs = projection["runs"].as_array();
+    if let Some(latest) = runs.and_then(|runs| latest_unheld_run(runs)) {
+        shown.extend(latest["id"].as_str().map(str::to_string));
+    }
+    let listed = projection["plans"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|plan| plan["kind"] == "todo_list" && plan["status"] != "superseded");
+    shown.extend(listed.filter_map(|plan| plan["runId"].as_str().map(str::to_string)));
+    if let Some(runs) = projection["runs"].as_array_mut() {
+        runs.retain(|run| {
+            matches!(
+                run["status"].as_str(),
+                Some("queued" | "preparing" | "starting" | "running" | "waiting")
+            ) || run["id"].as_str().is_some_and(|id| shown.contains(id))
         });
     }
 }

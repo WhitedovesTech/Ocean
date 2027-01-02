@@ -171,11 +171,23 @@ fn untouched(cwd: &Path, oid: &str, entries: Vec<String>) -> Result<Vec<String>,
     if snapshotted.is_empty() {
         return Ok(Vec::new());
     }
+    // `hash-object` applies the path's line-ending rules and filters, as
+    // capture did. It reads `--stdin-paths` from the repository's root,
+    // whatever folder it runs in.
+    let prefix = run_git_large(
+        "checkpoint folder",
+        cwd,
+        &["rev-parse", "--show-prefix"],
+        &[],
+        false,
+    )?
+    .stdout_lossy()
+    .trim_end_matches(['\r', '\n'])
+    .to_string();
     let stdin: String = snapshotted
         .iter()
-        .map(|entry| format!("{entry}\n"))
+        .map(|entry| format!("{prefix}{entry}\n"))
         .collect();
-    // `hash-object` applies the path's line-ending rules and filters, as capture did.
     let hashed = run_process_git(
         cwd,
         &["-c", "core.safecrlf=false", "hash-object", "--stdin-paths"],
