@@ -1276,6 +1276,34 @@ it.effect(
     ).pipe(Effect.provide(layer)),
 );
 
+it.effect("keeps a steady viewer's frames full size while the page moves", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { browser, tabId } = yield* ready;
+      const viewer = yield* browser.attachViewer({ ...viewerInput(tabId, false), steady: true });
+      const session = contexts[0]!.sessions.at(-1)!;
+      yield* Stream.fromQueue(viewer.output).pipe(
+        Stream.filter((item) => item._tag === "frame"),
+        Stream.runHead,
+      );
+      session.send.mockClear();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
+      for (const sessionId of [1, 2, 3, 4, 5, 6]) {
+        session.emit("Page.screencastFrame", {
+          data: Buffer.from(`anim-${sessionId}`).toString("base64"),
+          sessionId,
+          metadata: {},
+        });
+        yield* Effect.promise(() => vi.advanceTimersByTimeAsync(33));
+      }
+      expect(session.send.mock.calls.some(([method]) => method === "Page.startScreencast")).toBe(
+        false,
+      );
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
 it.effect("pushes a crisp still when motion exits on slowdown and the page goes idle", () =>
   Effect.scoped(
     Effect.gen(function* () {

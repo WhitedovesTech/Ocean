@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/global-timers, effecttsgo/global-fetch -- This browser and WebView transport runs without an Effect runtime.
+import { isLocalLoopbackHost } from "@ocean/shared/hostClassification";
 import { type DeviceHubAccess, withDeviceHubQuery } from "../device/hubAccess.ts";
 import {
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
@@ -276,6 +277,11 @@ export function createPreviewStreamClient(
     });
     if (target.interactive === false) query.set("interactive", "false");
     if (paused) query.set("paused", "true");
+    // The frames stay on this machine, so nothing is gained by shrinking them while the page moves.
+    if (isLocalLoopbackHost(new URL(target.access.wsBase).hostname)) {
+      query.set("steady", "true");
+      query.set("quality", "90");
+    }
     return withDeviceHubQuery(`${target.access.wsBase}/ws?${query.toString()}`, target.access);
   };
   let stopped = false;

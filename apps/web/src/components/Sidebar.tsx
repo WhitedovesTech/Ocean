@@ -213,6 +213,7 @@ import {
   buildBulkTitleRegenerationContextMenuItem,
   buildBulkUnpinContextMenuItem,
   deleteSelectedThreadEntries,
+  deleteSettledShelf,
   isSidebarNestedLinkClick,
   isTrailingDoubleClick,
   orderItemsByPreferredIds,
@@ -421,9 +422,6 @@ const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
 const SETTLED_SHELF_EXPANDED_KEY = "ocean:sidebar:settled-expanded";
-/** How long deleting all settled threads waits for the next older page. */
-const SETTLED_DELETE_IDLE_MS = 250;
-const SETTLED_DELETE_IDLE_CHECKS = 40;
 const SNOOZED_SHELF_EXPANDED_KEY = "ocean:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "ocean:sidebar:working-expanded";
 
@@ -2074,42 +2072,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (confirmed._tag === "Failure" || !confirmed.value) return;
     setIsDeletingSettled(true);
     showAllSettled();
-    const tried = new Set<string>();
-    let firstFailure: Awaited<ReturnType<typeof deleteSelectedThreadEntries>>["firstFailure"] =
-      null;
-    let failedCount = 0;
-    let idleChecks = 0;
-    // Older settled threads arrive in pages, so go on until none is left to read.
-    while (idleChecks < SETTLED_DELETE_IDLE_CHECKS) {
-      const shelf = settledShelfRef.current;
-      const entries = shelf.threads.flatMap((thread) => {
-        const threadKey = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-        return tried.has(threadKey) ? [] : [{ threadKey, thread }];
-      });
-      if (entries.length === 0) {
-        if (shelf.count <= failedCount || shelf.failed) break;
-        idleChecks += 1;
-        await new Promise((resolve) => setTimeout(resolve, SETTLED_DELETE_IDLE_MS));
-        continue;
-      }
-      idleChecks = 0;
-      for (const { threadKey } of entries) tried.add(threadKey);
-      if (
-        !checkThreadOperations(
-          entries.map(({ thread }) => thread),
-          undefined,
-          messages,
-        )
-      )
-        break;
-      const result = await deleteSelectedThreadEntries({
-        entries,
-        delete: ({ thread }, deletedThreadKeys) =>
-          deleteThread(scopeThreadRef(thread.environmentId, thread.id), { deletedThreadKeys }),
-      });
-      failedCount += entries.length - result.deletedThreadKeys.size;
-      firstFailure ??= result.firstFailure;
-    }
+    const firstFailure = await deleteSettledShelf({
+      read: () => settledShelfRef.current,
+      allowed: (threads) => checkThreadOperations(threads, undefined, messages),
+      delete: deleteThread,
+    });
     setIsDeletingSettled(false);
     if (firstFailure !== null) {
       toastManager.add(
