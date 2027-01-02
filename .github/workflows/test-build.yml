@@ -71,9 +71,7 @@ jobs:
         shell: pwsh
         run: |
           $failed = @()
-          # The other application is the one named by the licence notice Ocean ships.
-          $decoys = ("." + ((Get-ChildItem third-party-licenses/*-code.txt).BaseName -replace "-code$")), ".ocean"
-          foreach ($decoy in $decoys + $decoys) {
+          foreach ($decoy in ".t3", ".ocean", ".t3", ".ocean") {
             $log = "$env:RUNNER_TEMP\prove$decoy.log"
             node scripts/rust-compare/prove-desktop-app.ts --work-dir "$env:RUNNER_TEMP\prove$decoy" --app "$env:APP_EXE" --decoy $decoy --helpers 2>&1 | Tee-Object -FilePath $log -Append
             if ($LASTEXITCODE -ne 0) { $failed += $decoy }
@@ -86,13 +84,12 @@ jobs:
         run: |
           $report = "$env:RUNNER_TEMP\report"
           New-Item -ItemType Directory -Force -Path $report | Out-Null
-          $decoys = ("." + ((Get-ChildItem third-party-licenses/*-code.txt).BaseName -replace "-code$")), ".ocean"
           $lines = @("# Test build", "", "Source commit: $env:GITHUB_SHA", "Run: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID", "")
           $resources = Join-Path (Split-Path $env:APP_EXE) "resources"
           $lines += "## Beside Ocean.exe (resources)"
           $lines += Get-ChildItem $resources | ForEach-Object { "- $($_.Name)" }
           $lines += Get-ChildItem (Join-Path $resources "rust-server") -ErrorAction SilentlyContinue | ForEach-Object { "- rust-server/$($_.Name) ($($_.Length) bytes)" }
-          foreach ($decoy in $decoys) {
+          foreach ($decoy in ".t3", ".ocean") {
             $lines += @("", "## Proof with decoy $decoy", '```')
             $log = "$env:RUNNER_TEMP\prove$decoy.log"
             if (Test-Path $log) { $lines += Get-Content $log | ForEach-Object { if ($_.Length -gt 700) { $_.Substring(0, 700) } else { $_ } } } else { $lines += "did not run" }

@@ -225,6 +225,8 @@ pub(crate) struct Script<'a> {
     pub worktree: &'a str,
     /// A settle script's own terminal; a setup script reuses the one of its id.
     pub settle_terminal: Option<&'a str>,
+    /// Whether someone waits for its end, which the shell must then report.
+    pub observed: bool,
     /// Asked as the command is typed: the shell takes a while to start, and
     /// who may run the project's code can change meanwhile.
     pub may_type: &'a dyn Fn() -> bool,
@@ -282,13 +284,17 @@ pub(crate) fn start(
     let shell = shell_of(&program);
     let token = ocean_providers::live::random_uuid().replace('-', "");
     let sentinel = format!("{SENTINEL}_{token}:");
-    if shell == Shell::Cmd {
+    if shell == Shell::Cmd && script.observed {
         manager.close_idle(thread_id, &terminal_id, pid);
         return Err(format!(
             "Setup scripts cannot run in {program}: it cannot report when they end."
         ));
     }
-    let command = wrap(script.command, shell, &sentinel);
+    let command = if script.observed {
+        wrap(script.command, shell, &sentinel)
+    } else {
+        script.command.replace("\r\n", "\r").replace('\n', "\r")
+    };
     let mut running = Running {
         terminal_id: terminal_id.clone(),
         subscription,
@@ -498,6 +504,7 @@ mod tests {
                     project_root: &root,
                     worktree: &root,
                     settle_terminal: None,
+                    observed: true,
                     may_type: &|| permitted,
                 },
             )

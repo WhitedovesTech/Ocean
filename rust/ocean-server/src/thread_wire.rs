@@ -296,13 +296,32 @@ pub(crate) fn omit_command_output(item: &mut Value) {
     if obj.get("type").and_then(Value::as_str) == Some("subagent") {
         obj.entry("progress").or_insert(Value::Null);
     }
-    if obj.get("type").and_then(Value::as_str) == Some("command_execution")
-        && let Some(output) = obj.get("output")
-    {
-        let non_empty = output.as_str().is_some_and(|s| !s.is_empty());
-        if non_empty {
-            obj.remove("output");
+    if obj.get("type").and_then(Value::as_str) == Some("command_execution") {
+        let failed = crate::tool_output::command_failed(&Value::Object(obj.clone()));
+        if failed {
+            obj.insert("outputIndicatesFailure".to_string(), json!(true));
+        }
+        let output = obj.remove("output");
+        if output
+            .as_ref()
+            .and_then(Value::as_str)
+            .is_some_and(|text| !text.trim().is_empty())
+        {
             obj.insert("outputOmitted".to_string(), json!(true));
+        }
+    }
+    if obj.get("type").and_then(Value::as_str) == Some("dynamic_tool") {
+        if let Some(input) = obj.get("input").and_then(crate::tool_output::summarize) {
+            obj.insert("input".to_string(), input);
+        }
+        if let Some(output) = obj.remove("output") {
+            let name = obj.get("toolName").and_then(Value::as_str);
+            if let Some(compact) = crate::tool_output::compact(&output, name) {
+                obj.insert("output".to_string(), compact);
+            }
+            if crate::tool_output::has_value(&output) {
+                obj.insert("outputOmitted".to_string(), json!(true));
+            }
         }
     }
 }
