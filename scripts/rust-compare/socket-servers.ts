@@ -13,6 +13,7 @@ import {
   guardEnvironment,
   runInTestHome,
 } from "./fake-agents.ts";
+import { checkChunk, checkExit, watchServer } from "./schema-check.ts";
 
 export type Kind = "node" | "rust";
 export type Json = Record<string, unknown>;
@@ -54,6 +55,7 @@ export function openWorkspace(name: string) {
   };
 
   interface Server {
+    readonly kind: Kind;
     readonly port: number;
     readonly cookie: string;
     /** Everything the server has printed. */
@@ -168,7 +170,9 @@ export function openWorkspace(name: string) {
         await sleep(100);
       }
     }
+    watchServer(kind, port);
     return {
+      kind,
       port,
       cookie,
       output: () => output,
@@ -205,22 +209,34 @@ export function openWorkspace(name: string) {
   }
 
   /** One socket with every message it received, per request. */
-  async function connect(server: Server, cookie = server.cookie, query = "") {
+  async function connect(
+    // A server another script started, such as the desktop app's, is the Rust one.
+    server: Omit<Server, "kind"> & { readonly kind?: Kind },
+    cookie = server.cookie,
+    query = "",
+  ) {
+    const kind = server.kind ?? "rust";
     const socket = new WebSocket(
       `ws://127.0.0.1:${server.port}/ws?orchestrationProtocol=2&ackWindow=4${query}`,
       { headers: { Cookie: cookie } } as never,
     );
     const inbox = new Map<number, Json[]>();
+    const tags = new Map<number, string>();
     socket.addEventListener("message", (event) => {
       const message = JSON.parse(String(event.data)) as Json;
       const id = message.requestId as number | undefined;
       if (id === undefined) return;
       let queue = inbox.get(id);
       if (!queue) inbox.set(id, (queue = []));
+      const tag = tags.get(id) ?? "";
       if (message._tag === "Chunk") {
-        for (const value of message.values as Json[]) queue.push(value);
+        for (const value of message.values as Json[]) {
+          checkChunk(kind, tag, value);
+          queue.push(value);
+        }
         socket.send(JSON.stringify({ _tag: "Ack", requestId: id }));
       } else {
+        checkExit(kind, tag, message.exit);
         queue.push({ exit: message.exit });
       }
     });
@@ -231,6 +247,7 @@ export function openWorkspace(name: string) {
     let nextId = 0;
     const send = (tag: string, payload: Json) => {
       const id = ++nextId;
+      tags.set(id, tag);
       socket.send(JSON.stringify({ _tag: "Request", id, tag, payload, headers: [] }));
       return id;
     };

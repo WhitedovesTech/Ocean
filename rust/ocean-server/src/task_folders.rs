@@ -100,6 +100,10 @@ pub(crate) struct CreatedTaskFolder {
     pub branch: String,
     pub existing_branch_in: HashSet<PathBuf>,
     pub skipped_details: Vec<String>,
+    /// The project's own layout command made the checkouts.
+    pub laid_out: bool,
+    /// A repository's worktree starts from a commit just fetched from its remote.
+    pub repositories_from_origin: bool,
 }
 
 fn common_ancestor(left: &Path, right: &Path) -> Option<PathBuf> {
@@ -1073,6 +1077,30 @@ pub(crate) fn remove_for_rollback(
     true
 }
 
+/// Removes the task folder `root` just made, with its branch `branch`.
+pub(crate) fn remove_created(
+    state: &AppState,
+    root: &str,
+    branch: &str,
+    permission: &dyn Fn() -> ProjectCommandsPermission,
+) {
+    let Some(db_path) = state.db_path.as_deref() else {
+        return;
+    };
+    let Ok(Some(found)) = task_folder_store::find_containing(db_path, root) else {
+        return;
+    };
+    let _guard = crate::worktree_lease::hold_blocking(&found.project_path);
+    let teardown = Teardown {
+        permission,
+        check_unused: &|| Ok(()),
+    };
+    let kept = remove_folder_locked(state, &found, true, true, Some(branch), None, &teardown);
+    if !kept.is_empty() {
+        eprintln!("failed to remove task folder {root}: kept {}", listed(&kept));
+    }
+}
+
 /// Removes the task folder holding `target`, if `target` is that folder or its
 /// project folder, as `TaskFolders.removeWorktree` does. `None` for any other
 /// path. `check` refuses a folder something still uses, given every checkout.
@@ -1381,6 +1409,8 @@ pub(crate) fn create(
                 branch: branch.clone(),
                 existing_branch_in: had_branch.clone(),
                 skipped_details: Vec::new(),
+                laid_out: true,
+                repositories_from_origin: false,
             });
         }
 
@@ -1418,6 +1448,7 @@ pub(crate) fn create(
         ordered.sort_by_key(|repo| depth_of(&repo.path));
         let mut skipped: Vec<PathBuf> = Vec::new();
         let mut first_optional_err: Option<String> = None;
+        let mut repositories_from_origin = false;
         for repo in &ordered {
             if skipped
                 .iter()
@@ -1454,6 +1485,7 @@ pub(crate) fn create(
                         None,
                     );
                     branch_made_in.insert(repo.path.clone());
+                    repositories_from_origin |= res.is_ok() && start.from_origin;
                     res.map(|_| ()).map_err(|error| error.detail)
                 }
             })();
@@ -1511,6 +1543,8 @@ pub(crate) fn create(
             branch: branch.clone(),
             existing_branch_in: had_branch.clone(),
             skipped_details,
+            laid_out: false,
+            repositories_from_origin,
         })
     })();
 
@@ -1735,6 +1769,7 @@ fn mapped(task_folder: &TaskFolder, source: &Path) -> PathBuf {
 struct WorktreeStart {
     ref_name: String,
     base_ref_name: String,
+    from_origin: bool,
 }
 
 fn repository_start(
@@ -1764,6 +1799,7 @@ fn repository_start(
                 return Some(WorktreeStart {
                     ref_name: commit_sha,
                     base_ref_name: format!("refs/remotes/{remote_ref_name}"),
+                    from_origin: true,
                 });
             }
         }
@@ -1775,6 +1811,7 @@ fn repository_start(
         Some(WorktreeStart {
             base_ref_name: ref_name.clone(),
             ref_name,
+            from_origin: false,
         })
     };
     let wanted = base_branch.map(|branch| {
@@ -1794,6 +1831,7 @@ fn repository_start(
     start_at(default_branch.as_deref()).unwrap_or_else(|| WorktreeStart {
         ref_name: "HEAD".to_string(),
         base_ref_name: "HEAD".to_string(),
+        from_origin: false,
     })
 }
 

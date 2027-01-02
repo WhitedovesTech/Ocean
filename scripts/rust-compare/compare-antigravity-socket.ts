@@ -243,7 +243,13 @@ async function see(kind: Kind) {
           status: turn.status,
           usage: turn.turnTokenUsage ?? null,
         })),
-        sessions: thread.providerSessions.map((session) => strip(session.capabilities)),
+        sessions: thread.providerSessions.map((session) => ({
+          capabilities: strip(session.capabilities),
+          status: session.status,
+          // Left out, either makes the client reject the whole thread.
+          model: session.model,
+          lastError: session.lastError,
+        })),
       };
     };
     /** One chat's steps, each shown apart so a difference is readable. */
@@ -331,6 +337,13 @@ async function see(kind: Kind) {
         await upload("file", "data.bin", "application/octet-stream", Buffer.from([0, 1, 2])),
       ]);
       await ended("files", 1);
+    });
+
+    await scenario("a read agy marks failed", "repair", async () => {
+      NodeFS.writeFileSync(NodePath.join(project, "read-me.txt"), "a line\n");
+      await create("repair");
+      await send("repair", "[repair] look");
+      await ended("repair", 1);
     });
 
     for (const [name, decision] of [
@@ -644,6 +657,27 @@ async function see(kind: Kind) {
       );
       note(`${instance}: tools of the offered server`, await tools(offered));
     }
+
+    await scenario("a queued message promoted into the turn", "promoted", async () => {
+      await create("promoted");
+      await send("promoted", "[steer] start");
+      await waitFor("the command", async () =>
+        (await projection("promoted")).turnItems.some((item) => item.type === "command_execution"),
+      );
+      const running = (await projection("promoted")).runs[0]!.id;
+      await send("promoted", "and then this", [], {
+        dispatchMode: { type: "queue_after_active" },
+      });
+      const queued = (await projection("promoted")).runs.find((run) => run.status === "queued")!;
+      await dispatch({
+        type: "queued-message.promote-to-steer",
+        commandId: next("promote"),
+        threadId: "promoted",
+        queuedRunId: queued.id,
+        targetRunId: running,
+      });
+      await ended("promoted", 1);
+    });
 
     await scenario("a server restart in mid-turn", "restart", async () => {
       await create("restart");
