@@ -77,16 +77,11 @@ fn github_url(url: &str) -> Result<(String, Option<i64>), Refusal> {
 
 /// The key of the single link older threads stored.
 fn legacy_key(linked: &Value) -> Result<Key, Refusal> {
-    let (repository, number) = github_url(text(linked, "url"))?;
-    if repository != text(linked, "repository").trim().to_lowercase()
-        || number != Some(int(linked, "number"))
-    {
-        return Err(not_supported(
-            "a linked pull request its address does not name",
-        ));
-    }
+    // As Node, only the host comes from the address: old records may name
+    // another pull request there.
+    github_url(text(linked, "url"))?;
     Ok(Key {
-        repository,
+        repository: text(linked, "repository").trim().to_lowercase(),
         number: int(linked, "number"),
     })
 }

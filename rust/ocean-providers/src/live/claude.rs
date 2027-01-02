@@ -3,7 +3,7 @@
 //! the recording translator, which produces the events.
 
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     future::Future,
     path::{Path, PathBuf},
     sync::{
@@ -23,7 +23,7 @@ use tokio::{
 use super::oauth;
 use super::{
     Activity, ClaudeCatalog, CompiledModel, Direction, Hooks, LiveError, LiveFuture, LiveSession,
-    ProviderConfig, SessionEvent, attachments, claude_chrome, claude_history,
+    McpApps, ProviderConfig, SessionEvent, attachments, claude_chrome, claude_history,
     claude_launch::{self, QueryPolicy},
     claude_memory,
     claude_settings::Snapshot,
@@ -43,6 +43,8 @@ use crate::{
     host::{HostScript, HostSession, HostSteer, turn_from},
     ids, mcp_elicitation,
 };
+
+mod mcp_apps;
 
 /// Claude Code's own resume prompt. An empty one leaves the request ending on
 /// the cut reply, which models without prefill reject.
@@ -244,6 +246,10 @@ struct State {
     subagents: HashMap<String, Subagent>,
     /// The input of the latest turn, which a suggestion follows.
     last_turn: Value,
+    /// What the running process says it can do.
+    capabilities: HashSet<String>,
+    /// Frames waiting behind a result whose MCP app is being read.
+    held: Option<VecDeque<Value>>,
 }
 
 struct Inner {
@@ -1517,7 +1523,26 @@ impl Inner {
         .await;
     }
 
+    async fn process(self: &Arc<Self>, program: &Arc<Program>, message: Value) {
+        let ended = (message["subtype"] == "task_notification")
+            .then(|| message["task_id"].as_str().map(String::from))
+            .flatten();
+        if message["type"] == "prompt_suggestion" {
+            self.suggest(message["suggestion"].as_str().unwrap_or_default())
+                .await;
+            return;
+        }
+        self.received(program, message).await;
+        if let Some(task) = ended {
+            if let Some(agent) = self.lock().subagents.get_mut(&task) {
+                agent.confirmed = true;
+            }
+            self.outcomes.notify_waiters();
+        }
+    }
+
     async fn read(self: Arc<Self>, program: Arc<Program>, mut lines: Lines) {
+        let mut releasing = None;
         loop {
             // Unreadable output ends the process like any exit.
             let Ok(Some(line)) = lines.next().await else {
@@ -1529,21 +1554,17 @@ impl Inner {
             };
             self.activity.touch();
             self.hooks.observe(Direction::Received, &message);
-            let ended = (message["subtype"] == "task_notification")
-                .then(|| message["task_id"].as_str().map(String::from))
-                .flatten();
-            if message["type"] == "prompt_suggestion" {
-                self.suggest(message["suggestion"].as_str().unwrap_or_default())
-                    .await;
-                continue;
+            if !self.hold(&program, &message, &mut releasing) {
+                self.process(&program, message).await;
             }
-            self.received(&program, message).await;
-            if let Some(task) = ended {
-                if let Some(agent) = self.lock().subagents.get_mut(&task) {
-                    agent.confirmed = true;
-                }
-                self.outcomes.notify_waiters();
+        }
+        // Held frames go before the exit is reported; a read of theirs still
+        // waiting has no answer to come.
+        if let Some(releasing) = releasing {
+            for (_, answer) in std::mem::take(&mut self.lock().pending_control) {
+                let _ = answer.send(Err(LiveError::Ended("the Claude process ended".into())));
             }
+            let _ = releasing.await;
         }
         program.stop(STOP_GRACE).await;
         let code = program.exit_code().await;
@@ -1558,6 +1579,7 @@ impl Inner {
                     live.stream_ended = true;
                 }
                 state.live = None;
+                state.capabilities.clear();
             }
             (std::mem::take(&mut state.pending_control), mine)
         };
@@ -2099,7 +2121,8 @@ impl Inner {
             Arc::default()
         };
         let room = self.lock().translator.attachment_room();
-        let (content, cost) = if input["resume"] == true {
+        let resumes = input["resume"] == true;
+        let (mut content, mut cost) = if resumes {
             (json!([{ "type": "text", "text": RESUME_PROMPT }]), None)
         } else {
             prompt_content(
@@ -2112,6 +2135,20 @@ impl Inner {
             )
             .await?
         };
+        let seen = self
+            .lock()
+            .translator
+            .delivered_notes(&input["providerThread"]);
+        // A restart continuation sends only its own text.
+        let entries = if resumes {
+            &Value::Null
+        } else {
+            &input["appContext"]
+        };
+        let notes = mcp_apps::add_notes(&mut content, false, entries, &seen);
+        if let (Some((_, added)), Some((bytes, _))) = (&notes, cost.as_mut()) {
+            *bytes += added;
+        }
         // Minted where Node mints it: a running turn is named after its prompt.
         let uuid = (self.hooks.uuid)();
         self.ensure_process(input, &native, &model, &policy).await?;
@@ -2125,8 +2162,11 @@ impl Inner {
         if let Some((bytes, pages)) = cost {
             self.lock().translator.reserve(bytes, pages);
         }
-        self.frame_sent(json!({ "type": "prompt.offer", "message": prompt }))
-            .await;
+        let mut offer = json!({ "type": "prompt.offer", "message": prompt });
+        if let Some((digests, _)) = notes {
+            offer["appContext"] = digests;
+        }
+        self.frame_sent(offer).await;
         self.write(&program, &prompt).await
     }
 }
@@ -2189,6 +2229,8 @@ impl ClaudeSession {
                 processes: 0,
                 subagents: HashMap::new(),
                 last_turn: Value::Null,
+                capabilities: HashSet::new(),
+                held: None,
             }),
             outcomes: Notify::new(),
             order: tokio::sync::Mutex::new(()),
@@ -2277,6 +2319,10 @@ impl LiveSession for ClaudeSession {
         })
     }
 
+    fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        Some(self)
+    }
+
     fn start_mcp_sign_in<'a>(&'a self, input: &'a Value) -> LiveFuture<'a, Value> {
         Box::pin(async move { self.inner.start_sign_in(input).await })
     }
@@ -2346,7 +2392,7 @@ impl LiveSession for ClaudeSession {
                 .compile(&input["modelSelection"])
                 .prompt_effort;
             let room = inner.lock().translator.attachment_room();
-            let (content, cost) = prompt_content(
+            let (mut content, mut cost) = prompt_content(
                 &inner.config,
                 &input["message"],
                 effort.as_deref(),
@@ -2355,6 +2401,19 @@ impl LiveSession for ClaudeSession {
                 room,
             )
             .await?;
+            // Claude holds a slash prompt for its own turn; a path is sent literally.
+            let body = text(input, &["message", "text"]).trim();
+            let path_like = body.strip_prefix('/').is_some_and(|rest| {
+                rest.split(char::is_whitespace)
+                    .next()
+                    .is_some_and(|word| word.contains('/'))
+            });
+            // Notes this turn's prompt or an earlier steer carried are not sent again.
+            let seen = inner.lock().translator.offered_notes();
+            let notes = mcp_apps::add_notes(&mut content, path_like, &input["appContext"], &seen);
+            if let (Some((_, added)), Some((bytes, _))) = (&notes, cost.as_mut()) {
+                *bytes += added;
+            }
             if let Some((bytes, pages)) = cost {
                 inner.lock().translator.reserve(bytes, pages);
             }
@@ -2364,13 +2423,6 @@ impl LiveSession for ClaudeSession {
                 "parent_tool_use_id": null,
                 "priority": "next",
                 "uuid": super::random_uuid(),
-            });
-            // Claude holds a slash prompt for its own turn; a path is sent literally.
-            let body = text(input, &["message", "text"]).trim();
-            let path_like = body.strip_prefix('/').is_some_and(|rest| {
-                rest.split(char::is_whitespace)
-                    .next()
-                    .is_some_and(|word| word.contains('/'))
             });
             if path_like {
                 prompt["client_composed"] = json!(true);
@@ -2398,9 +2450,11 @@ impl LiveSession for ClaudeSession {
                 state.direct_steer |= direct;
                 prompt.clone()
             };
-            inner
-                .frame_sent(json!({ "type": "prompt.offer", "message": steer_prompt }))
-                .await;
+            let mut offer = json!({ "type": "prompt.offer", "message": steer_prompt });
+            if let Some((digests, _)) = notes {
+                offer["appContext"] = digests;
+            }
+            inner.frame_sent(offer).await;
             inner.write(&program, &steer_prompt).await?;
             inner.schedule_moves();
             Ok(())
@@ -2600,6 +2654,7 @@ impl LiveSession for ClaudeSession {
                     "providerThread": record, "messages": [], "runtimeRequests": [],
                 }));
             }
+            inner.lock().translator.forget_notes();
             let mut record = stored.clone();
             if let Some(metadata) = record["nativeMetadata"].as_object_mut() {
                 metadata.remove("claudeDeliveredAppContext");

@@ -7,8 +7,8 @@ mod exits;
 pub(crate) use exits::ExitCheck;
 mod goals;
 mod hooks;
-mod questions;
 mod items;
+mod questions;
 mod wake;
 pub(crate) use goals::{GoalAction, goal_from_codex};
 mod failures;
@@ -692,6 +692,14 @@ impl CodexExactEmitter {
         progressed.then(|| params["turnId"].as_str()).flatten()
     }
 
+    /// The app thread a native thread's rows go to.
+    pub(crate) fn app_thread_of(&self, native_thread: &str) -> String {
+        self.subagents
+            .get(native_thread)
+            .map_or(&self.app_thread_id, |child| &child.app_thread_id)
+            .clone()
+    }
+
     pub(crate) fn handle_frame(&mut self, frame: &Value) -> Vec<Value> {
         if self.of_orphan(frame) {
             return Vec::new();
@@ -1309,7 +1317,9 @@ impl CodexExactEmitter {
             }
             "item/tool/requestUserInput" => {
                 let item_id = params.get("itemId").and_then(Value::as_str).unwrap_or("");
-                let questions = params["questions"].as_array().map_or(&[][..], Vec::as_slice);
+                let questions = params["questions"]
+                    .as_array()
+                    .map_or(&[][..], Vec::as_slice);
                 let capability = json!({ "type": "live", "providerSessionId": self.session_id });
                 self.question_card(item_id, item_id, questions, capability)
             }

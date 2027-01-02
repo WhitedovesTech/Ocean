@@ -27,6 +27,8 @@ const send = (frame) =>
 /** A process nobody talks to, such as a capability check, is not recorded. */
 let held = [];
 let replies = 0;
+/** A message that says "hold on" leaves its turn running until the next one. */
+let waiting = false;
 
 /** The transcript Claude Code leaves, without which a conversation cannot be resumed. */
 const remember = (message) => {
@@ -351,6 +353,15 @@ NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
     if (text.includes("weekly")) window("seven_day_opus", "rejected", 4_100_000_000);
     if (text.includes("lifted")) window("five_hour", "allowed", 4_000_000_000);
   }
+  // A turn that is still running when the next message is sent.
+  if (text.includes("take your time")) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4_000);
+  }
+  if (!waiting && text.includes("hold on")) {
+    waiting = true;
+    return;
+  }
+  waiting = false;
   const failed = text.includes("hit the") ? "429" : /fail with ([a-z_0-9]+)/.exec(text)?.[1];
   send({
     ...(failed

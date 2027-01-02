@@ -18,6 +18,7 @@ mod failure;
 pub mod host;
 pub mod ids;
 pub mod live;
+pub mod mcp_app;
 mod mcp_elicitation;
 pub mod notification;
 pub mod opencode;

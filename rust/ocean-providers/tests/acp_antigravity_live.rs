@@ -6,7 +6,9 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 use ocean_providers::{
     acp::{AcpInstance, GenericAcpFlavor},
     antigravity::{AntigravityFlavor, antigravity_instance},
-    live::{Hooks, LiveSession, ProviderConfig, ProviderKind, SessionEvent, env::Environment},
+    live::{
+        Hooks, LiveError, LiveSession, ProviderConfig, ProviderKind, SessionEvent, env::Environment,
+    },
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -466,6 +468,15 @@ async fn antigravity_acp_auth_interaction_warning_and_refusal() -> TestResult {
     assert_eq!(failed["failure"]["class"], "provider_error");
     assert_eq!(failed["failure"]["code"], "refusal");
 
+    // A message sent as the turn ended is declined, so the host queues it.
+    let late = session
+        .steer_turn(&json!({
+            "providerTurnId": failed["providerTurnId"],
+            "message": { "messageId": "late", "text": "and this" }
+        }))
+        .await;
+    assert!(matches!(late, Err(LiveError::SteerDeclined)), "{late:?}");
+
     session.close().await?;
     Ok(())
 }
@@ -534,5 +545,53 @@ async fn a_load_replaying_a_long_history_is_not_timed_out() -> TestResult {
     // The replayed history is not shown as new.
     assert!(rx.try_recv().is_err());
     session.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_silent_prompt_whose_records_show_a_finished_reply_completes() -> TestResult {
+    let script = write_fake_acp_script("fake_acp_recorded")?;
+    let profile = std::env::temp_dir().join(format!("ocean-ag-recorded-{}", std::process::id()));
+    let conversations = profile.join("antigravity-acp").join("conversations");
+    let _ = std::fs::remove_dir_all(&profile);
+    std::fs::create_dir_all(&conversations)?;
+    let mut hooks = test_hooks();
+    hooks.limits.prompt_inactivity = Duration::from_secs(2);
+    let mut flavor = AntigravityFlavor::default();
+    flavor.profile_dir = Some(profile.clone());
+    let inst = antigravity_instance(make_config("antigravity", &script), hooks, flavor);
+    let (session, mut rx) = inst
+        .open(&json!({ "runtimePolicy": { "cwd": "." } }))
+        .await?;
+    let pt = session
+        .ensure_thread(&json!({ "threadId": "t1", "runtimePolicy": { "cwd": "." } }))
+        .await?;
+    session
+        .start_turn(&json!({
+            "threadId": "t1",
+            "runId": "r1",
+            "rootNodeId": "root1",
+            "providerThread": pt,
+            "message": { "text": "wait" }
+        }))
+        .await?;
+    // `agy` records the finished reply, and never answers the prompt.
+    let database = rusqlite::Connection::open(conversations.join("acp-ses-1.db"))?;
+    database.execute(
+        "CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_format INTEGER, step_payload BLOB)",
+        [],
+    )?;
+    // A planner step (field 20) holding text and no tool call.
+    database.execute(
+        "INSERT INTO steps VALUES (0, 15, 3, 0, X'A201060A04646F6E65')",
+        [],
+    )?;
+    drop(database);
+    let ended = recv_until(&mut rx, |e| e["type"] == "turn.terminal")
+        .await
+        .ok_or("the silent turn did not end")?;
+    assert_eq!(ended["status"], "completed");
+    session.close().await?;
+    let _ = std::fs::remove_dir_all(&profile);
     Ok(())
 }
