@@ -857,7 +857,7 @@ fn apply_plan_in_tx(
         };
         let event = &positioned(
             conn,
-            event,
+            &event,
             &run_ordinals,
             plan.keep_stored_context_usage,
             None,
@@ -922,7 +922,7 @@ fn write_tx(
             };
             let event = &positioned(
                 conn,
-                event,
+                &event,
                 &run_ordinals,
                 plan.keep_stored_context_usage,
                 plan.move_turn_item_to_end.as_deref(),

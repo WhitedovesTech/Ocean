@@ -77,7 +77,3 @@ Yes, all three (desktop app and CLI). Note: there is no standalone `ocean` binar
 ## Why is my provider not showing up?
 
 Usually the provider CLI is not installed, not signed in, or not on the `PATH` of the **server machine** (especially with version managers). Authenticate on the server machine first (e.g. `codex login` or `claude auth login`) and set **Binary path** in **Settings → Providers** if needed.
-
-## Something I used is missing in the new server
-
-On Windows, open **Settings → About → Server** and choose **Classic server**. Ocean restarts, and your chats and settings are the same.
