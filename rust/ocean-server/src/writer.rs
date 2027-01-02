@@ -457,9 +457,31 @@ fn run_writer_loop(
                 run_id,
                 reply,
             } => {
-                let res = conn
-                    .execute(
-                        "WITH bounds AS (
+                // An item carried over from an earlier run moves to this one.
+                let moved = conn.execute(
+                    "WITH bounds AS (
+                       SELECT ordinal * 1000000 AS base
+                       FROM orchestration_v2_projection_runs
+                       WHERE thread_id = ?1 AND run_id = ?3
+                     )
+                     UPDATE orchestration_v2_turn_item_positions SET ordinal = (
+                       CASE WHEN EXISTS(
+                         SELECT 1 FROM orchestration_v2_turn_item_positions
+                         WHERE thread_id = ?1 AND ordinal = (SELECT base FROM bounds)
+                       ) THEN (
+                         SELECT MAX(ordinal) + 1 FROM orchestration_v2_turn_item_positions
+                         WHERE thread_id = ?1 AND ordinal BETWEEN (SELECT base FROM bounds)
+                           AND (SELECT base + 999999 FROM bounds)
+                       ) ELSE (SELECT base FROM bounds) END
+                     )
+                     WHERE thread_id = ?1 AND turn_item_id = ?2 AND ordinal NOT BETWEEN
+                       (SELECT base FROM bounds) AND (SELECT base + 999999 FROM bounds)",
+                    params![thread_id, item_id, run_id],
+                );
+                let res = moved
+                    .and_then(|_| {
+                        conn.execute(
+                            "WITH bounds AS (
                            SELECT ordinal * 1000000 AS base
                            FROM orchestration_v2_projection_runs
                            WHERE thread_id = ?1 AND run_id = ?3
@@ -480,8 +502,9 @@ fn run_writer_loop(
                            SELECT 1 FROM orchestration_v2_turn_item_positions
                            WHERE thread_id = ?1 AND turn_item_id = ?2
                          )",
-                        params![thread_id, item_id, run_id],
-                    )
+                            params![thread_id, item_id, run_id],
+                        )
+                    })
                     .map(|_| ())
                     .map_err(WriterError::from_sqlite);
                 let _ = reply.send(res);

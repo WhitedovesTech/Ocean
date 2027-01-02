@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use crate::{
     Env, State, StateError,
     handoff::{self, Budget, HistoryItem, HistoryMode, ProviderHandoff},
+    rewind::handoff_at_boundary,
     rules::*,
     state::Table,
 };
@@ -91,12 +92,89 @@ impl Records {
     /// The handoffs this run still has to carry.
     fn pending(&self, run: &Value) -> Vec<Value> {
         let side_chat = flag(&self.thread["lineage"], "sideChat");
+        // A slash command puts the rewound history off without using it.
+        let rewound = self.rewound(run).filter(|(handoff, kept)| {
+            kept.is_empty()
+                || (handoff["delivery"].is_null()
+                    && kept
+                        .iter()
+                        .all(|source| slash_message(&self.messages, text(source, "userMessageId"))))
+        });
         self.handoffs
             .iter()
             .filter(|handoff| !(side_chat && is_side_chat(handoff)))
-            .filter(|handoff| self.pending_for(run, handoff, false))
+            .filter(|handoff| {
+                rewound
+                    .as_ref()
+                    .is_some_and(|(rewound, _)| rewound["id"] == handoff["id"] && self.own(handoff))
+                    || self.pending_for(run, handoff, false)
+            })
             .cloned()
             .collect()
+    }
+
+    /// Whether the handoff is this run's to carry at all.
+    fn own(&self, handoff: &Value) -> bool {
+        let subagent_result = opt_text(handoff, "transferId").is_some_and(|id| {
+            self.transfers.iter().any(|transfer| {
+                text(transfer, "id") == id && text(transfer, "type") == "subagent_result"
+            })
+        });
+        !subagent_result && text(handoff, "status") == "ready"
+    }
+
+    fn rewound_kept_none(&self, run: &Value) -> bool {
+        self.rewound(run).is_some_and(|(_, kept)| kept.is_empty())
+    }
+
+    /// The history an agent took over with, when the turn that carried it was
+    /// rewound, and the runs kept since that reached the agent.
+    fn rewound(&self, run: &Value) -> Option<(&Value, Vec<&Value>)> {
+        if flag(run, "freshContext") {
+            return None;
+        }
+        let provider_thread = self
+            .provider_threads
+            .iter()
+            .find(|candidate| candidate["id"] == run["providerThreadId"])?;
+        let first = provider_thread["firstRunOrdinal"].as_i64()?;
+        if first <= context_boundary_ordinal(&self.runs, &self.turn_items).max(1) {
+            return None;
+        }
+        let predecessor = self
+            .runs
+            .iter()
+            .find(|source| int(source, "ordinal") == first - 1);
+        let handoff = handoff_at_boundary(provider_thread, predecessor, &self.handoffs)?;
+        let undelivered =
+            handoff["delivery"].is_null() || handoff["delivery"]["status"] == "pending";
+        let rewound = self.runs.iter().any(|source| {
+            source["id"] == handoff["targetRunId"] && text(source, "status") == "rolled_back"
+        });
+        if !undelivered || !rewound {
+            return None;
+        }
+        let covered = int(&handoff["coveredRunOrdinals"], "to");
+        let delivered = self.delivered_attempts();
+        let reached: HashSet<&str> = self
+            .attempts
+            .iter()
+            .filter(|attempt| delivered.contains(text(attempt, "id")))
+            .map(|attempt| text(attempt, "runId"))
+            .collect();
+        let kept = self
+            .runs
+            .iter()
+            .filter(|source| {
+                source["providerThreadId"] == run["providerThreadId"]
+                    && int(source, "ordinal") > covered
+                    && int(source, "ordinal") < int(run, "ordinal")
+                    && text(source, "status") != "rolled_back"
+                    && (text(source, "status") == "completed"
+                        || reached.contains(text(source, "id")))
+            })
+            .collect();
+        Some((handoff, kept))
     }
 
     /// The side chat context for this turn, on the thread it runs on.
@@ -155,12 +233,7 @@ impl Records {
     }
 
     fn pending_for(&self, run: &Value, handoff: &Value, any_thread: bool) -> bool {
-        let subagent_result = opt_text(handoff, "transferId").is_some_and(|id| {
-            self.transfers.iter().any(|transfer| {
-                text(transfer, "id") == id && text(transfer, "type") == "subagent_result"
-            })
-        });
-        if subagent_result || text(handoff, "status") != "ready" {
+        if !self.own(handoff) {
             return false;
         }
         if text(handoff, "targetRunId") == text(run, "id") || self.fork_history(run, handoff) {
@@ -210,6 +283,45 @@ fn omitted(value: &Value) -> impl Iterator<Item = &str> {
         .filter_map(Value::as_str)
 }
 
+fn records_of(state: &dyn State, thread: Value, thread_id: &str) -> Result<Records, StateError> {
+    let rows = |table: Table| state.rows(thread_id, table);
+    Ok(Records {
+        thread,
+        runs: rows(Table::Runs)?,
+        attempts: rows(Table::Attempts)?,
+        turns: rows(Table::ProviderTurns)?,
+        messages: rows(Table::Messages)?,
+        provider_threads: rows(Table::ProviderThreads)?,
+        handoffs: rows(Table::ContextHandoffs)?,
+        transfers: rows(Table::ContextTransfers)?,
+        turn_items: rows(Table::TurnItems)?,
+    })
+}
+
+/// The handoff this run takes over from a rewound turn, which stands in for a
+/// new summary.
+pub fn rewound_handoff(
+    state: &dyn State,
+    thread_id: &str,
+    run_id: &str,
+) -> Result<Option<Value>, StateError> {
+    // Only a thread that has taken over from another has one.
+    if state.rows(thread_id, Table::ContextHandoffs)?.is_empty() {
+        return Ok(None);
+    }
+    let Some(thread) = state.thread(thread_id)? else {
+        return Ok(None);
+    };
+    let records = records_of(state, thread, thread_id)?;
+    Ok(records
+        .runs
+        .iter()
+        .find(|run| text(run, "id") == run_id)
+        .and_then(|run| records.rewound(run))
+        .filter(|(_, kept)| kept.is_empty())
+        .map(|(handoff, _)| handoff.clone()))
+}
+
 /// The history of the run that is about to start. `None` when the run or its
 /// provider thread is not stored.
 pub fn turn_history(
@@ -222,18 +334,7 @@ pub fn turn_history(
     let Some(thread) = state.thread(thread_id)? else {
         return Ok(None);
     };
-    let rows = |table: Table| state.rows(thread_id, table);
-    let records = Records {
-        thread,
-        runs: rows(Table::Runs)?,
-        attempts: rows(Table::Attempts)?,
-        turns: rows(Table::ProviderTurns)?,
-        messages: rows(Table::Messages)?,
-        provider_threads: rows(Table::ProviderThreads)?,
-        handoffs: rows(Table::ContextHandoffs)?,
-        transfers: rows(Table::ContextTransfers)?,
-        turn_items: rows(Table::TurnItems)?,
-    };
+    let records = records_of(state, thread, thread_id)?;
     let Some(run) = records
         .runs
         .iter()
@@ -406,7 +507,8 @@ pub fn turn_history(
             })
             .cloned()
             .collect();
-        if !items.is_empty() && !turn.resume_fell_back {
+        // The summary of a lost session covers these; a rewound handoff ends before them.
+        if !items.is_empty() && (!turn.resume_fell_back || records.rewound_kept_none(run)) {
             let instance = text(run, "providerInstanceId");
             let now = env.now_iso();
             let id = handoff::handoff_id(&env.ids.uuid_v4(), thread_id, instance, instance);

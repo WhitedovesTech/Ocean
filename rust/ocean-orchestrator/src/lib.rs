@@ -78,7 +78,7 @@ pub use recovery::{
     Continuation, PROCESS_BOUND_EFFECTS, REPLAY_SAFE_EFFECTS, Reconciled, RecoveryRecords, Trigger,
     reconcile, restart_continuation,
 };
-pub use rewind::{RestoreIsolation, repository_rewind_checkpoint, rewound};
+pub use rewind::{RestoreIsolation, repository_rewind_checkpoint, rewind_handoff, rewound};
 pub use route::{RouteIdentity, Routing};
 pub use rules::{is_launch_completion, unsent_resume_source};
 pub use run_execution::{TurnStart, abandoned_turns, failure_note};

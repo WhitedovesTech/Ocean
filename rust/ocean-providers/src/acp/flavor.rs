@@ -359,6 +359,21 @@ pub trait AcpFlavor: Send + Sync {
         None
     }
 
+    /// A `session/update` of the agent's own file reads as it should read,
+    /// when that differs.
+    fn repair_update(&self, _params: &Value) -> Option<Value> {
+        None
+    }
+
+    /// A read this client served or refused. Gives the call a served read
+    /// completes, as `(session, call)`.
+    fn read_attempted(&self, _path: &str, _served: bool) -> Option<(String, String)> {
+        None
+    }
+
+    /// A new prompt: earlier unanswered reads take no more credit.
+    fn reset_reads(&self) {}
+
     /// Maps a flavor-specific plan update tool call into ACP plan entries.
     fn update_steps_plan(&self, _tool_call: &Value) -> Option<Vec<Value>> {
         None
