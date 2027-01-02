@@ -63,6 +63,7 @@ const withSource = (
           models: Effect.succeed([]),
           setKey: () => Effect.void,
           transcribe: () => Effect.succeed(""),
+          startStream: () => Effect.die("no live dictation in this test"),
         }),
       ),
     ),

@@ -19,6 +19,7 @@ import {
   type CloudSpeechProvider,
   EnvironmentSpeechTranscriptionResult,
   type SpeechAudioEncoding,
+  type SpeechStreamText,
   type SpeechTranscriptionOptions,
 } from "@ocean/contracts";
 import * as SecretResolver from "@ocean/secret-provider-core/server/SecretResolver";
@@ -26,6 +27,7 @@ import { splitReadAloudSpans } from "@ocean/shared/read-aloud";
 import {
   cloudSpeechLanguages,
   effectiveSpeechLanguage,
+  encodeSpeechPcm16,
   encodeSpeechWav,
 } from "@ocean/shared/speech";
 import * as Context from "effect/Context";
@@ -36,6 +38,7 @@ import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 import { isEncodableFormat, MAX_SYNTHESIS_BYTES, streamingMp3Encoder } from "./synthesisAudio.ts";
@@ -43,10 +46,41 @@ import * as ServerSettings from "../serverSettings.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import { applySpeechAliases, speechRecognitionWords } from "./customWords.ts";
 import { removeSpeechFillerWords } from "./fillerWords.ts";
-import { decodeSpeechPcm, SpeechInvalidAudioError } from "./SpeechService.ts";
+import { openGeminiLive } from "./geminiLive.ts";
+import {
+  decodeSpeechPcm,
+  SpeechInvalidAudioError,
+  type SpeechStreamWire,
+} from "./SpeechService.ts";
 import { alignedWords, mp3Duration, type CharacterAlignment } from "./synthesisTimings.ts";
 
 const isSynthesisError = Schema.is(SpeechSynthesisError);
+
+const invalidAudio = (pcm: Uint8Array) =>
+  new SpeechInvalidAudioError({ byteLength: pcm.byteLength, message: "Invalid PCM audio." });
+
+function finishTranscript(text: string, language: string, options: SpeechTranscriptionOptions) {
+  const corrected = applySpeechAliases(text, options.speechCustomWords);
+  return (
+    options.speechRemoveFillerWords
+      ? removeSpeechFillerWords(corrected, language, options.speechCorrectionWord)
+      : corrected
+  ).trim();
+}
+
+/** A live transcription with the owner's Gemini key. */
+export type CloudSpeechStream = {
+  readonly feed: (
+    pcm: Uint8Array,
+  ) => Effect.Effect<
+    { readonly revision: number; readonly text: SpeechStreamText | null },
+    CloudSpeechError | SpeechInvalidAudioError
+  >;
+  readonly finish: Effect.Effect<string, CloudSpeechError>;
+  /** The transcript so far, kept when the session ends early. */
+  readonly text: () => string;
+  readonly ended: Effect.Effect<never, CloudSpeechError>;
+};
 
 const readSynthesisBody = Effect.fn("CloudSpeech.readSynthesisBody")(function* (
   response: HttpClientResponse.HttpClientResponse,
@@ -304,6 +338,10 @@ export class CloudSpeech extends Context.Service<
       model?: string | undefined,
       encoding?: SpeechAudioEncoding | "m4a",
     ) => Effect.Effect<string, CloudSpeechError | SpeechInvalidAudioError | ServerSettingsError>;
+    readonly startStream: (
+      options: SpeechTranscriptionOptions,
+      wire: SpeechStreamWire,
+    ) => Effect.Effect<CloudSpeechStream, CloudSpeechError | ServerSettingsError, Scope.Scope>;
   }
 >()("@ocean/server/speech/CloudSpeech") {}
 
@@ -362,12 +400,13 @@ export const layer = Layer.effect(
       (exit) => (Exit.isSuccess(exit) ? "10 minutes" : 0),
     );
     const configured = Effect.fn("CloudSpeech.configured")(function* (warm?: CloudSpeechProvider) {
-      const { openai, xai, openrouter, elevenlabs } = yield* credentials;
+      const { openai, xai, openrouter, elevenlabs, gemini } = yield* credentials;
       const keys: CloudSpeechKeys = {
         openai: Boolean(openai),
         xai: Boolean(xai),
         openrouter: Boolean(openrouter),
         elevenlabs: Boolean(elevenlabs),
+        gemini: Boolean(gemini),
       };
       // Warm the public ZDR catalog while the user records so stopping does not wait on a cold fetch.
       if (warm === "openrouter" && keys.openrouter) {
@@ -791,6 +830,52 @@ export const layer = Layer.effect(
         },
       });
     });
+    const startStream = Effect.fn("CloudSpeech.startStream")(function* (
+      options: SpeechTranscriptionOptions,
+      wire: SpeechStreamWire,
+    ) {
+      const key = yield* resolveKey(
+        (yield* credentials).gemini,
+        (reason, cause) => new CloudSpeechError({ provider: "gemini", reason, cause }),
+      );
+      const language = effectiveSpeechLanguage(cloudSpeechLanguages, options.speechLanguage);
+      const live = yield* openGeminiLive({
+        key,
+        language,
+        vocabulary: speechRecognitionWords(
+          options.speechHints,
+          options.speechCustomWords.map(({ term }) => term),
+        ),
+      });
+      const text = () => finishTranscript(live.text(), language, options);
+      let revision = 0;
+      return {
+        text,
+        ended: live.ended,
+        finish: live.finish.pipe(Effect.map(text)),
+        feed: Effect.fn("CloudSpeech.feed")(function* (pcm: Uint8Array) {
+          yield* live.audio(
+            yield* Effect.try({
+              try: () => {
+                if (wire.audioEncoding === "float32")
+                  return encodeSpeechPcm16(decodeSpeechPcm(pcm));
+                if (pcm.byteLength === 0 || pcm.byteLength % Int16Array.BYTES_PER_ELEMENT !== 0)
+                  throw new Error("Invalid PCM16 audio.");
+                return pcm;
+              },
+              catch: () => invalidAudio(pcm),
+            }),
+          );
+          const { committed, tentative } = live.words();
+          return {
+            revision: ++revision,
+            text: wire.partialText
+              ? { committed: applySpeechAliases(committed, options.speechCustomWords), tentative }
+              : null,
+          };
+        }),
+      } satisfies CloudSpeechStream;
+    });
     const transcribe = Effect.fn("CloudSpeech.transcribe")(
       function* (
         provider: CloudSpeechProvider,
@@ -799,9 +884,19 @@ export const layer = Layer.effect(
         model?: string,
         encoding: SpeechAudioEncoding | "m4a" = "float32",
       ) {
-        // Gemini transcribes over a live session, which only the Rust server runs.
-        if (provider === "gemini")
-          return yield* new CloudSpeechError({ provider, reason: "not-supported" });
+        // Gemini only transcribes live, so a finished recording is played into a session.
+        if (provider === "gemini") {
+          if (encoding === "m4a")
+            return yield* new CloudSpeechError({ provider, reason: "not-supported" });
+          return yield* Effect.gen(function* () {
+            const live = yield* startStream(options, {
+              audioEncoding: encoding,
+              partialText: false,
+            });
+            yield* live.feed(pcm);
+            return yield* live.finish;
+          }).pipe(Effect.scoped);
+        }
         const source = (yield* credentials)[provider];
         if (!source) return yield* new CloudSpeechError({ provider, reason: "missing-key" });
         if (provider === "openrouter" && (!model || !isModelId(model)))
@@ -819,11 +914,7 @@ export const layer = Layer.effect(
                   }
                   return encodeSpeechWav(decodeSpeechPcm(pcm));
                 },
-                catch: () =>
-                  new SpeechInvalidAudioError({
-                    byteLength: pcm.byteLength,
-                    message: "Invalid PCM audio.",
-                  }),
+                catch: () => invalidAudio(pcm),
               });
         const language = effectiveSpeechLanguage(cloudSpeechLanguages, options.speechLanguage);
         if (provider === "openrouter" && !(yield* models).some((entry) => entry.id === model))
@@ -877,12 +968,7 @@ export const layer = Layer.effect(
         const { text } = yield* HttpClientResponse.schemaBodyJson(
           EnvironmentSpeechTranscriptionResult,
         )(response).pipe(Effect.mapError(unavailable));
-        const corrected = applySpeechAliases(text, options.speechCustomWords);
-        return (
-          options.speechRemoveFillerWords
-            ? removeSpeechFillerWords(corrected, language, options.speechCorrectionWord)
-            : corrected
-        ).trim();
+        return finishTranscript(text, language, options);
       },
       (effect, provider) =>
         effect.pipe(
@@ -909,6 +995,14 @@ export const layer = Layer.effect(
           ),
         ),
     );
-    return CloudSpeech.of({ configured, models, setKey, transcribe, synthesisModels, stream });
+    return CloudSpeech.of({
+      configured,
+      models,
+      setKey,
+      transcribe,
+      startStream,
+      synthesisModels,
+      stream,
+    });
   }),
 );

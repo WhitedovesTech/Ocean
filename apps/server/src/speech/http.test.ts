@@ -91,6 +91,7 @@ const makeCloudSpeech = (overrides: Partial<CloudSpeech.CloudSpeech["Service"]> 
       models: Effect.succeed([]),
       setKey: () => Effect.void,
       transcribe: () => Effect.succeed(""),
+      startStream: () => Effect.die("no live dictation in this test"),
       ...overrides,
     }),
   );
