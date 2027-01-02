@@ -12,6 +12,7 @@ mod delegation;
 mod device;
 mod environment;
 mod forge;
+mod handoff;
 mod helper_call;
 mod issues;
 mod launch;
@@ -67,6 +68,7 @@ const IMPLEMENTED: &[&str] = &[
     "ocean_queue",
     worktree::NAME,
     worktree::STATUS,
+    handoff::NAME,
     search::TOOL_SEARCH,
     search::TOOL_CALL,
     launch::NAME,
@@ -171,6 +173,7 @@ pub(super) async fn call(call: &Call<'_>, tool: &Tool, arguments: Value) -> Outc
         "ocean_queue" => queue::queue(call, &arguments),
         worktree::NAME => worktree::list(call, &arguments).await,
         worktree::STATUS => worktree::status(call).await,
+        handoff::NAME => handoff::handoff(call, &arguments).await,
         name if issues::NAMES.contains(&name) => issues::call(call, name, &arguments).await,
         name if forge::NAMES.contains(&name) => forge::call(call, name, &arguments).await,
         name if pull_requests::NAMES.contains(&name) => {

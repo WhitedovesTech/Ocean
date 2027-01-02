@@ -10,6 +10,7 @@ pub mod profile;
 pub mod profile_mcp;
 pub mod prompt;
 pub mod protocol;
+mod read_repair;
 pub mod session_files;
 pub mod session_log;
 pub mod steer;

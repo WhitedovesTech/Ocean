@@ -7,6 +7,7 @@
 //! the orchestrator hands over records it already holds.
 
 pub(crate) mod attachments;
+pub use attachments::answer_reference;
 pub mod auth;
 mod child;
 mod claude;
