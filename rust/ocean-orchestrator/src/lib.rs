@@ -33,6 +33,7 @@ mod prepared;
 mod progress;
 mod pull_wake;
 mod pulls;
+mod questions;
 mod queue;
 mod queue_start;
 mod records;
@@ -45,6 +46,7 @@ mod route;
 mod rules;
 mod run_execution;
 pub mod settlement;
+pub use questions::{question_reactions, stale_question_wakes};
 pub mod state;
 mod steer;
 mod stored_item;
@@ -78,7 +80,7 @@ pub use recovery::{
     Continuation, PROCESS_BOUND_EFFECTS, REPLAY_SAFE_EFFECTS, Reconciled, RecoveryRecords, Trigger,
     reconcile, restart_continuation,
 };
-pub use rewind::{RestoreIsolation, repository_rewind_checkpoint, rewind_handoff, rewound};
+pub use rewind::{RestoreIsolation, repository_rewind_checkpoint, rewound};
 pub use route::{RouteIdentity, Routing};
 pub use rules::{is_launch_completion, unsent_resume_source};
 pub use run_execution::{TurnStart, abandoned_turns, failure_note};

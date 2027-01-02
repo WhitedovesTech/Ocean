@@ -29,7 +29,6 @@ let held = [];
 let replies = 0;
 /** A message that says "hold on" leaves its turn running until the next one. */
 let waiting = false;
-let asking;
 
 /** The transcript Claude Code leaves, without which a conversation cannot be resumed. */
 const remember = (message) => {
@@ -82,14 +81,6 @@ NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
     });
     return;
   }
-  // The answer to a question it asked ends the turn that waited for it.
-  if (frame.type === "control_response" && asking) {
-    write({ answered: frame.response.response?.updatedInput?.answers });
-    const finish = asking;
-    asking = undefined;
-    finish();
-    return;
-  }
   if (frame.type !== "user") return;
   if (held) {
     write({ spawn: argv });
@@ -139,65 +130,6 @@ NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
     parent_tool_use_id: null,
     uuid: id("assistant"),
   });
-  // A question only the user can answer.
-  if (text.includes("ask me the way")) {
-    const input = {
-      questions: [
-        {
-          question: "Which way?",
-          header: "Way",
-          options: [
-            { label: "Left", description: "Turn left" },
-            { label: "Right", description: "Turn right" },
-          ],
-        },
-      ],
-    };
-    const tool = `toolu-${id("ask")}`;
-    send({
-      type: "assistant",
-      message: {
-        model: "claude-sonnet-4-6",
-        id: id("ask-msg"),
-        type: "message",
-        role: "assistant",
-        content: [{ type: "tool_use", id: tool, name: "AskUserQuestion", input }],
-        stop_reason: null,
-        stop_sequence: null,
-        usage: { input_tokens: 1, output_tokens: 1 },
-      },
-      parent_tool_use_id: null,
-      uuid: id("ask-assistant"),
-    });
-    const result = id("ask-result");
-    asking = () =>
-      send({
-        type: "result",
-        subtype: "success",
-        is_error: false,
-        duration_ms: 1,
-        duration_api_ms: 1,
-        num_turns: 1,
-        result: "made-up reply",
-        stop_reason: "end_turn",
-        total_cost_usd: 0,
-        usage: { input_tokens: 1, output_tokens: 1 },
-        modelUsage: {},
-        permission_denials: [],
-        uuid: result,
-      });
-    send({
-      type: "control_request",
-      request_id: id("ask-request"),
-      request: {
-        subtype: "can_use_tool",
-        tool_name: "AskUserQuestion",
-        input,
-        tool_use_id: tool,
-      },
-    });
-    return;
-  }
   // A monitor that goes on past its turn and reports an event later.
   if (text.includes("watch the log")) {
     const tool = `toolu-${id("monitor")}`;

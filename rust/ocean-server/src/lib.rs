@@ -46,7 +46,6 @@ mod github_pace;
 mod github_queries;
 mod github_sign_in;
 mod guest;
-mod history_page;
 mod host_files;
 mod icon_links;
 pub mod idle_compaction;
@@ -57,9 +56,9 @@ mod jira;
 mod keybindings;
 mod launch_worktree;
 mod layout_command_approvals;
-pub mod limit_recovery;
 mod linear;
 mod linear_queries;
+pub mod limit_recovery;
 pub mod linked_threads;
 mod local_servers;
 mod machine;
@@ -90,7 +89,6 @@ pub mod pr_review;
 mod pr_service;
 mod review_guide;
 mod review_guide_text;
-mod tool_output;
 
 /// `pr_service`'s stack linking, for the comparison probe and the agent tools.
 pub fn pr_link_stack(

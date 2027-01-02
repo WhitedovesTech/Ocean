@@ -81,7 +81,7 @@ import {
 } from "@ocean/contracts";
 import { resolveListedAncestorThreadRef } from "@ocean/client-runtime/state/threads";
 
-import { ChevronDownIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -213,7 +213,6 @@ import {
   buildBulkTitleRegenerationContextMenuItem,
   buildBulkUnpinContextMenuItem,
   deleteSelectedThreadEntries,
-  deleteSettledShelf,
   isSidebarNestedLinkClick,
   isTrailingDoubleClick,
   orderItemsByPreferredIds,
@@ -259,8 +258,6 @@ import { copyThreadReference } from "../lib/copyThreadReference";
 import { threadChipCopyTarget } from "@ocean/client-runtime/thread-reference";
 import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
 import { Button } from "./ui/button";
-import { SharedTooltipTrigger } from "./ui/shared-tooltip";
-import { Spinner } from "./ui/spinner";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
 import {
   joinableGroups,
@@ -720,11 +717,6 @@ function useSidebarThreads(input: {
         scopeKey: current.scopeKey,
         count: current.count + THREAD_LIST_SETTLED_PAGE_COUNT,
       })),
-    /** Opens the shelf and reads every older page, for an action on all settled threads. */
-    showAllSettled: () => {
-      setSettledShelfExpanded(true);
-      setSettledTail((current) => ({ scopeKey: current.scopeKey, count: Number.MAX_SAFE_INTEGER }));
-    },
     settledShelfExpanded,
     toggleSettledShelf: () => setSettledShelfExpanded((value) => !value),
     snoozedShelfExpanded,
@@ -1484,7 +1476,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     olderSettledFailed,
     hiddenSettledCount,
     showMoreSettled,
-    showAllSettled,
     settledShelfExpanded,
     toggleSettledShelf,
     snoozedShelfExpanded,
@@ -1656,8 +1647,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const threadByKeyRef = useRef(threadByKey);
   const settledThreadKeysRef = useRef(settledThreadKeys);
   const snoozedThreadKeysRef = useRef(snoozedThreadKeys);
-  const settledShelf = { threads: settledThreads, count: settledCount, failed: olderSettledFailed };
-  const settledShelfRef = useRef(settledShelf);
 
   const { draftIds, routeDraftComposer } = useSidebarDrafts(
     scopedProjectKeys,
@@ -2014,82 +2003,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }
     })();
   };
-  const deleteThreadAfterConfirm = async (
-    threadRef: ScopedThreadRef,
-    title: string,
-    confirmFirst: boolean,
-  ) => {
-    const api = readLocalApi();
-    if (!api) return;
-    if (confirmFirst) {
-      const confirmed = await settlePromise(() =>
-        api.dialogs.confirm(
-          [
-            gt`Delete thread "${{ title }}"?`,
-            gt`This permanently clears conversation history for this thread.`,
-          ].join("\n"),
-          { variant: "destructive" },
-        ),
-      );
-      if (confirmed._tag === "Failure" || !confirmed.value) return;
-    }
-    const result = await deleteThread(threadRef);
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Failed to delete thread`,
-          description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
-        }),
-      );
-    }
-  };
-  // The row's button sits beside Un-settle, so it asks even where the menu does not.
-  const requestThreadDelete = useStableCallback((threadRef: ScopedThreadRef) => {
-    const thread = threadByKeyRef.current.get(scopedThreadKey(threadRef));
-    if (thread) void deleteThreadAfterConfirm(threadRef, thread.title, true);
-  });
-  const [isDeletingSettled, setIsDeletingSettled] = useState(false);
-  const deleteAllSettled = async () => {
-    const api = readLocalApi();
-    if (!api || isDeletingSettled) return;
-    const confirmed = await settlePromise(() =>
-      api.dialogs.confirm(
-        [
-          gt`${plural(
-            { count: settledCount },
-            {
-              one: part`Delete ${{ count: settledCount }} settled thread?`,
-              other: part`Delete all ${{ count: settledCount }} settled threads?`,
-            },
-          )}`,
-          gt`This permanently clears conversation history for these threads.`,
-        ].join("\n"),
-        { variant: "destructive" },
-      ),
-    );
-    if (confirmed._tag === "Failure" || !confirmed.value) return;
-    setIsDeletingSettled(true);
-    showAllSettled();
-    const firstFailure = await deleteSettledShelf({
-      read: () => settledShelfRef.current,
-      allowed: (threads) => checkThreadOperations(threads, undefined, messages),
-      delete: deleteThread,
-    });
-    setIsDeletingSettled(false);
-    if (firstFailure !== null) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Failed to delete threads`,
-          description:
-            thrownErrorMessage(squashAtomCommandFailure(firstFailure), messages) ??
-            gt`An error occurred.`,
-        }),
-      );
-    }
-  };
   const attemptUnsnooze = (threadRef: ScopedThreadRef) => {
     void (async () => {
       const result = await unsnoozeThread(threadRef);
@@ -2315,7 +2228,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threadByKeyRef.current = threadByKey;
     settledThreadKeysRef.current = settledThreadKeys;
     snoozedThreadKeysRef.current = snoozedThreadKeys;
-    settledShelfRef.current = settledShelf;
     sectionByThreadKeyRef.current = sectionByThreadKey;
   });
   const startActionSweep = useStableCallback(
@@ -3678,9 +3590,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             }
             return;
           }
-          case "delete":
-            await deleteThreadAfterConfirm(threadRef, thread.title, confirmThreadDelete);
+          case "delete": {
+            if (confirmThreadDelete) {
+              const confirmed = await settlePromise(() =>
+                api.dialogs.confirm(
+                  [
+                    gt`Delete thread "${{ title: thread.title }}"?`,
+                    gt`This permanently clears conversation history for this thread.`,
+                  ].join("\n"),
+                  { variant: "destructive" },
+                ),
+              );
+              if (confirmed._tag === "Failure" || !confirmed.value) return;
+            }
+            const result = await deleteThread(threadRef);
+            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+              const error = squashAtomCommandFailure(result);
+              toastManager.add(
+                stackedThreadToast({
+                  type: "error",
+                  title: gt`Failed to delete thread`,
+                  description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
+                }),
+              );
+              return;
+            }
             return;
+          }
           default:
             return;
         }
@@ -4179,7 +4115,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onSettle={attemptSettleStable}
                           onActionSweepStart={startActionSweep}
                           onUnsettle={attemptUnsettle}
-                          onDelete={requestThreadDelete}
                           onSnooze={attemptSnooze}
                           onUnsnooze={attemptUnsnooze}
                           onUnpin={attemptUnpin}
@@ -4442,26 +4377,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 expanded: settledShelfExpanded,
                                 onToggle: toggleSettledShelf,
                               }}
-                              action={
-                                settledCount === 0 ? null : (
-                                  <SharedTooltipTrigger
-                                    side="right"
-                                    render={
-                                      <Button
-                                        type="button"
-                                        size="icon-micro"
-                                        variant="ghost-muted"
-                                        aria-label={gt`Delete all settled threads`}
-                                        disabled={isDeletingSettled}
-                                        onClick={() => void deleteAllSettled()}
-                                      />
-                                    }
-                                    label={gt`Delete all settled threads`}
-                                  >
-                                    {isDeletingSettled ? <Spinner size="sm" /> : <Trash2Icon />}
-                                  </SharedTooltipTrigger>
-                                )
-                              }
                             />,
                           );
                           break;

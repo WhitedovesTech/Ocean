@@ -6,7 +6,7 @@ use std::{collections::HashSet, sync::Arc};
 use ocean_orchestrator::{
     fork_start::{native_fork, portable_fallback},
     handoff::{self, DeliveryPlan, DeliveryRequest, history_response_items},
-    handoff_start::{SessionFacts, StartingTurn, TurnHistory, rewound_handoff, turn_history},
+    handoff_start::{SessionFacts, StartingTurn, TurnHistory, turn_history},
     recover_start::{abandon, recovery},
 };
 use ocean_providers::live::{LiveError, LiveSession};
@@ -142,13 +142,6 @@ impl Inner {
         run_id: &str,
     ) -> Result<Option<Value>, String> {
         let reader = self.reader();
-        // A rewound handoff already says it.
-        if rewound_handoff(&SqlState(&reader), thread_id, run_id)
-            .map_err(|error| error.to_string())?
-            .is_some()
-        {
-            return Ok(None);
-        }
         let recovered = {
             let mut host = lock(&self.host);
             let mut env = host.env();

@@ -5,7 +5,7 @@
 use std::{path::PathBuf, sync::Arc};
 
 use ocean_orchestrator::{
-    RestoreIsolation, State, repository_rewind_checkpoint, rewind_handoff, rewound, state::Table,
+    RestoreIsolation, State, repository_rewind_checkpoint, rewound, state::Table,
 };
 use serde_json::{Value, json};
 
@@ -146,21 +146,18 @@ impl Inner {
         {
             return Err(failure("the thread's active provider changed"));
         }
-        // A baseline between two runs stands where another provider took over.
-        let intermediate = !set(&checkpoint, "appRunOrdinal")
+        // A baseline between two runs belongs to a provider handoff.
+        if !set(&checkpoint, "appRunOrdinal")
             && !set(&checkpoint, "runId")
-            && checkpoint["ordinalWithinScope"].as_i64() > Some(0);
-        if intermediate
-            && (restore_files
-                || rewind_handoff(&state, thread_id, &provider_thread, &scope, &checkpoint)
-                    .map_err(failure)?
-                    .is_none())
+            && checkpoint["ordinalWithinScope"].as_i64() > Some(0)
         {
-            return Err(invalid());
+            return Err(failure(
+                "rewinding to a provider handoff is not supported yet",
+            ));
         }
         let attempts = rows(Table::Attempts)?;
         let turns = rows(Table::ProviderTurns)?;
-        let target = if ordinal == 0 || intermediate {
+        let target = if ordinal == 0 {
             json!({ "type": "thread_start", "checkpointId": checkpoint["id"], "appRunOrdinal": 0 })
         } else {
             let unavailable = || failure("the target's provider turn is unavailable");

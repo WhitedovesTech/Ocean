@@ -1,4 +1,7 @@
 //! A thread's branches and worktrees, over the listing `vcs.listRefs` gives.
+//!
+//! Not offered: `ocean_worktree_handoff`, which needs the engine to carry a turn
+//! over to the new folder.
 
 use std::{path::Path, sync::Arc};
 
@@ -20,7 +23,7 @@ pub(super) const NAME: &str = "ocean_worktree_list";
 pub(super) const STATUS: &str = "ocean_worktree_status";
 
 /// Node's `WorktreeMcpFailure`.
-pub(super) fn refused(code: &str, message: impl AsRef<str>) -> Failure {
+fn refused(code: &str, message: impl AsRef<str>) -> Failure {
     Failure {
         tag: "WorktreeMcpFailure",
         message: message.as_ref().to_string(),

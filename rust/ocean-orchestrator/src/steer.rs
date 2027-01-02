@@ -399,6 +399,22 @@ pub(crate) fn route(
     {
         mode = Mode::Steer(text(run, "id").to_string());
     }
+    // News of a delegated task joins the running turn; no turn is stopped for it.
+    if mode == Mode::Queue
+        && command["notification"]["source"]["kind"] == "delegated_task"
+        && !flag(command, "freshContext")
+        && !set(command, "steerFollowUpOfRunId")
+        && !is_slash_command(command)
+    {
+        let thread_id = text(view.thread, "id");
+        let runs = state.rows(thread_id, Table::Runs)?;
+        let messages = state.rows(thread_id, Table::Messages)?;
+        if let Some(run) =
+            crate::delegated_delivery::steerable(state, env, thread_id, &runs, &messages)?
+        {
+            mode = Mode::Steer(run);
+        }
+    }
     // A launch result joins the running turn where the agent reports reading it.
     if mode == Mode::Queue
         && is_launch_completion(command)

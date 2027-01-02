@@ -46,6 +46,7 @@ import * as SecretRequests from "../../apps/server/src/secrets/SecretRequests.ts
 import * as GitVcsDriver from "../../apps/server/src/vcs/GitVcsDriver.ts";
 
 import * as CommandReceiptStore from "../../apps/server/src/orchestration-v2/CommandReceiptStore.ts";
+import * as DelegatedTaskQuestionReactor from "../../apps/server/src/orchestration-v2/DelegatedTaskQuestionReactor.ts";
 import * as EventSink from "../../apps/server/src/orchestration-v2/EventSink.ts";
 import {
   type ImportedHistoryMessage,
@@ -851,10 +852,59 @@ const answersTheWakeAgain = (entries: ReadonlyArray<Entry>): ReadonlyArray<Entry
  * continue that turn, and then answer the wake for the finished task.
  */
 const diesThenContinuesAndWakes = (entries: ReadonlyArray<Entry>): ReadonlyArray<Entry> => {
-  const restarted = diesWithServer(entries);
+  // The second program answers late: the child's checkpoint, cut off by the kill, is taken
+  // beside the resumed turn, and how long that takes decides nothing this way.
+  const died = diesWithServer(entries);
+  const answers = died.findLastIndex(
+    (entry) => entry.type === "emit_inbound" && entry.label === "initialize",
+  );
+  const restarted = died.map((entry, index) =>
+    index === answers ? ({ ...entry, afterMs: LINGER_MS } as Entry) : entry,
+  );
   const lastId = Math.max(...restarted.map((entry) => entry.frame?.id ?? 0));
   const end = restarted.length - 1;
   return [...restarted.slice(0, end), ...turnAgain(restarted, lastId + 1), restarted[end]!];
+};
+
+/** The wake's turn is interrupted for a new message, which gets a turn of its own. */
+const restartsTheWake = (entries: ReadonlyArray<Entry>): ReadonlyArray<Entry> => {
+  // The wake's turn begins once the child's checkpoint, taken beside it, is stored.
+  const parent = slowSecondTurn(lingers(completion, undefined, LINGER_MS)(entries));
+  const completed = parent.findLastIndex(completion);
+  const ended = parent[completed]!.frame as unknown as {
+    params: { turn: Record<string, unknown> & { id: string }; threadId: string };
+  };
+  const asked = parent.findLast(
+    (entry) => entry.type === "expect_outbound" && entry.label === "turn/start",
+  )!;
+  const id = asked.frame!.id! + 1;
+  return [
+    ...parent.slice(0, completed),
+    {
+      type: "expect_outbound",
+      label: "turn/interrupt",
+      frame: {
+        id,
+        method: "turn/interrupt",
+        params: { threadId: ended.params.threadId, turnId: ended.params.turn.id },
+      },
+    } as unknown as Entry,
+    {
+      type: "emit_inbound",
+      label: "turn/interrupt",
+      frame: { id, result: {} },
+    } as unknown as Entry,
+    {
+      type: "emit_inbound",
+      label: "turn/completed",
+      frame: {
+        method: "turn/completed",
+        params: { ...ended.params, turn: { ...ended.params.turn, status: "interrupted" } },
+      },
+    } as unknown as Entry,
+    ...turnAgain(parent, id + 1),
+    parent.at(-1)!,
+  ];
 };
 
 function delegation(
@@ -977,6 +1027,8 @@ const delegations: ReadonlyArray<Scenario> = [
     () => [
       delegateStep("settled_only"),
       { waitRun: { threadId: CHILD_THREAD, ordinal: 1, status: "failed" } },
+      // The task is read once the child's session is released, which follows its checkpoint.
+      { waitIdle: true },
       readTask(),
       ran(1),
     ],
@@ -1051,6 +1103,28 @@ const delegations: ReadonlyArray<Scenario> = [
     ),
     nodeVaries: true,
   },
+  // The turn the wake started is given up for a new message.
+  {
+    ...delegation(
+      "delegated_wake_restarted",
+      "multi_turn",
+      restartsTheWake,
+      slowChild(4 * LINGER_MS),
+      () => [
+        delegateStep("settled_only"),
+        ran(1),
+        childRan,
+        { waitRun: { threadId: THREAD, ordinal: 2, status: "running" } },
+        { waitTurn: { threadId: THREAD } },
+        send(2, "Change course", {
+          type: "restart_active",
+          targetRunId: `run:thread:${encodeURIComponent(THREAD)}:ordinal:2`,
+        }),
+        ran(2),
+      ],
+    ),
+    nodeVaries: true,
+  },
   // The restart cuts the parent's turn: it is continued before the result comes.
   {
     ...delegation(
@@ -1070,6 +1144,81 @@ const delegations: ReadonlyArray<Scenario> = [
     nodeVaries: true,
     takesOver: true,
   },
+  // A child that asks a question wakes its parent, whose blocking wait has
+  // ended or never saw it.
+  ...(["after", "during"] as const).map((when): Scenario => {
+    const parent = () => recorded(load(fixture("claudeAgent", "multi_turn")));
+    const child = () => recorded(load(fixture("codex", "plan_questions")));
+    const asks = (entry: Entry) => entry.frame?.method === "item/tool/requestUserInput";
+    return {
+      ...scenario("multi_turn", () => [], { driver: "claudeAgent" }),
+      name: `delegated_question_${when}_turn`,
+      // The delegating turn must still run when the task is asked for.
+      // Its second turn answers late, so the first one's checkpoint is stored by then.
+      rewrite: (entries) =>
+        lingers(
+          (entry) => entry === entries.findLast(({ label }) => label === "system"),
+          undefined,
+          2 * LINGER_MS,
+        )(lingers(claudeResult, undefined, (when === "during" ? 6 : 3) * LINGER_MS)(entries)),
+      also: {
+        driver: "codex",
+        recording: fixture("codex", "plan_questions"),
+        ...(when === "after" ? { rewrite: lingers(asks, undefined, 8 * LINGER_MS) } : {}),
+      },
+      policy: READ_ONLY_NEVER_POLICY,
+      nodeVaries: true,
+      steps: (cwd) => [
+        create("claudeAgent", "multi_turn", cwd, parent().model),
+        send(1, parent().prompts[0]!),
+        { waitTurn: { threadId: THREAD } },
+        {
+          command: {
+            type: "delegated_task.request",
+            commandId: "cmd:delegate",
+            parentThreadId: THREAD,
+            parentRunId: RUN_1,
+            parentNodeId: "<rootNode>",
+            task: child().prompts[0],
+            modelSelection: { instanceId: "codex", model: child().model },
+            runtimeMode: "full-access",
+            interactionMode: "plan",
+            completionWake: "settled_only",
+            createdBy: "agent",
+            creationSource: "mcp",
+          },
+        },
+        ...(when === "during"
+          ? [{ waitItem: { threadId: CHILD_THREAD, type: "user_input_request" } } as Step]
+          : []),
+        ran(1),
+        ran(2),
+        // The answer lets the child finish. The stopped parent is not told its result.
+        {
+          command: {
+            type: "thread.stop",
+            commandId: "cmd:stop",
+            threadId: THREAD,
+            stopDelegatedTasks: false,
+          },
+        },
+        {
+          respond: {
+            threadId: CHILD_THREAD,
+            commandId: "cmd:respond",
+            createdBy: "user",
+            creationSource: "web",
+            answers: { schema_preference: "Strict schemas (Recommended)" },
+          },
+        },
+        { waitRun: { threadId: CHILD_THREAD, ordinal: 1, status: "completed" } },
+        { waitIdle: true },
+        // Releases the parent's session first, so both servers close in one order.
+        { command: { type: "thread.archive", commandId: "cmd:archive", threadId: THREAD } },
+        { waitIdle: true },
+      ],
+    };
+  }),
   // A child waiting on a question keeps its task open across a restart: the
   // question is now answered by message.
   {
@@ -2335,7 +2484,8 @@ const busy = (dbPath: string) =>
      WHERE status IN ('pending', 'running') AND effect_type IN
        ('provider-turn.start', 'provider-turn.interrupt', 'provider-turn.steer',
         'runtime-request.respond', 'checkpoint.capture', 'provider-thread.rollback',
-        'thread-title.generate', 'provider-session.apply-thread-title') LIMIT 1`,
+        'thread-title.generate', 'provider-session.apply-thread-title',
+        'provider-session.detach') LIMIT 1`,
   ).length > 0;
 
 /** Waits until the providers' events have stopped arriving. */
@@ -2518,6 +2668,8 @@ async function runNode(
     return yield* taskStatus(wait);
   });
   const program = Effect.gen(function* () {
+    // The server starts this beside the orchestrator: it wakes a parent for its child's question.
+    yield* (yield* DelegatedTaskQuestionReactor.DelegatedTaskQuestionReactor).start();
     const orchestrator = yield* OrchestratorV2;
     for (const step of steps) {
       if ("crash" in step) {
@@ -2658,7 +2810,11 @@ async function runNode(
     }
   });
   await Effect.runPromise(
-    program.pipe(Effect.provide(layer as never), Effect.scoped) as Effect.Effect<void>,
+    program.pipe(
+      Effect.provide(DelegatedTaskQuestionReactor.layer),
+      Effect.provide(layer as never),
+      Effect.scoped,
+    ) as Effect.Effect<void>,
   );
   return setup;
 }

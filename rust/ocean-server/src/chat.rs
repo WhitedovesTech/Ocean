@@ -305,18 +305,8 @@ fn attached(outcome: &CommitOutcome) -> HashSet<String> {
     outcome
         .stored_events
         .iter()
-        .flat_map(|stored| {
-            let payload = &stored.event.payload;
-            let message = (stored.event.event_type == "message.updated")
-                .then(|| payload["attachments"].as_array())
-                .flatten();
-            let answered = payload["questionAnswer"]["attachmentsByQuestionId"]
-                .as_object()
-                .into_iter()
-                .flat_map(|files| files.values())
-                .filter_map(Value::as_array);
-            message.into_iter().chain(answered)
-        })
+        .filter(|stored| stored.event.event_type == "message.updated")
+        .filter_map(|stored| stored.event.payload["attachments"].as_array())
         .flatten()
         .filter_map(|attachment| attachment["id"].as_str().map(String::from))
         .collect()
@@ -591,6 +581,24 @@ fn with_provenance(mut command: Value) -> Value {
     command
 }
 
+/// What this server cannot do with a command yet, rather than doing part of it.
+fn unsupported(command: &Value) -> Option<&'static str> {
+    let filled = |key: &str| match &command[key] {
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(fields) => fields
+            .values()
+            .any(|value| value.as_array().is_some_and(|items| !items.is_empty())),
+        _ => false,
+    };
+    match command["type"].as_str()? {
+        "runtime-request.respond" if filled("attachmentsByQuestionId") => {
+            Some("answering with attachments")
+        }
+        "prepared-run.retry" => Some("retrying a thread's preparation"),
+        _ => None,
+    }
+}
+
 impl Chat {
     fn already_handled(&self, command_id: &str) -> bool {
         let command_id = command_id.to_string();
@@ -600,86 +608,7 @@ impl Chat {
     }
 
     /// Gives a sent message its own copies of the uploads it names.
-    /// The files of an answer. Each is claimed for the thread, and an agent
-    /// that waits for the answer is also told where they are saved.
-    fn claim_answer_files(&self, command: &mut Value) -> Result<Option<Claimed>, String> {
-        let Some(given) = command["attachmentsByQuestionId"].as_object().cloned() else {
-            return Ok(None);
-        };
-        let key = |name: &str| command[name].as_str().unwrap_or_default().to_string();
-        let (thread_id, command_id, request_id) =
-            (key("threadId"), key("commandId"), key("requestId"));
-        if self.already_handled(&command_id) {
-            return Ok(None);
-        }
-        let all: Vec<Value> = given
-            .values()
-            .filter_map(Value::as_array)
-            .flatten()
-            .cloned()
-            .collect();
-        if all.is_empty() {
-            return Ok(None);
-        }
-        let keys = [thread_id.clone(), request_id];
-        let by_message = self
-            .writer
-            .run(move |conn| {
-                conn.query_row(
-                    "SELECT json_extract(payload_json, '$.responseCapability.type')
-                     FROM orchestration_v2_projection_runtime_requests
-                     WHERE thread_id = ?1 AND json_extract(payload_json, '$.id') = ?2",
-                    keys,
-                    |row| row.get::<_, Option<String>>(0),
-                )
-            })
-            .is_ok_and(|found| found.is_ok_and(|kind| kind.as_deref() == Some("message")));
-        let claimed = attachment_claims::claim(&self.state_dir, &thread_id, &all)?;
-        let mut stored = claimed.attachments.iter();
-        let folder = self.state_dir.join("attachments");
-        let mut files = Map::new();
-        let mut answers = command["answers"].as_object().cloned().unwrap_or_default();
-        for (question, list) in &given {
-            let list: Vec<Value> = stored
-                .by_ref()
-                .take(list.as_array().map_or(0, Vec::len))
-                .cloned()
-                .collect();
-            if !by_message && !list.is_empty() {
-                let lines: Result<Vec<String>, String> = list
-                    .iter()
-                    .map(|file| ocean_providers::live::answer_reference(&folder, file))
-                    .collect();
-                let told = match lines {
-                    Ok(lines) => lines.join("\n"),
-                    Err(error) => {
-                        claimed.release_all_but(&HashSet::new());
-                        return Err(error);
-                    }
-                };
-                let answer = match answers.remove(question) {
-                    Some(Value::Array(mut chosen)) => {
-                        chosen.push(json!(told));
-                        Value::Array(chosen)
-                    }
-                    Some(Value::String(text)) if !text.is_empty() => {
-                        json!(format!("{text}\n\n{told}"))
-                    }
-                    _ => json!(told),
-                };
-                answers.insert(question.clone(), answer);
-            }
-            files.insert(question.clone(), Value::Array(list));
-        }
-        command["attachmentsByQuestionId"] = Value::Object(files);
-        command["answers"] = Value::Object(answers);
-        Ok(Some(claimed))
-    }
-
     fn claim_attachments(&self, command: &mut Value) -> Result<Option<Claimed>, String> {
-        if command["type"] == "runtime-request.respond" {
-            return self.claim_answer_files(command);
-        }
         if !matches!(
             command["type"].as_str(),
             Some("message.dispatch" | "queued-run.edit")
@@ -775,6 +704,9 @@ impl Chat {
             }
             error
         };
+        if let Some(what) = unsupported(payload) {
+            return Err(refusal(Some(format!("Ocean cannot do this yet: {what}."))));
+        }
         let mut command = with_provenance(payload.clone());
         let claimed = self
             .claim_attachments(&mut command)
@@ -835,41 +767,6 @@ impl Chat {
                 )
             })
             .is_ok_and(|status| status.is_ok_and(|status| status == "preparing"))
-    }
-
-    /// What a retried run has still to prepare: its message names the branch,
-    /// and a worktree the thread already has is used again.
-    pub(crate) fn retry_preparation(&self, command: &Value) -> Option<Preparation> {
-        let text = |key: &str| command[key].as_str().unwrap_or_default().to_string();
-        let mut preparation =
-            self.preparation_of(&text("commandId"), &text("threadId"), &text("runId"))?;
-        let keys = [text("threadId"), text("runId")];
-        let (thread, message) = self
-            .writer
-            .run(move |conn| {
-                conn.query_row(
-                    "SELECT t.payload_json, m.payload_json
-                     FROM orchestration_v2_projection_runs r
-                     JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
-                     LEFT JOIN orchestration_v2_projection_messages m
-                       ON m.message_id = json_extract(r.payload_json, '$.userMessageId')
-                     WHERE r.thread_id = ?1 AND r.run_id = ?2",
-                    keys,
-                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
-                )
-            })
-            .ok()?
-            .ok()?;
-        preparation.message = message.and_then(|message| serde_json::from_str(&message).ok());
-        let thread: Value = serde_json::from_str(&thread).ok()?;
-        if preparation.strategy["type"] == "worktree"
-            && let (Some(path), Some(branch)) =
-                (thread["worktreePath"].as_str(), thread["branch"].as_str())
-        {
-            preparation.strategy =
-                json!({ "type": "existing_worktree", "worktreePath": path, "branch": branch });
-        }
-        Some(preparation)
     }
 
     /// Node's `prepareRun`: what is left to do for a run stored as preparing,

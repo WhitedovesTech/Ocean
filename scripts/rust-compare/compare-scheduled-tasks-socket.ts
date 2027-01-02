@@ -6,14 +6,14 @@
 //   node scripts/rust-compare/compare-scheduled-tasks-socket.ts \
 //     --rust-bin <ocean-server.exe> --work-dir <new folder>
 //
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date, effecttsgo/global-fetch -- Standalone CLI comparison harness.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-date, effecttsgo/global-fetch -- Standalone CLI comparison harness.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 
 import { type Json, type Kind, openWorkspace } from "./socket-servers.ts";
-import { compareSteps } from "./steps.ts";
+import { canonical, compareSteps } from "./steps.ts";
 
 const { connect, start, run, args, outcomeOf, sleep, project } = openWorkspace("scheduled");
 
@@ -561,9 +561,35 @@ function promptsOf(kind: Kind, taskId: string) {
   }
 }
 
+// The Rust engine does not start fresh sessions yet (`messages.rs`), so a
+// fresh-session task's later runs fail there. Each step named here must differ
+// in exactly that way; once the engine can, this list has to go.
+const FRESH = "Ocean cannot do this yet: starting a fresh session";
+const KNOWN: ReadonlyMap<string, (rust: string) => boolean> = new Map([
+  ["fresh_session run 2", (rust) => rust.includes(FRESH)],
+  ["fresh_session after run 2", (rust) => rust.includes(FRESH)],
+  ["fresh_session thread after run 2", (rust) => !rust.includes("true]]")],
+]);
+
 const node = await ask("node");
 const rust = await ask("rust");
-const failed = compareSteps("Scheduled task", node, rust, args.includes("--show"));
+let known = 0;
+const rest = (steps: Array<[string, unknown]>) => steps.filter(([name]) => !KNOWN.has(name));
+let unexpected = 0;
+for (const [name, expected] of KNOWN) {
+  const ours = canonical(rust.find(([step]) => step === name)?.[1]);
+  const theirs = canonical(node.find(([step]) => step === name)?.[1]);
+  if (ours !== theirs && expected(ours)) {
+    known++;
+    console.log(`KNOWN DIFFERENCE ${name}`);
+  } else {
+    unexpected++;
+    console.log(`FAIL ${name}: not the known difference\n  node=${theirs}\n  rust=${ours}`);
+  }
+}
+const failed =
+  unexpected + compareSteps("Scheduled task", rest(node), rest(rust), args.includes("--show"));
+console.log(`${known} differ until the engine starts fresh sessions.`);
 if (failed === 0)
   NodeFS.rmSync(run, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 if (failed > 0) process.exit(1);

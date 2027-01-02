@@ -188,9 +188,24 @@ pub(crate) fn decide(
             .rfind(|event| event.event_type == "thread.metadata-updated")
             .map(|event| event.payload.clone())
     });
+    // An archived thread's results are dropped before its sessions are let go.
+    let mut archiving: Option<String> = None;
     for mut event in events {
+        if matches!(
+            event.event_type.as_str(),
+            "thread.archived" | "provider-session.detached"
+        ) && let Some(thread_id) = archiving.take()
+        {
+            dispose_archived(state, &thread_id, env, emit)?;
+        }
+        if event.event_type == "thread.archived" {
+            archiving = Some(event.thread_id.clone());
+        }
         event.event_id = format!("event:{}", env.ids.uuid_v7());
         emit.push(event);
+    }
+    if let Some(thread_id) = archiving {
+        dispose_archived(state, &thread_id, env, emit)?;
     }
     for effect in effects {
         emit.push_effect(effect);
@@ -289,6 +304,40 @@ fn automatic_queued<'a>(runs: &'a [Value], messages: &[Value]) -> Vec<&'a Value>
                 })
         })
         .collect()
+}
+
+/// `disposeAllDelegatedCompletionCohorts`: an archived thread is told of no
+/// delegated result.
+fn dispose_archived(
+    state: &dyn State,
+    thread_id: &str,
+    env: &mut Env<'_>,
+    emit: &mut Emitter,
+) -> Result<(), Refusal> {
+    let runs = state.rows(thread_id, Table::Runs)?;
+    let mut parents: Vec<String> = runs
+        .iter()
+        .filter(|run| set(run, "delegatedCompletion"))
+        .map(|run| text(run, "id").to_string())
+        .collect();
+    for task in state.rows(thread_id, Table::Subagents)? {
+        let run_id = text(&task, "runId");
+        if text(&task, "origin") == "app_owned"
+            && !run_id.is_empty()
+            && !parents.iter().any(|parent| parent == run_id)
+        {
+            parents.push(run_id.to_string());
+        }
+    }
+    let how = delegated_stop::Disposal {
+        disposition: "disposed",
+        cancel_queued: false,
+        interrupted_wake: None,
+    };
+    for parent in parents {
+        delegated_stop::dispose_cohort(state, thread_id, &parent, &how, env, emit)?;
+    }
+    Ok(())
 }
 
 /// What a settlement ends first: the questions the next message would answer,

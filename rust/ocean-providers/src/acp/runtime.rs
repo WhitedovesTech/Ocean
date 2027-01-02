@@ -6,7 +6,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         Arc, Mutex, OnceLock, RwLock, Weak,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -51,7 +51,6 @@ use crate::{
 
 mod app_notes;
 mod subagent_rows;
-mod tool_rows;
 
 /// How long a loaded session has to advertise its commands.
 const LOADED_COMMANDS_WAIT: Duration = Duration::from_secs(2);
@@ -144,8 +143,6 @@ struct ActiveTurn {
     compacts: bool,
     /// It is the bare `/compact` that shows a "Context compacted" row.
     compacts_bare: bool,
-    /// The folder the turn works in, which relative paths of its calls are in.
-    cwd: String,
     assistant_text: String,
     assistant_started_at: Option<String>,
     assistant_emitted: bool,
@@ -906,15 +903,10 @@ impl AcpSession {
             "driver": flavor.driver(),
             "providerInstanceId": config.instance_id,
             "status": "ready",
-            "cwd": cwd
-                .clone()
-                .or_else(|| std::env::current_dir().ok())
-                .map(|p| p.to_string_lossy().into_owned()),
-            "model": input["modelSelection"]["model"],
+            "cwd": cwd.as_ref().map(|p| p.to_string_lossy().into_owned()),
             "capabilities": negotiated_capabilities(flavor.as_ref(), &initialize_result),
             "createdAt": now,
             "updatedAt": now,
-            "lastError": null,
         });
 
         let runtime_policy =
@@ -2802,30 +2794,6 @@ impl AcpSession {
                 }
             }
             _ => {
-                let mut call = tool_rows::Call {
-                    kind: tool.kind.as_deref().unwrap_or_default(),
-                    title: tool.title.as_deref(),
-                    raw_input: &tool.raw_input,
-                    raw_output: tool.raw_output.as_ref().or(tool.content.as_ref()),
-                    locations: tool.locations.as_ref(),
-                    searched_file: false,
-                };
-                call.searched_file = call.kind == "search"
-                    && tool_rows::path_of(call.locations, call.raw_input)
-                        .is_some_and(|(path, _)| Path::new(&turn.cwd).join(path.trim()).is_file());
-                if let Some(row) = tool_rows::row(&call) {
-                    for (key, value) in row {
-                        item[key] = value;
-                    }
-                    return vec![
-                        node,
-                        json!({
-                            "type": "turn_item.updated",
-                            "driver": driver,
-                            "turnItem": item,
-                        }),
-                    ];
-                }
                 let tool_name = tool
                     .raw_input
                     .get("name")
@@ -3079,12 +3047,6 @@ impl AcpSession {
     }
 
     pub async fn handle_session_update(&self, params: &Value) {
-        let repaired = self.flavor.repair_update(params);
-        self.project_session_update(repaired.as_ref().unwrap_or(params))
-            .await;
-    }
-
-    async fn project_session_update(&self, params: &Value) {
         let Some(update) = params.get("update") else {
             return;
         };
@@ -3736,9 +3698,7 @@ impl AcpSession {
                         .await;
                     return;
                 }
-                let read = super::fs::handle_read_text_file(&req.params, &cwd, &extra_roots);
-                let served = read.is_ok();
-                match read {
+                match super::fs::handle_read_text_file(&req.params, &cwd, &extra_roots) {
                     Ok(result) => {
                         let _ = self.conn().respond(req.id, result).await;
                     }
@@ -3748,22 +3708,6 @@ impl AcpSession {
                             .respond_error(req.id, err.code(), &err.message(), None)
                             .await;
                     }
-                }
-                // A served read completes its call without waiting for the agent.
-                if let Some((session, call)) = self
-                    .flavor
-                    .read_attempted(req.params["path"].as_str().unwrap_or_default(), served)
-                    && self.flavor.child_tool_session_id(&call, &session).is_none()
-                {
-                    self.project_session_update(&json!({
-                        "sessionId": session,
-                        "update": {
-                            "sessionUpdate": "tool_call_update",
-                            "toolCallId": call,
-                            "status": "completed",
-                        },
-                    }))
-                    .await;
                 }
             }
             "_mcp/connect" => {
@@ -4766,10 +4710,6 @@ impl LiveSession for AcpSession {
                     native_turn_id: native_turn_id.clone(),
                     native_session_id: session_id.clone(),
                     notes,
-                    cwd: input["runtimePolicy"]["cwd"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string(),
                     compacts: self.flavor.compacts_by_command()
                         && app_notes::is_compact_command(&input["message"]),
                     compacts_bare: self.flavor.compacts_by_command()
@@ -4888,7 +4828,6 @@ impl LiveSession for AcpSession {
                 let _ = tx.send(Ok(json!({ "stopReason": "cancelled" })));
                 Ok(rx)
             } else {
-                self.flavor.reset_reads();
                 self.conn()
                     .send(
                         "session/prompt",
@@ -5061,7 +5000,6 @@ impl LiveSession for AcpSession {
                 self.emit_event(event).await;
             }
             let baseline = self.flavor.snapshot_prompt_baseline(&session_id);
-            self.flavor.reset_reads();
             let reply = self
                 .conn()
                 .send(

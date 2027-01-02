@@ -37,7 +37,6 @@ use super::{
     errors::{classify_turn_failure, is_storage_full_log, log_shows_disk_full},
     plans::antigravity_update_steps,
     profile_mcp::{profile_mcp_names, wait_for_profile_mcp},
-    read_repair::ReadRepair,
     session_log::{inspect_session_log_outcome, read_last_step_index, reply_is_final},
 };
 
@@ -310,7 +309,6 @@ pub struct AntigravityFlavor {
     /// A chat session, which alone Node gives a log of its own: not a sign-in,
     /// a sign-out or a title.
     pub chat: bool,
-    reads: Arc<Mutex<ReadRepair>>,
     /// The log `agy` was last started with.
     log_file: Arc<Mutex<Option<PathBuf>>>,
     /// Off for a session that only signs out, which needs no sign-in.
@@ -345,7 +343,6 @@ impl Default for AntigravityFlavor {
             defaults: None,
             version_check: None,
             chat: false,
-            reads: Default::default(),
             log_file: Arc::new(Mutex::new(None)),
             seen_auth_urls: Arc::new(Mutex::new(HashSet::new())),
         }
@@ -810,20 +807,6 @@ impl AcpFlavor for AntigravityFlavor {
         let profile = self.profile_dir.clone()?;
         let log = self.log_file.lock().ok()?.clone()?;
         Some(Box::pin(wait_for_profile_mcp(profile, log)))
-    }
-
-    fn repair_update(&self, params: &Value) -> Option<Value> {
-        self.reads.lock().ok()?.repair(params)
-    }
-
-    fn read_attempted(&self, path: &str, served: bool) -> Option<(String, String)> {
-        self.reads.lock().ok()?.attempted(path, served)
-    }
-
-    fn reset_reads(&self) {
-        if let Ok(mut reads) = self.reads.lock() {
-            reads.reset();
-        }
     }
 
     fn compacts_by_command(&self) -> bool {

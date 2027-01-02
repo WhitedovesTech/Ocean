@@ -319,14 +319,6 @@ pub(crate) fn follows_current_conversation(message: Option<&Value>) -> bool {
     })
 }
 
-/// Task reports are delivered by rules of their own, which are not ported.
-pub(crate) fn has_unported_notification(message: &Value) -> bool {
-    message
-        .get("notification")
-        .and_then(|n| n.get("source"))
-        .is_some_and(|source| text(source, "kind") == "delegated_task")
-}
-
 /// The server telling a thread how a thread it launched ended. It is steered
 /// only where the agent confirms reading it, and queued again until it does.
 pub fn is_launch_completion(message: &Value) -> bool {

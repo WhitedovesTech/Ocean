@@ -338,7 +338,7 @@ pub(crate) fn launch_notice_target(
 
 /// The running turn a background result can be steered into without stopping
 /// what it does.
-fn steerable(
+pub(crate) fn steerable(
     state: &dyn State,
     env: &Env<'_>,
     thread_id: &str,
@@ -415,7 +415,7 @@ pub(crate) fn as_notices(state: &dyn State, plan: &mut Plan) -> Result<(), Refus
 }
 
 /// A label on one line, at most 80 units.
-fn label(value: Option<&str>) -> Option<String> {
+pub(crate) fn label(value: Option<&str>) -> Option<String> {
     let line = value?.trim().split('\n').next()?.trim();
     if line.is_empty() {
         return None;
@@ -788,6 +788,28 @@ pub(crate) fn accept(
     let Some(thread) = state.thread(thread_id)? else {
         return Err(rejected(format!("Thread {thread_id} was not found.")));
     };
+    if !accept_wake(state, thread_id, &thread, message_id, env, emit)? {
+        emit.event(
+            env,
+            "thread.metadata-updated",
+            thread_id,
+            Meta::default(),
+            thread,
+        );
+    }
+    Ok(())
+}
+
+/// `acceptDelegatedCompletionDelivery`: whether `message_id` is the wake its
+/// cohort still waits on, whose tasks are then delivered.
+pub(crate) fn accept_wake(
+    state: &dyn State,
+    thread_id: &str,
+    thread: &Value,
+    message_id: &str,
+    env: &mut Env<'_>,
+    emit: &mut Emitter,
+) -> Result<bool, Refusal> {
     let runs = state.rows(thread_id, Table::Runs)?;
     let messages = state.rows(thread_id, Table::Messages)?;
     let owner = by_id(&messages, message_id).map(|message| &message["delegatedCompletion"]);
@@ -800,14 +822,7 @@ pub(crate) fn accept(
                 && owner.is_some_and(|o| cohort["delivery"]["generation"] == o["generation"])
         });
     let Some(parent) = parent else {
-        emit.event(
-            env,
-            "thread.metadata-updated",
-            thread_id,
-            Meta::default(),
-            thread,
-        );
-        return Ok(());
+        return Ok(false);
     };
     let tasks = state.rows(thread_id, Table::Subagents)?;
     let live = is_live_run(parent);
@@ -879,7 +894,7 @@ pub(crate) fn accept(
     updated["delegatedCompletion"]["delivery"] = next.unwrap_or_default();
     let meta = Meta::run(text(parent, "id"), text(parent, "providerInstanceId"));
     emit.event_at(env, &now, "run.updated", thread_id, meta, updated);
-    Ok(())
+    Ok(true)
 }
 
 /// The wake to send for a parent run's reserved delivery, as

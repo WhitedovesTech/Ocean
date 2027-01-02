@@ -1,5 +1,4 @@
 import { scopeThreadRef, scopedThreadKey } from "@ocean/client-runtime/environment";
-import type { EnvironmentThreadShell } from "@ocean/client-runtime/state/models";
 import {
   resolveThreadConnectionStatus,
   resolveThreadWorkingStartedAt,
@@ -841,56 +840,6 @@ export async function deleteSelectedThreadEntries<
   }
 
   return { deletedThreadKeys, firstFailure };
-}
-
-/** How long deleting all settled threads waits for the next older page. */
-const SETTLED_DELETE_IDLE_MS = 250;
-const SETTLED_DELETE_IDLE_CHECKS = 40;
-
-/**
- * Deletes every settled thread and returns the first failure. Older ones arrive in pages, so it
- * reads the shelf again until none is left.
- */
-export async function deleteSettledShelf(input: {
-  readonly read: () => {
-    readonly threads: ReadonlyArray<EnvironmentThreadShell>;
-    readonly count: number;
-    readonly failed: boolean;
-  };
-  readonly allowed: (threads: ReadonlyArray<EnvironmentThreadShell>) => boolean;
-  readonly delete: (
-    threadRef: ScopedThreadRef,
-    options: { readonly deletedThreadKeys: ReadonlySet<string> },
-  ) => Promise<AtomCommandResult<unknown, unknown>>;
-}) {
-  const tried = new Set<string>();
-  let firstFailure: AsyncResult.Failure<unknown, unknown> | null = null;
-  let failedCount = 0;
-  let idleChecks = 0;
-  while (idleChecks < SETTLED_DELETE_IDLE_CHECKS) {
-    const shelf = input.read();
-    const entries = shelf.threads.flatMap((thread) => {
-      const threadRef = scopeThreadRef(thread.environmentId, thread.id);
-      const threadKey = scopedThreadKey(threadRef);
-      return tried.has(threadKey) ? [] : [{ threadKey, threadRef, thread }];
-    });
-    if (entries.length === 0) {
-      if (shelf.count <= failedCount || shelf.failed) break;
-      idleChecks += 1;
-      await new Promise((resolve) => setTimeout(resolve, SETTLED_DELETE_IDLE_MS));
-      continue;
-    }
-    idleChecks = 0;
-    for (const { threadKey } of entries) tried.add(threadKey);
-    if (!input.allowed(entries.map(({ thread }) => thread))) break;
-    const result = await deleteSelectedThreadEntries({
-      entries,
-      delete: ({ threadRef }, deletedThreadKeys) => input.delete(threadRef, { deletedThreadKeys }),
-    });
-    failedCount += entries.length - result.deletedThreadKeys.size;
-    firstFailure ??= result.firstFailure;
-  }
-  return firstFailure;
 }
 
 export function buildBulkTitleRegenerationContextMenuItem(

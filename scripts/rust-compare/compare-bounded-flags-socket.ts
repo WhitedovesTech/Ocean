@@ -582,35 +582,6 @@ async function runSide(kind: Kind) {
     );
     await get("gap plain", "/api/orchestration/threads/gap/bounded");
     await get("gap historyGap", "/api/orchestration/threads/gap/bounded?historyGap=1");
-
-    // Every older page back to the first message, as scrolling up loads them.
-    const read = async (path: string) =>
-      (await (
-        await fetch(`http://127.0.0.1:${server.port}${path}`, {
-          headers: { cookie: server.cookie, "x-ocean-orchestration-protocol": "2" },
-        })
-      ).json()) as Record<string, unknown>;
-    const ids = (rows: unknown) =>
-      (rows as ReadonlyArray<{ item: { id: string } }>).map((row) => row.item.id);
-    for (const thread of ["big", "gap"]) {
-      for (const query of ["", "deferWork=1&deferTurns=1"]) {
-        const path = `/api/orchestration/threads/${thread}`;
-        const bounded = await read(`${path}/bounded?${query}`);
-        let cursor = bounded.historyCursor as string | null | undefined;
-        const first = ids((bounded.projection as Record<string, unknown>).visibleTurnItems);
-        const pages: string[][] = [];
-        while (cursor && pages.length < 50) {
-          const page = await read(`${path}/history?cursor=${encodeURIComponent(cursor)}&${query}`);
-          pages.push(ids(page.items));
-          cursor = page.nextCursor as string | null;
-        }
-        const all = [...pages.toReversed().flat(), ...first];
-        steps.push([
-          `${thread} history ${query || "plain"}`,
-          { pages, repeated: all.length - new Set(all).size, ended: !cursor },
-        ]);
-      }
-    }
     return steps;
   } finally {
     await server.stop();

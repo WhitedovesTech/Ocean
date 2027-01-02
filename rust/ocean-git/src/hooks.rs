@@ -136,16 +136,6 @@ pub fn without_hooks<T>(cwd: &str, run: impl FnOnce() -> T) -> Result<T, Failed>
     Ok(runner::with_hooks_off(names, run))
 }
 
-/// [`without_hooks`] for commands in any of several repositories, each with
-/// hooks of its own.
-pub fn without_hooks_in<T>(cwds: &[String], run: impl FnOnce() -> T) -> Result<T, Failed> {
-    let mut names = Vec::new();
-    for cwd in cwds {
-        names.extend(configured(cwd)?.into_iter().map(|hook| hook.name));
-    }
-    Ok(runner::with_hooks_off(names, run))
-}
-
 /// Whether a push from `cwd` would start a hook. One that cannot be read is an
 /// error: unknown never counts as no hook.
 pub fn has_push_hook(cwd: &str) -> Result<bool, Failed> {

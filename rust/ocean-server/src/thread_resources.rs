@@ -51,7 +51,6 @@ impl ThreadResources for ServerResources {
                 project_root: script.project_root,
                 worktree: script.worktree,
                 settle_terminal: Some(&terminal),
-                observed: true,
                 may_type: &|| true,
             },
         )?;

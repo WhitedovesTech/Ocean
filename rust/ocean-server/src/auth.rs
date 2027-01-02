@@ -1831,10 +1831,7 @@ impl AuthStore {
                 return Err(AuthFailure::InvalidCredential);
             }
             let ticket_hash = URL_SAFE_NO_PAD.encode(Sha256::digest(trimmed.as_bytes()));
-            // A device view reads its settings and opens its video with one media
-            // ticket, so only an rpc ticket is spent by its first use.
-            let single_use = audience == "rpc";
-            if single_use && guard.consumed_ws_tickets.contains_key(&ticket_hash) {
+            if guard.consumed_ws_tickets.contains_key(&ticket_hash) {
                 return Err(AuthFailure::InvalidCredential);
             }
             if let Some(expected_jkt) = claims.jkt.as_deref() {
@@ -1861,9 +1858,7 @@ impl AuthStore {
             if row_exp <= now {
                 return Err(AuthFailure::ExpiredSession);
             }
-            if single_use {
-                guard.consumed_ws_tickets.insert(ticket_hash, claims.exp);
-            }
+            guard.consumed_ws_tickets.insert(ticket_hash, claims.exp);
             let scopes = filter_legacy_scopes(&row.scopes);
             return Ok(VerifiedSession {
                 session_id: row.session_id,

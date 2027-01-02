@@ -143,11 +143,6 @@ fn queued_start(
     };
     let message = by_id(&messages, text(run, "userMessageId"))
         .ok_or_else(|| not_supported("a queued run without its message"))?;
-    if has_unported_notification(message) {
-        return Err(not_supported(
-            "starting a queued task result or launch notice",
-        ));
-    }
     let follows_current = follows_current_conversation(Some(message));
     let selection = if follows_current {
         thread["modelSelection"].clone()

@@ -66,68 +66,6 @@ fn is_intermediate_baseline(checkpoint: &Value) -> bool {
         && int(checkpoint, "ordinalWithinScope") > 0
 }
 
-/// The history the provider that took over after `checkpoint` was told inside
-/// its first prompt, where the run before it never got a snapshot. Rewinding
-/// there starts that provider's conversation over.
-/// `findProviderHandoffAtRewindBoundary`.
-pub fn rewind_handoff(
-    state: &dyn State,
-    thread_id: &str,
-    provider_thread: &Value,
-    scope: &Value,
-    checkpoint: &Value,
-) -> Result<Option<Value>, Refusal> {
-    if !is_intermediate_baseline(checkpoint)
-        || text(checkpoint, "status") == "stale"
-        || text(scope, "kind") != "root_run"
-    {
-        return Ok(None);
-    }
-    let ordinal = target_ordinal(checkpoint);
-    let runs = state.rows(thread_id, Table::Runs)?;
-    let source = runs.iter().find(|run| int(run, "ordinal") == ordinal);
-    let next = runs.iter().find(|run| int(run, "ordinal") == ordinal + 1);
-    let Some(next) = next.filter(|next| next["rootNodeId"] == checkpoint["nodeId"]) else {
-        return Ok(None);
-    };
-    let handoffs = state.rows(thread_id, Table::ContextHandoffs)?;
-    let carried = handoffs
-        .iter()
-        .filter(|handoff| handoff["id"] == next["contextHandoffId"]);
-    Ok(handoff_at_boundary(provider_thread, source, carried)
-        .filter(|handoff| handoff["delivery"]["status"] == "inline")
-        .cloned())
-}
-
-/// `findProviderHandoffAtRewindBoundary`: the whole history `provider_thread`
-/// was given when it took over after `predecessor`, which failed without a
-/// snapshot on another provider thread.
-pub(crate) fn handoff_at_boundary<'a>(
-    provider_thread: &Value,
-    predecessor: Option<&Value>,
-    handoffs: impl IntoIterator<Item = &'a Value>,
-) -> Option<&'a Value> {
-    let predecessor = predecessor?;
-    let ordinal = int(predecessor, "ordinal");
-    if text(predecessor, "status") != "failed"
-        || set(predecessor, "checkpointId")
-        || !set(predecessor, "providerThreadId")
-        || predecessor["providerThreadId"] == provider_thread["id"]
-        || provider_thread["firstRunOrdinal"].as_i64() != Some(ordinal + 1)
-    {
-        return None;
-    }
-    handoffs.into_iter().find(|handoff| {
-        handoff["toProviderThreadId"] == provider_thread["id"]
-            && handoff["fromProviderThreadIds"]
-                .as_array()
-                .is_some_and(|from| from.contains(&predecessor["providerThreadId"]))
-            && handoff["coveredRunOrdinals"]["to"].as_i64() == Some(ordinal)
-            && handoff["strategy"] == "full_thread_summary"
-            && handoff["status"] == "ready"
-    })
-}
-
 /// The run's last provider turn on its active attempt.
 fn turn_of<'a>(turns: &'a [Value], attempt: Option<&Value>) -> Option<&'a Value> {
     let attempt = attempt?;
@@ -195,23 +133,15 @@ pub(crate) fn request(
     let checkpoint = by_id(&checkpoints, checkpoint_id)
         .ok_or_else(|| rejected(format!("Checkpoint {checkpoint_id} was not found.")))?;
     let restore = restores_files(command);
-    let intermediate = is_intermediate_baseline(checkpoint);
-    if intermediate {
+    if is_intermediate_baseline(checkpoint) {
         if restore {
             return Err(rejected(
                 "The preceding run has no file checkpoint. Rewind the conversation and keep file changes.",
             ));
         }
-        let scopes = state.rows(thread_id, Table::CheckpointScopes)?;
-        let told = by_id(&scopes, text(checkpoint, "scopeId"))
-            .map(|scope| rewind_handoff(state, thread_id, provider_thread, scope, checkpoint))
-            .transpose()?
-            .flatten();
-        if told.is_none() {
-            return Err(rejected(
-                "The provider conversation cannot be restored to the start of this handoff.",
-            ));
-        }
+        return Err(not_supported(
+            "rewinding to the start of a provider handoff",
+        ));
     }
     let in_task_folder = opt_text(&thread, "worktreePath")
         .map(|path| state.in_task_folder(path))
@@ -258,7 +188,7 @@ pub(crate) fn request(
             RestoreIsolation::Shared => return Err(rejected(SHARED_WORKSPACE)),
         }
     }
-    if ordinal > 0 && !intermediate {
+    if ordinal > 0 {
         let runs = state.rows(thread_id, Table::Runs)?;
         let run = runs.iter().find(|run| int(run, "ordinal") == ordinal);
         let attempts = state.rows(thread_id, Table::Attempts)?;
@@ -387,19 +317,11 @@ pub fn rewound(
         || text(checkpoint, "scopeId") != scope_id
         || !(text(checkpoint, "status") == "ready"
             || (!restore && matches!(text(checkpoint, "status"), "error" | "missing")))
+        || is_intermediate_baseline(checkpoint)
         || text(provider_thread, "id") != text(&thread, "activeProviderThreadId")
         || text(provider_thread, "providerInstanceId")
             != text(&thread["modelSelection"], "instanceId")
     {
-        return Err(invalid());
-    }
-    let intermediate = is_intermediate_baseline(checkpoint);
-    let scopes = state.rows(thread_id, Table::CheckpointScopes)?;
-    let told = by_id(&scopes, scope_id)
-        .map(|scope| rewind_handoff(state, thread_id, provider_thread, scope, checkpoint))
-        .transpose()?
-        .flatten();
-    if intermediate && (restore || told.is_none()) {
         return Err(invalid());
     }
     let ordinal = target_ordinal(checkpoint);
@@ -429,10 +351,6 @@ pub fn rewound(
     } else {
         json!(ordinal)
     };
-    // The provider's conversation still begins where it took over.
-    if intermediate {
-        rewound["firstRunOrdinal"] = provider_thread["firstRunOrdinal"].clone();
-    }
     rewound["updatedAt"] = json!(now);
     emit.event(
         env,
@@ -445,22 +363,19 @@ pub fn rewound(
     // History sent inside a discarded prompt goes with it, even where the
     // native session kept its id.
     let discarded = |id: &Value| rolled_back.iter().any(|run| run["id"] == *id);
-    let carried_away = state
-        .rows(thread_id, Table::ContextHandoffs)?
-        .into_iter()
-        .filter(|handoff| {
-            let delivery = &handoff["delivery"];
-            let carried = match &delivery["runId"] {
-                Value::Null => &handoff["targetRunId"],
-                run => run,
-            };
-            handoff["toProviderThreadId"] == provider_thread["id"]
-                && delivery["status"] == "inline"
-                && discarded(carried)
-                && told.as_ref().is_none_or(|told| told["id"] != handoff["id"])
-        });
-    for handoff in told.clone().into_iter().chain(carried_away) {
-        let mut payload = handoff;
+    for handoff in state.rows(thread_id, Table::ContextHandoffs)? {
+        let delivery = &handoff["delivery"];
+        let carried = match &delivery["runId"] {
+            Value::Null => &handoff["targetRunId"],
+            run => run,
+        };
+        if handoff["toProviderThreadId"] != provider_thread["id"]
+            || delivery["status"] != "inline"
+            || !discarded(carried)
+        {
+            continue;
+        }
+        let mut payload = handoff.clone();
         if let Some(fields) = payload.as_object_mut() {
             fields.remove("delivery");
         }
@@ -475,6 +390,7 @@ pub fn rewound(
     }
 
     // The thread's checkpoints past the target, then tracked repositories'.
+    let scopes = state.rows(thread_id, Table::CheckpointScopes)?;
     let manual = |id: &str| by_id(&scopes, id).is_some_and(|scope| text(scope, "kind") == "manual");
     let mut stale: Vec<&Value> = checkpoints
         .iter()

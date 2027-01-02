@@ -331,7 +331,7 @@ fn during(step: &str, cause: impl std::fmt::Display) -> Stop {
     ))
 }
 
-pub(crate) fn git_message(error: &refs::GitFailure) -> String {
+fn git_message(error: &refs::GitFailure) -> String {
     let reason = error
         .reason
         .map_or_else(String::new, |reason| format!(" ({reason})"));
@@ -1181,7 +1181,6 @@ fn run_steps(
                 project_root: root,
                 worktree: path,
                 settle_terminal: None,
-                observed: true,
                 may_type: &|| {
                     agent_access::project_code_allowed(state, thread, task.run_id.as_deref())
                 },
@@ -1354,7 +1353,6 @@ pub(crate) fn start_setup_for_thread(
             project_root,
             worktree,
             settle_terminal: None,
-            observed: true,
             may_type: &|| true,
         },
     )

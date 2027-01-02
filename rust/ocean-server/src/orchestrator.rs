@@ -14,9 +14,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
 mod attachments;
-mod rendered_files;
 pub mod engine;
 pub mod recovery;
+mod rendered_files;
 pub mod restore;
 pub mod snapshots;
 
@@ -649,6 +649,14 @@ pub fn dispatch_cancelling(
     let wakes_parent = kind == "delegated_task.wake-policy"
         || (kind == "delegated_task.completion-delivery.acknowledge"
             && command["observedByRunId"].is_null());
+    // A restart or a cancelled wake can reserve the next one for a sibling.
+    let reserves_wake = matches!(
+        kind.as_str(),
+        "message.dispatch"
+            | "queued-run.cancel"
+            | "run.interrupt"
+            | "queued-message.promote-to-steer"
+    ) && command.get("delegatedCompletion").is_none();
     // Lowering a mode can free a queue that waited under the ceiling.
     let mode_changed = kind == "thread.runtime-mode.set" && lock(host).settings.ceiling.is_some();
     // A steer follow-up takes its place first and starts the queue after it commits.
@@ -703,7 +711,12 @@ pub fn dispatch_cancelling(
             host,
         )?;
     }
-    if wakes_parent {
+    let reserved = reserves_wake
+        && outcome.stored_events.iter().any(|stored| {
+            stored.event.event_type == "subagent.updated"
+                && stored.event.payload["completionDelivery"]["state"] == "claimed"
+        });
+    if wakes_parent || reserved {
         let runs = SqlState(reader)
             .rows(&thread_id, Table::Runs)
             .map_err(|error| DispatchError::Unrecorded(error.to_string()))?;
@@ -817,6 +830,18 @@ pub fn react(
                 }
             }
             _ => {}
+        }
+        // A delegated child's question wakes its parent; a stale wake is cancelled.
+        let commands = ocean_orchestrator::question_reactions(
+            &SqlState(reader),
+            &event.thread_id,
+            &event.event_type,
+            event.run_id.as_deref(),
+            &event.payload,
+        )
+        .map_err(|refusal| DispatchError::Unrecorded(refusal.to_string()))?;
+        for command in commands {
+            ignore_refusal(dispatch(writer, reader, command, host))?;
         }
     }
     Ok(())
@@ -1238,6 +1263,19 @@ fn start_queue_once(
     if !tidied.events.is_empty() {
         let now_iso = ocean_orchestrator::time::format_iso_ms(lock(host).now_ms);
         writer.write(tidied, now_iso)?;
+    }
+    // A queued wake for a question already answered leaves before it starts.
+    let stale = {
+        let mut host = lock(host);
+        let mut env = host.env();
+        ocean_orchestrator::stale_question_wakes(&SqlState(reader), thread_id, &mut env)
+            .map_err(|refusal| DispatchError::Unrecorded(refusal.to_string()))?
+    };
+    if !stale.events.is_empty() {
+        let events = stale.events.clone();
+        let now_iso = ocean_orchestrator::time::format_iso_ms(lock(host).now_ms);
+        writer.write(stale, now_iso)?;
+        react(writer, reader, &events, host)?;
     }
     let plan = {
         let mut host = lock(host);

@@ -2390,7 +2390,7 @@ impl LiveSession for CodexSession {
             inner.ensure_initialized(slot).await?;
             let config = inner.read_config(slot, &policy["cwd"]).await;
             let mut params = inner.thread_params(Some(&app_thread), input, &config);
-            let source = if app_thread.starts_with("thread:subagent:") {
+            let source = if app_thread.starts_with("thread:delegated-task:") {
                 "subagent"
             } else {
                 "user"

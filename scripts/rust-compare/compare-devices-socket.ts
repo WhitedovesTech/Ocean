@@ -299,29 +299,6 @@ async function scenario(kind: Kind, port: number): Promise<Results> {
     ] as const) {
       results.push([`hub socket ${name}`, await socketExchange(hubSocket(path), cookie)]);
     }
-    // The desktop window signs in by a ticket: one opens the device's settings and then its video.
-    const ticket = async (use: string) => {
-      const response = await fetch(
-        `http://127.0.0.1:${server.port}/api/auth/websocket-ticket/${use}`,
-        { method: "POST", headers: { cookie: server.cookie } },
-      );
-      return encodeURIComponent(((await response.json()) as { ticket: string }).ticket);
-    };
-    const media = await ticket("media");
-    await http("hub by ticket", `/vendor/serve-emu/api/devices?wsTicket=${media}`, {}, "none=1");
-    for (const attempt of ["first", "again"]) {
-      results.push([
-        `hub socket by the same ticket, ${attempt}`,
-        await socketExchange(hubSocket(`/vendor/serve-emu/ws?wsTicket=${media}`), "none=1"),
-      ]);
-    }
-    const rpc = await ticket("rpc");
-    await http(
-      "hub by an rpc ticket",
-      `/vendor/serve-emu/api/devices?wsTicket=${rpc}`,
-      {},
-      "none=1",
-    );
 
     await call("close one", "device.close", { threadId: "t1", deviceId: "PHONE123" });
     await call("close nothing", "device.close", { threadId: "nobody" });

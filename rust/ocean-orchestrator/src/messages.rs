@@ -7,7 +7,9 @@ use crate::{
     Emitter, Env, Refusal, State,
     emit::Meta,
     handoff::{self, HistoryMode},
-    idle_window, ids, limits, not_supported, recovery, rejected,
+    idle_window, ids, limits, not_supported,
+    questions::stale_question_wake,
+    recovery, rejected,
     restart_note::*,
     rules::*,
     state::Table,
@@ -659,9 +661,6 @@ pub(crate) fn dispatch_to(
             return Err(not_supported(format!("a message with {field}")));
         }
     }
-    if has_unported_notification(command) {
-        return Err(not_supported("a task result or launch notice"));
-    }
     if set(&thread, "deletedAt") {
         return Err(rejected(format!("Thread {thread_id} is deleted.")));
     }
@@ -796,6 +795,22 @@ pub(crate) fn dispatch_to(
             }
         }
     };
+    // A wake for a question that no longer waits is taken and changes nothing.
+    if stale_question_wake(
+        state,
+        thread_id,
+        text(command, "messageId"),
+        &command["notification"],
+    )? {
+        emit.event(
+            env,
+            "thread.metadata-updated",
+            thread_id,
+            Meta::default(),
+            records.thread.clone(),
+        );
+        return Ok(());
+    }
     let provider_instance = records.field("providerInstanceId").to_string();
 
     // The first send establishes a read watermark, so its completion can be unread.

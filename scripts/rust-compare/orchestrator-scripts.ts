@@ -3567,6 +3567,19 @@ export const scripts: ReadonlyArray<Script> = [
     ],
   },
   {
+    name: "archive-with-results",
+    steps: [
+      create("thread:done"),
+      send("thread:done", "Work"),
+      delegatedTask("thread:done", "completed", () => ({
+        completionDelivery: pendingDelivery,
+        result: "Found it",
+      })),
+      finishRun("thread:done"),
+      command("thread.archive", "thread:done"),
+    ],
+  },
+  {
     name: "cancel-a-wake",
     steps: (() => {
       // The queued message with ordinal 2 is the wake that carries these results.

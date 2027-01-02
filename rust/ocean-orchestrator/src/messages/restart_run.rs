@@ -12,6 +12,7 @@ use super::{
 };
 use crate::{
     Emitter, Env, Refusal, State,
+    delegated_delivery::accept_wake,
     emit::Meta,
     handoff::{self, HistoryMode, ProviderHandoff},
     ids, not_supported,
@@ -54,13 +55,6 @@ pub(crate) fn restart_run(
     let instance_id = text(restart.selection, "instanceId");
     let old_instance = text(target, "providerInstanceId");
     let instance_changed = old_instance != instance_id;
-    if records
-        .messages
-        .iter()
-        .any(|m| m["id"] == target["userMessageId"] && set(m, "delegatedCompletion"))
-    {
-        return Err(not_supported("restarting a delegated task's wake"));
-    }
     let now = env.now_iso();
     let attempts = state.rows(thread_id, Table::Attempts)?;
     let nodes = state.rows(thread_id, Table::Nodes)?;
@@ -354,6 +348,16 @@ pub(crate) fn restart_run(
         meta.clone(),
         scope,
     );
+    // The new message replaces the run's input, so a wake it was running could
+    // not be settled at its end. Its turn ran, so the wake arrived.
+    accept_wake(
+        state,
+        thread_id,
+        restart.thread,
+        text(target, "userMessageId"),
+        env,
+        emit,
+    )?;
     if let Some((handoff, _)) = &handed_off {
         let range = &handoff["coveredRunOrdinals"];
         let covered: Vec<&Value> = records

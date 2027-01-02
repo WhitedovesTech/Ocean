@@ -830,7 +830,6 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
                 onSettle={noop}
                 onActionSweepStart={noop}
                 onUnsettle={noop}
-                onDelete={noop}
                 onSnooze={noop}
                 onUnsnooze={noop}
                 onUnpin={noop}

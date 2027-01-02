@@ -2341,19 +2341,7 @@ fn answer(
             crate::scheduled::rpc::answer(state, tag, payload)
         }
         "orchestration.dispatchCommand" if let Some(chat) = &state.chat => {
-            let result = chat.dispatch_command(payload);
-            // A retried run waits for its checkout, which only this makes.
-            if result.is_ok()
-                && payload["type"] == "prepared-run.retry"
-                && let Some(preparation) = chat.retry_preparation(payload)
-            {
-                launch_worktree::schedule(
-                    state.clone(),
-                    tokio::runtime::Handle::current(),
-                    preparation,
-                );
-            }
-            result
+            chat.dispatch_command(payload)
         }
         "orchestration.launchThread"
             if project_clones::blocks(payload["projectId"].as_str().unwrap_or_default()) =>
@@ -3086,9 +3074,6 @@ fn handle_get_thread_projection(state: &AppState, payload: &Value) -> Result<Val
         crate::thread_bounded::trim_closed_plans(&mut projection);
     }
     crate::thread_bounded::drop_rewound_runs(&mut projection);
-    if !reads_records {
-        crate::thread_bounded::retain_shown_runs(&mut projection);
-    }
     crate::thread_bounded::retain_shown_messages(&mut projection);
     if payload["acceptPrunedOffWindowMessages"] == true {
         crate::thread_bounded::prune_off_window_messages(&mut projection);

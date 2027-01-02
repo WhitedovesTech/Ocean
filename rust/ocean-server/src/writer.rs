@@ -457,31 +457,9 @@ fn run_writer_loop(
                 run_id,
                 reply,
             } => {
-                // An item carried over from an earlier run moves to this one.
-                let moved = conn.execute(
-                    "WITH bounds AS (
-                       SELECT ordinal * 1000000 AS base
-                       FROM orchestration_v2_projection_runs
-                       WHERE thread_id = ?1 AND run_id = ?3
-                     )
-                     UPDATE orchestration_v2_turn_item_positions SET ordinal = (
-                       CASE WHEN EXISTS(
-                         SELECT 1 FROM orchestration_v2_turn_item_positions
-                         WHERE thread_id = ?1 AND ordinal = (SELECT base FROM bounds)
-                       ) THEN (
-                         SELECT MAX(ordinal) + 1 FROM orchestration_v2_turn_item_positions
-                         WHERE thread_id = ?1 AND ordinal BETWEEN (SELECT base FROM bounds)
-                           AND (SELECT base + 999999 FROM bounds)
-                       ) ELSE (SELECT base FROM bounds) END
-                     )
-                     WHERE thread_id = ?1 AND turn_item_id = ?2 AND ordinal NOT BETWEEN
-                       (SELECT base FROM bounds) AND (SELECT base + 999999 FROM bounds)",
-                    params![thread_id, item_id, run_id],
-                );
-                let res = moved
-                    .and_then(|_| {
-                        conn.execute(
-                            "WITH bounds AS (
+                let res = conn
+                    .execute(
+                        "WITH bounds AS (
                            SELECT ordinal * 1000000 AS base
                            FROM orchestration_v2_projection_runs
                            WHERE thread_id = ?1 AND run_id = ?3
@@ -502,9 +480,8 @@ fn run_writer_loop(
                            SELECT 1 FROM orchestration_v2_turn_item_positions
                            WHERE thread_id = ?1 AND turn_item_id = ?2
                          )",
-                            params![thread_id, item_id, run_id],
-                        )
-                    })
+                        params![thread_id, item_id, run_id],
+                    )
                     .map(|_| ())
                     .map_err(WriterError::from_sqlite);
                 let _ = reply.send(res);
@@ -800,39 +777,6 @@ fn commit_rejected_tx(
     Ok(stored)
 }
 
-/// No reader takes a record with an empty id: the client cannot show its chat
-/// and the Node server does not start. Such an event is not stored, and an
-/// empty reference is stored as none.
-fn storable(event: &PendingEvent) -> Option<Cow<'_, PendingEvent>> {
-    let blank = |value: &Value| value.as_str().is_some_and(|text| text.trim().is_empty());
-    if blank(&event.payload["id"]) {
-        eprintln!(
-            "not storing a {} without an id on thread {}",
-            event.event_type, event.thread_id
-        );
-        return None;
-    }
-    const REFERENCES: [&str; 6] = [
-        "runId",
-        "nodeId",
-        "providerSessionId",
-        "providerThreadId",
-        "providerTurnId",
-        "activeProviderThreadId",
-    ];
-    if !REFERENCES.iter().any(|key| blank(&event.payload[*key])) {
-        return Some(Cow::Borrowed(event));
-    }
-    let mut event = event.clone();
-    for key in REFERENCES {
-        if blank(&event.payload[key]) {
-            eprintln!("storing an empty {key} of a {} as none", event.event_type);
-            event.payload[key] = Value::Null;
-        }
-    }
-    Some(Cow::Owned(event))
-}
-
 fn apply_plan_in_tx(
     conn: &Connection,
     hints: &mut PromptHints,
@@ -852,9 +796,6 @@ fn apply_plan_in_tx(
 
     let run_ordinals = run_ordinals(&plan.events);
     for event in &plan.events {
-        let Some(event) = storable(event) else {
-            continue;
-        };
         let event = &positioned(
             conn,
             event,
@@ -917,9 +858,6 @@ fn write_tx(
         let mut stored_events = Vec::with_capacity(plan.events.len());
         let run_ordinals = run_ordinals(&plan.events);
         for event in &plan.events {
-            let Some(event) = storable(event) else {
-                continue;
-            };
             let event = &positioned(
                 conn,
                 event,

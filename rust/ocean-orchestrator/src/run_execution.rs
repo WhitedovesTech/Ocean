@@ -6,15 +6,9 @@
 use serde_json::{Map, Value, json};
 
 use crate::{
-    Env, PendingEffect, PendingEvent, Plan, Refusal, State,
-    consumer::child_turns_continue,
-    handoff::context_usage_for_handoff,
-    handoff_start::{SessionFacts, rewound_handoff},
-    ids, not_supported,
-    open_work::OpenWork,
-    route::RouteIdentity,
-    rules::*,
-    state::Table,
+    Env, PendingEffect, PendingEvent, Plan, Refusal, State, consumer::child_turns_continue,
+    handoff::context_usage_for_handoff, handoff_start::SessionFacts, ids, not_supported,
+    open_work::OpenWork, route::RouteIdentity, rules::*, state::Table,
 };
 
 /// The session the adapter opened and the provider thread it loaded.
@@ -261,12 +255,7 @@ impl RunExecution {
             .filter(|v| !v.is_null())
             .cloned()
             .unwrap_or_else(|| json!(now));
-        let mut run = with(run, json!({ "status": "running", "startedAt": started_at }));
-        // The turn takes over the history a rewound one was told.
-        let rewound = rewound_handoff(state, thread_id, start.run_id)?;
-        if let Some(handoff) = &rewound {
-            run["contextHandoffId"] = handoff["id"].clone();
-        }
+        let run = with(run, json!({ "status": "running", "startedAt": started_at }));
         let mut changes = Map::new();
         if let Some(native_id) = provider_thread
             .get("nativeThreadRef")
@@ -340,46 +329,6 @@ impl RunExecution {
             event.provider_instance_id = Some(instance_id.clone());
             event
         }));
-        if let Some(handoff) = &rewound {
-            // The item showing it moves to this turn, which shows the switch.
-            let items = state.rows(thread_id, Table::TurnItems)?;
-            let shown = ids::run_signal_turn_item(
-                text(handoff, "targetRunId"),
-                &format!("context-handoff:{}", text(handoff, "id")),
-            );
-            if let Some(prior) =
-                by_id(&items, &shown).filter(|item| text(item, "type") == "handoff")
-            {
-                let mut moved = vec![with(
-                    prior,
-                    json!({
-                        "runId": execution.run["id"],
-                        "nodeId": execution.root_node["id"],
-                        "providerThreadId": stored["id"],
-                        "toProviderThreadId": stored["id"],
-                        "toModel": execution.run["modelSelection"]["model"],
-                        "updatedAt": now,
-                    }),
-                )];
-                if let Some(prompt) = items.iter().find(|item| {
-                    text(item, "type") == "user_message"
-                        && item["messageId"] == execution.run["userMessageId"]
-                        && set(item, "modelSwitch")
-                }) {
-                    let mut prompt = prompt.clone();
-                    if let Some(fields) = prompt.as_object_mut() {
-                        fields.remove("modelSwitch");
-                    }
-                    moved.push(prompt);
-                }
-                events.extend(moved.into_iter().map(|item| {
-                    let mut event = env.event("turn-item.updated", thread_id, item);
-                    event.run_id = Some(start.run_id.to_string());
-                    event.provider_instance_id = Some(instance_id.clone());
-                    event
-                }));
-            }
-        }
         events.extend([
             execution.run_event(env, "run.updated", execution.run.clone()),
             execution.run_event(env, "run-attempt.updated", execution.attempt.clone()),

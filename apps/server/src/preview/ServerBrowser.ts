@@ -328,8 +328,6 @@ export class ServerBrowser extends Context.Service<
       readonly maxWidth: number;
       readonly maxHeight: number;
       readonly quality: number;
-      /** Full size and quality while the page moves, for a viewer on this machine. */
-      readonly steady?: boolean;
       readonly canOperate: boolean;
       readonly paused?: boolean;
     }) => Effect.Effect<
@@ -3964,7 +3962,7 @@ const make = Effect.gen(function* () {
       const arrivedAt = Date.now();
       recentFrames.push(arrivedAt);
       while (recentFrames[0]! < arrivedAt - SCREENCAST_MOTION_WINDOW_MS) recentFrames.shift();
-      if (input.steady !== true && !motion && recentFrames.length >= SCREENCAST_MOTION_FRAMES) {
+      if (!motion && recentFrames.length >= SCREENCAST_MOTION_FRAMES) {
         motion = true;
         void startScreencast(0.5);
       } else if (
