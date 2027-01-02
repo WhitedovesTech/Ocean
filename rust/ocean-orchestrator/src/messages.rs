@@ -13,7 +13,7 @@ use crate::{
     state::Table,
     steer,
     steer::{Mode, QueuedStop, Steer, View},
-    time, unavailable_agent,
+    switch, time, unavailable_agent,
 };
 
 mod handoff_run;
@@ -118,6 +118,94 @@ fn compaction_still_due(state: &dyn State, thread: &Value, now_ms: i64) -> Resul
     Ok(!busy)
 }
 
+/// The immediate start of a fresh session, which also minds a fork or
+/// merge-back still to be applied.
+fn released_by_fresh(
+    state: &dyn State,
+    env: &Env<'_>,
+    records: &Thread,
+    thread_id: &str,
+    active: Option<&Value>,
+    new: &NewRun<'_>,
+) -> Result<Vec<Value>, Refusal> {
+    let scheduled = set(new.command, "scheduledTaskId");
+    // A user's fresh run supersedes a fork still to be applied; a schedule's does not.
+    let forking = handoff_run::pending_fork(state, thread_id)?.is_some();
+    if !handoff_run::pending_merge_backs(state, thread_id)?.is_empty() {
+        return Err(rejected(
+            "Send a message without /clear to apply the merged context first.",
+        ));
+    }
+    if forking && scheduled {
+        return Err(rejected(
+            "A fresh session can't start while a fork or merge is still being applied.",
+        ));
+    }
+    if forking {
+        return Err(not_supported(
+            "a fresh session over a fork still being applied",
+        ));
+    }
+    let active = active.or_else(|| {
+        by_id(
+            &records.provider_threads,
+            records.field("activeProviderThreadId"),
+        )
+    });
+    let (released, busy) = fresh_sessions(state, env, thread_id, active)?;
+    // A schedule has nobody to wait or press Stop, so a busy one stays.
+    if busy.is_some() && !scheduled {
+        return Err(rejected(
+            "The current session is still running background agents or commands, and a fresh session would end them. Wait for them to finish, or press Stop, then send the message again.",
+        ));
+    }
+    Ok(released)
+}
+
+/// A queued fresh start. Nobody waits on it to refuse it, so a user's ends the
+/// busy session too: left behind, it would take turns outside the new one.
+pub(crate) fn released_by_fresh_start(
+    state: &dyn State,
+    env: &Env<'_>,
+    thread_id: &str,
+    active: Option<&Value>,
+    scheduled: bool,
+) -> Result<Vec<Value>, Refusal> {
+    let (mut released, busy) = fresh_sessions(state, env, thread_id, active)?;
+    if !scheduled {
+        released.extend(busy);
+    }
+    Ok(released)
+}
+
+/// `sessionsReleasedByFreshContext`: the session of the conversation left
+/// behind, unless one session holds several. Idle ones, and a busy one.
+fn fresh_sessions(
+    state: &dyn State,
+    env: &Env<'_>,
+    thread_id: &str,
+    active: Option<&Value>,
+) -> Result<(Vec<Value>, Option<Value>), Refusal> {
+    let held = active.map(|thread| text(thread, "providerSessionId"));
+    let (mut idle, mut busy) = (Vec::new(), None);
+    for session in state.rows(thread_id, Table::ProviderSessions)? {
+        let many = session["capabilities"]["sessions"]["supportsMultipleProviderThreadsPerSession"]
+            == true;
+        if held != Some(text(&session, "id"))
+            || matches!(text(&session, "status"), "stopped" | "error")
+            || many
+        {
+            continue;
+        }
+        if session_is_busy(env, &session, thread_id) {
+            busy = Some(session);
+        } else {
+            idle.push(session);
+        }
+    }
+    Ok((idle, busy))
+}
+
 /// The proposed plan `sourcePlanRef` names, which must still be open.
 fn source_plan(
     state: &dyn State,
@@ -216,7 +304,7 @@ fn has_title_before_first_message(thread: &Value, seed: &str) -> bool {
         && title != seed.trim()
 }
 
-fn provider_predates_boundary(provider_thread: &Value, boundary: i64) -> bool {
+pub(crate) fn provider_predates_boundary(provider_thread: &Value, boundary: i64) -> bool {
     boundary > 0
         && provider_thread
             .get("firstRunOrdinal")
@@ -571,9 +659,6 @@ pub(crate) fn dispatch_to(
             return Err(not_supported(format!("a message with {field}")));
         }
     }
-    if flag(command, "freshContext") {
-        return Err(not_supported("starting a fresh session"));
-    }
     if has_unported_notification(command) {
         return Err(not_supported("a task result or launch notice"));
     }
@@ -711,16 +796,6 @@ pub(crate) fn dispatch_to(
             }
         }
     };
-    // Node starts a waiting queued message first, in a commit of its own.
-    if follow_up.is_none()
-        && !records.runs.iter().any(is_active_run)
-        && records
-            .runs
-            .iter()
-            .any(|run| text(run, "status") == "queued" && !flag(run, "queueHeld"))
-    {
-        return Err(not_supported("starting the queued messages first"));
-    }
     let provider_instance = records.field("providerInstanceId").to_string();
 
     // The first send establishes a read watermark, so its completion can be unread.
@@ -876,6 +951,19 @@ pub(crate) fn dispatch_to(
         && let Some(fields) = command.to_mut().as_object_mut()
     {
         fields.remove("askingProviderThreadId");
+    }
+    // A fresh session joins no running turn.
+    if flag(&command, "freshContext")
+        && matches!(
+            text(&command["dispatchMode"], "type"),
+            "steer_active" | "restart_active"
+        )
+        && let Some(fields) = command.to_mut().as_object_mut()
+    {
+        fields.insert(
+            "dispatchMode".into(),
+            json!({ "type": "queue_after_active" }),
+        );
     }
     let command: &Value = &command;
     let routed = steer::route(state, env, &view, command, &selection)?;
@@ -1145,6 +1233,7 @@ impl RunRecords {
                 "manualContinuationOfRunId",
                 "usageLimitContinuationOfRunId",
                 "sourcePlanRef",
+                "freshContext",
             ]
             .iter()
             .filter_map(|field| {
@@ -1676,6 +1765,21 @@ fn start_run(
     let thread_id = new.thread_id;
     let instance_id = text(new.selection, "instanceId");
     let now = new.now;
+    // A fresh session resumes nothing: it lets the old one go.
+    let fresh = flag(new.command, "freshContext");
+    let released = if fresh {
+        released_by_fresh(
+            state,
+            env,
+            records,
+            thread_id,
+            provider_thread.as_ref(),
+            &new,
+        )?
+    } else {
+        Vec::new()
+    };
+    let provider_thread = provider_thread.filter(|_| !fresh);
     if !model_selections_equal(&records.thread["modelSelection"], new.selection)
         || records.field("providerInstanceId") != instance_id
     {
@@ -1706,9 +1810,8 @@ fn start_run(
         || handoff_run::pending_fork(state, thread_id)?.is_some()
         || !handoff_run::pending_merge_backs(state, thread_id)?.is_empty()
     {
-        if matches!(mode, Mode::Defer) {
-            return Err(not_supported("preparing a workspace for a handoff"));
-        }
+        // As on Node, a handoff starts at once, even a send that asked to wait
+        // for its workspace.
         return handoff_run::start(state, env, emit, records, new, provider_thread.as_ref());
     }
     let run = RunRecords::new(thread_id, &records.runs);
@@ -1785,6 +1888,7 @@ fn start_run(
     // A thread imported without a native session is told its earlier messages
     // with its first turn.
     let imported = legacy_import(state, env, records, &run.run_id, &provider_thread_id, now)?
+        .filter(|_| !fresh)
         .filter(|_| {
             !records.provider_threads.iter().any(|thread| {
                 text(thread, "id") == provider_thread_id && set(thread, "nativeThreadRef")
@@ -1832,6 +1936,7 @@ fn start_run(
             "senderThreadId",
             "linkedSender",
             "idleCompaction",
+            "freshContext",
         ],
     );
     let ordinal = records
@@ -1862,6 +1967,7 @@ fn start_run(
     })));
     copy(new.command, &mut turn_item, &["context"]);
     if imported.is_none()
+        && !fresh
         && let Some(switch) =
             model_switch_since(&records.runs, &records.turn_items, new.selection, None)
     {
@@ -1869,6 +1975,16 @@ fn start_run(
     }
 
     let meta = Meta::run(&run.run_id, instance_id).node(&run.root_node_id);
+    for session in &released {
+        switch::detach(
+            env,
+            emit,
+            thread_id,
+            session,
+            "Started a fresh session.",
+            now,
+        );
+    }
     emit.event(
         env,
         "provider-thread.updated",

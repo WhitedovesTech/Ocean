@@ -224,6 +224,11 @@ pub(crate) enum Claims {
         download: bool,
         file_name: Option<String>,
         mime_type: Option<String>,
+        /// `mcp-app`: an app page, served with the bootstraps that host it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        render_intent: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        mcp_app_document_id: Option<String>,
         expires_at: i64,
     },
     ProjectFavicon {
@@ -267,6 +272,15 @@ pub(crate) fn signed_link(
         "/api/assets/{token}/{}",
         encode_component(file_name)
     ))
+}
+
+/// What a page that holds an app's proof shows it was served by this link:
+/// the signature of `mcp-app-document:<the link's claims>`.
+pub(crate) fn document_proof(state_dir: &Path, token: &str) -> Option<String> {
+    let key =
+        crate::auth::read_secret_key(&state_dir.join("secrets"), ASSET_SIGNING_SECRET_NAME).ok()?;
+    let payload = token.split('.').next()?;
+    sign(&key, &format!("mcp-app-document:{payload}")).ok()
 }
 
 /// Signs any claims with the asset key: `payload.signature`.

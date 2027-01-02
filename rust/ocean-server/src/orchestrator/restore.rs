@@ -15,6 +15,7 @@ use ocean_git::{
 };
 use ocean_orchestrator::RestoreIsolation;
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::sync::OwnedMutexGuard;
 
@@ -583,27 +584,155 @@ fn idle_side_chat(conn: &Connection, thread_id: &str) -> rusqlite::Result<bool> 
         .exists(params![thread_id])?)
 }
 
-/// Whether the thread is a subagent working under `ancestor`.
-fn subagent_of(threads: &HashMap<&str, &Other>, thread: &Other, ancestor: &str) -> bool {
+/// The threads between this subagent and `ancestor`, nearest first, ending
+/// with `ancestor`. `None` when it does not work under it.
+fn subagent_ancestors(
+    threads: &HashMap<&str, &Other>,
+    thread: &Other,
+    ancestor: &str,
+) -> Option<Vec<String>> {
+    let mut ancestors = Vec::new();
     let mut current = thread;
     let mut seen = Vec::new();
     while !seen.contains(&current.id.as_str()) {
         seen.push(current.id.as_str());
         if current.relationship.as_deref() != Some("subagent") {
-            return false;
+            return None;
         }
-        let Some(parent) = current.parent.as_deref() else {
-            return false;
-        };
+        let parent = current.parent.as_deref()?;
+        ancestors.push(parent.to_string());
         if parent == ancestor {
-            return true;
+            return Some(ancestors);
         }
-        let Some(next) = threads.get(parent) else {
-            return false;
-        };
-        current = next;
+        current = threads.get(parent)?;
     }
-    false
+    None
+}
+
+fn payloads(conn: &Connection, sql: &str, id: &str) -> rusqlite::Result<Vec<Value>> {
+    let mut statement = conn.prepare_cached(sql)?;
+    let rows = statement.query_map(params![id], |row| row.get::<_, String>(0))?;
+    rows.map(|row| Ok(serde_json::from_str(&row?).unwrap_or(Value::Null)))
+        .collect()
+}
+
+fn has_background_tasks(record: &Value) -> bool {
+    record["pendingBackgroundTasks"]
+        .as_array()
+        .is_some_and(|tasks| !tasks.is_empty())
+}
+
+const PROVIDER_THREADS: &str = "SELECT payload_json
+     FROM orchestration_v2_projection_provider_threads WHERE thread_id = ?1";
+
+/// Node's `isStoppedPeer` for a subagent: it and what it started are over, so
+/// nothing it does can reach the folder again.
+fn stopped_subagent(
+    conn: &Connection,
+    thread_id: &str,
+    ancestors: &[String],
+) -> rusqlite::Result<bool> {
+    // The shell is computed from many tables, by the reader that serves it.
+    let Some(database) = conn.path() else {
+        return Ok(false);
+    };
+    let shell = crate::storage::Store::open(Path::new(database))?
+        .read_thread_shells_in_location(
+            Some(&[thread_id.to_string()]),
+            false,
+            crate::storage::ThreadLocation::Any,
+        )?
+        .pop();
+    let Some(shell) = shell else {
+        return Ok(false);
+    };
+    let status = shell["status"].as_str().unwrap_or_default();
+    let native = shell["lineage"]["relationshipToParent"] == "subagent"
+        && shell["creationSource"] == "provider";
+    let runs: Vec<String> = conn
+        .prepare_cached("SELECT status FROM orchestration_v2_projection_runs WHERE thread_id = ?1")?
+        .query_map(params![thread_id], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let unfinished = runs.iter().any(|status| {
+        matches!(
+            status.as_str(),
+            "queued" | "preparing" | "starting" | "running" | "waiting"
+        )
+    });
+    // Failed stays out: errored sessions can keep streaming into the worktree.
+    let over = matches!(status, "completed" | "interrupted" | "cancelled")
+        || (native && status == "idle" && runs.is_empty());
+    let live = !shell["activityRunStatus"].is_null()
+        || matches!(
+            status,
+            "queued" | "preparing" | "starting" | "running" | "waiting"
+        )
+        || !shell["pendingRuntimeRequest"].is_null()
+        || has_background_tasks(&shell);
+    let (Some(parent), Some(node)) = (
+        shell["lineage"]["parentThreadId"].as_str(),
+        shell["forkedFrom"]["nodeId"]
+            .as_str()
+            .filter(|_| shell["forkedFrom"]["type"] == "node"),
+    ) else {
+        return Ok(false);
+    };
+    if !over || !shell["activeRunId"].is_null() || live || unfinished {
+        return Ok(false);
+    }
+    // Native children can be runless: their end is on the parent's task record.
+    let origin = if native {
+        "provider_native"
+    } else {
+        "app_owned"
+    };
+    let task = payloads(
+        conn,
+        "SELECT payload_json FROM orchestration_v2_projection_subagents WHERE thread_id = ?1",
+        parent,
+    )?
+    .into_iter()
+    .find(|task| task["id"] == node && task["childThreadId"] == thread_id);
+    let Some(task) = task.filter(|task| {
+        matches!(
+            task["status"].as_str(),
+            Some("completed" | "interrupted" | "cancelled")
+        ) && task["origin"] == origin
+    }) else {
+        return Ok(false);
+    };
+    if !native && task["status"] == "completed" {
+        return Ok(true);
+    }
+    // Shells of runless threads omit background work, and a stop can leave a
+    // tool unsettled.
+    let working = conn
+        .prepare_cached(
+            "SELECT 1 FROM orchestration_v2_projection_turn_items
+             WHERE thread_id = ?1
+               AND type IN ('command_execution', 'file_change', 'dynamic_tool', 'subagent')
+               AND status IN ('pending', 'running', 'waiting')",
+        )?
+        .exists(params![thread_id])?
+        || payloads(conn, PROVIDER_THREADS, thread_id)?
+            .iter()
+            .any(|thread| thread["status"] == "active" || has_background_tasks(thread));
+    if working {
+        return Ok(false);
+    }
+    // Claude can keep a child's unattributed commands on an ancestor's session.
+    for ancestor in ancestors {
+        if payloads(conn, PROVIDER_THREADS, ancestor)?
+            .iter()
+            .any(|thread| {
+                thread["providerInstanceId"] == task["providerInstanceId"]
+                    && has_background_tasks(thread)
+            })
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// `isCheckpointRestoreIsolated`.
@@ -673,7 +802,6 @@ pub(super) fn isolation(
          WHERE session.status <> 'stopped' AND json_extract(session.payload_json,
            '$.capabilities.sessions.supportsMultipleProviderThreadsPerSession') = 0",
     )?;
-    let mut unproven = false;
     for other in &threads {
         if other.id == thread_id {
             continue;
@@ -682,8 +810,9 @@ pub(super) fn isolation(
             if other.side_chat && idle_side_chat(conn, &other.id)? {
                 continue;
             }
-            if other.side_chat || subagent_of(&by_id, other, thread_id) {
-                unproven = true;
+            if let Some(ancestors) = subagent_ancestors(&by_id, other, thread_id)
+                && stopped_subagent(conn, &other.id, &ancestors)?
+            {
                 continue;
             }
         }
@@ -712,11 +841,7 @@ pub(super) fn isolation(
             return Ok(RestoreIsolation::Shared);
         }
     }
-    Ok(if unproven {
-        RestoreIsolation::Unproven
-    } else {
-        RestoreIsolation::Isolated
-    })
+    Ok(RestoreIsolation::Isolated)
 }
 
 #[cfg(test)]

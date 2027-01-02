@@ -471,6 +471,13 @@ async function see(kind: Kind) {
       await sleep(200);
     }
     steps.push(["a server OpenCode left failed is connected", connects()]);
+    // Every thread here is one OpenCode session: its turn has to end first.
+    for (const deadline = Date.now() + 30_000; Date.now() < deadline; await sleep(200)) {
+      const now = (await call("orchestration.getThreadProjection", {
+        threadId: "failed",
+      })) as Thread;
+      if (SETTLED.includes(now.runs.at(-1)?.status ?? "")) break;
+    }
     NodeFS.writeFileSync(stateFile, JSON.stringify(settings));
     await send("use $review, $unknown and $20 here");
     await settled(23);
@@ -692,6 +699,45 @@ async function see(kind: Kind) {
     database.close();
     await send("hello again", { threadId: "left" });
     steps.push(["a message after a run that left its turn running", await leftRuns(2)]);
+    // A chat that moves itself to another folder mid-turn: that turn is done,
+    // and what comes next runs there.
+    await dispatch({
+      type: "thread.create",
+      commandId: "create-moved",
+      threadId: "moved",
+      projectId: "p1",
+      title: "made up",
+      modelSelection: { instanceId: "chat", model: "openai/gpt-9" },
+      runtimeMode: "approval-required",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const moved = async () =>
+      (await call("orchestration.getThreadProjection", { threadId: "moved" })) as Thread;
+    await send("hold", { threadId: "moved" });
+    for (const deadline = Date.now() + 30_000; Date.now() < deadline; await sleep(100)) {
+      if ((await moved()).runs.at(-1)?.status === "running") break;
+    }
+    await sleep(2_000);
+    const elsewhere = NodePath.join(run, `elsewhere-${kind}`);
+    NodeFS.mkdirSync(elsewhere);
+    await dispatch({
+      type: "thread.metadata.update",
+      commandId: "move-held",
+      threadId: "moved",
+      worktreePath: elsewhere,
+      expectedWorktreePath: null,
+      continuation: { messageId: "carry-on", text: "carry on" },
+    });
+    for (const deadline = Date.now() + 30_000; Date.now() < deadline; await sleep(200)) {
+      const runs = (await moved()).runs;
+      if (runs.length >= 2 && SETTLED.includes(runs.at(-1)!.status)) break;
+    }
+    await sleep(3_000);
+    steps.push(["a turn that moved its chat", (await moved()).runs.map((one) => one.status)]);
     socket.close();
   } catch (error) {
     // Both lists are still compared, up to where this one stopped.

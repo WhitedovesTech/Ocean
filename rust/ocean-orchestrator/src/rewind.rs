@@ -15,9 +15,6 @@ const SHARED_WORKSPACE: &str = "File restore requires an isolated worktree. This
 pub enum RestoreIsolation {
     Isolated,
     Shared,
-    /// Stopped subagents or side chats work in the same folder; whether they
-    /// are done with it is not decided here.
-    Unproven,
 }
 
 /// Files come back unless the command says otherwise.
@@ -189,11 +186,6 @@ pub(crate) fn request(
         match state.restore_isolation(thread_id, text(scope, "cwd"))? {
             RestoreIsolation::Isolated => {}
             RestoreIsolation::Shared => return Err(rejected(SHARED_WORKSPACE)),
-            RestoreIsolation::Unproven => {
-                return Err(not_supported(
-                    "restoring files in a folder that subagents or side chats used",
-                ));
-            }
         }
     }
     if ordinal > 0 {
@@ -302,7 +294,8 @@ pub fn rewound(
 ) -> Result<Plan, Refusal> {
     let thread_id = text(input, "threadId");
     let restore = restores_files(input);
-    let invalid = || not_supported("a rewind whose target is no longer valid");
+    // The host records this as a failed rewind, as Node does.
+    let invalid = || rejected("The rewind's target is no longer valid.");
     let thread = state.thread(thread_id)?.ok_or_else(invalid)?;
     let runs = state.rows(thread_id, Table::Runs)?;
     if set(&thread, "deletedAt") {

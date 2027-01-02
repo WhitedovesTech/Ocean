@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value, json};
 
 use crate::{
-    Emitter, Env, Refusal, State, delegated_stop, emit::Meta, not_supported, rejected, rules::*,
+    Emitter, Env, Refusal, State, delegated_stop, emit::Meta, rejected, rules::*,
     state::Table,
 };
 
@@ -266,11 +266,7 @@ fn plan_deletion(
     ] {
         emit.effect(thread_id, "", json!({ "type": effect }));
     }
-    let Some(attachment_ids) = state.attachment_ids(thread_id)? else {
-        return Err(not_supported(
-            "deleting a thread that stored rendered pages",
-        ));
-    };
+    let attachment_ids = state.attachment_ids(thread_id)?;
     if !attachment_ids.is_empty() {
         emit.effect(
             thread_id,

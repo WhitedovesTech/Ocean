@@ -503,6 +503,17 @@ impl RunExecution {
         self.settle_run(state, &terminal, open, lost, env)
     }
 
+    /// Whether the chat left the folder this run started in.
+    pub(crate) fn moved(&self, state: &dyn State) -> Result<bool, Refusal> {
+        Ok(state
+            .thread(text(&self.run, "threadId"))?
+            .is_some_and(|thread| thread["worktreePath"] != self.worktree_path))
+    }
+
+    pub(crate) fn thread_id(&self) -> &str {
+        text(&self.run, "threadId")
+    }
+
     /// The run settles. Its checkpoint capture follows as an effect.
     pub(crate) fn finalize(
         &self,
@@ -551,14 +562,11 @@ impl RunExecution {
                 ..Plan::default()
             });
         }
-        let moved = state
-            .thread(thread_id)?
-            .is_some_and(|thread| thread["worktreePath"] != self.worktree_path);
-        if status == "interrupted" && moved {
-            return Err(not_supported(
-                "settling a run whose workspace was handed off",
-            ));
-        }
+        let moved = self.moved(state)?;
+        // A run cut off only by its own move to another folder finished what
+        // it was for, unless someone asked it to stop. What it started did not.
+        let handed_off =
+            status == "interrupted" && moved && !unpaired_interrupt(state, thread_id, run_id)?;
         // A turn cut short ends what it started.
         let ended = if matches!(status, "interrupted" | "failed" | "cancelled")
             && !child_turns_continue(terminal)
@@ -568,6 +576,7 @@ impl RunExecution {
         } else {
             Vec::new()
         };
+        let status = if handed_off { "completed" } else { status };
         let now = env.now_iso();
         let settled = |record: &Value, extra: Value| {
             with(

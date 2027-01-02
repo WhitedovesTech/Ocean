@@ -215,51 +215,54 @@ const rewindable = (threadId: string, status: "ready" | "missing" = "ready"): Ar
   send(threadId, "Work"),
   ...streamingSteps(threadId),
   finishRun(threadId),
-  {
-    write: (context) => {
-      const ids = running(context, threadId);
-      const meta = { runId: ids.runId, providerInstanceId: "codex" };
-      return {
-        events: [
-          event(context, "scope", "checkpoint-scope.created", threadId, {
-            id: "checkpoint-scope:ocmp",
+  checkpointed(threadId, status),
+];
+
+/** The checkpoint a thread's first run left. */
+const checkpointed = (threadId: string, status: "ready" | "missing" = "ready"): Step => ({
+  write: (context) => {
+    const ids = running(context, threadId);
+    const meta = { runId: ids.runId, providerInstanceId: "codex" };
+    return {
+      events: [
+        event(context, "scope", "checkpoint-scope.created", threadId, {
+          id: "checkpoint-scope:ocmp",
+          threadId,
+          runId: ids.runId,
+          nodeId: ids.rootNodeId,
+          parentScopeId: null,
+          providerThreadId: ids.providerThreadId,
+          kind: "root_run",
+          ordinalWithinParent: 0,
+          advancesAppRunCount: true,
+          cwd: WORKTREE,
+          createdAt: context.now,
+        }),
+        event(
+          context,
+          "checkpoint",
+          "checkpoint.captured",
+          threadId,
+          {
+            id: "checkpoint:ocmp:1",
             threadId,
+            scopeId: "checkpoint-scope:ocmp",
             runId: ids.runId,
             nodeId: ids.rootNodeId,
-            parentScopeId: null,
-            providerThreadId: ids.providerThreadId,
-            kind: "root_run",
-            ordinalWithinParent: 0,
-            advancesAppRunCount: true,
-            cwd: WORKTREE,
-            createdAt: context.now,
-          }),
-          event(
-            context,
-            "checkpoint",
-            "checkpoint.captured",
-            threadId,
-            {
-              id: "checkpoint:ocmp:1",
-              threadId,
-              scopeId: "checkpoint-scope:ocmp",
-              runId: ids.runId,
-              nodeId: ids.rootNodeId,
-              parentCheckpointId: null,
-              ordinalWithinScope: 1,
-              appRunOrdinal: 1,
-              ref: "refs/ocean/ocmp/ordinal/1",
-              status,
-              files: [],
-              capturedAt: context.now,
-            },
-            meta,
-          ),
-        ],
-      };
-    },
+            parentCheckpointId: null,
+            ordinalWithinScope: 1,
+            appRunOrdinal: 1,
+            ref: "refs/ocean/ocmp/ordinal/1",
+            status,
+            files: [],
+            capturedAt: context.now,
+          },
+          meta,
+        ),
+      ],
+    };
   },
-];
+});
 
 const rewind = (threadId: string, extra: Record<string, unknown> = {}) =>
   command("checkpoint.rollback", threadId, {
@@ -981,8 +984,8 @@ const finishRun = (threadId: string, capture = false): Step => ({
 });
 
 /** The run a script's send started, and the ids its provider would report on. */
-const running = (context: ScriptContext, threadId: string) => {
-  const run = payloads(context, "runs", threadId).at(-1)!;
+const running = (context: ScriptContext, threadId: string, choose = (_: Row) => true) => {
+  const run = payloads(context, "runs", threadId).findLast(choose)!;
   return {
     run,
     runId: run["id"] as string,
@@ -1001,10 +1004,11 @@ const provider = (
   event: (context: ScriptContext, ids: ReturnType<typeof running>) => Row,
   advanceMs?: number,
   driver = "codex",
+  choose?: (run: Row) => boolean,
 ): Step => ({
   ...(advanceMs === undefined ? {} : { advanceMs }),
   ingest: (context) => {
-    const ids = running(context, threadId);
+    const ids = running(context, threadId, choose);
     return {
       providerSessionId: SESSION,
       providerInstanceId: driver,
@@ -1100,6 +1104,50 @@ const todo = (threadId: string, ids: ReturnType<typeof running>, steps: Array<Ro
 });
 
 const step = (id: string, status: string, text = id): Row => ({ id, text, status });
+
+/** The running turn, not a queued one, ends in this failure, shown as its error row. */
+const turnFailed = (threadId: string, failureClass: string, extra: Row = {}): Array<Step> => {
+  const failure = {
+    class: failureClass,
+    message: "The turn failed",
+    code: null,
+    retryable: false,
+    ...extra,
+  };
+  const active = (run: Row) => run["status"] !== "queued";
+  return [
+    provider(
+      threadId,
+      (context, ids) => ({
+        type: "turn_item.updated",
+        turnItem: item(context, threadId, ids, "failure", 9, "failed", {
+          nodeId: ids.rootNodeId,
+          type: "error",
+          failure,
+        }),
+      }),
+      undefined,
+      "codex",
+      active,
+    ),
+    provider(
+      threadId,
+      (_, ids) => ({
+        type: "turn.terminal",
+        providerThreadId: ids.providerThreadId,
+        providerTurnId: TURN,
+        runOrdinal: 1,
+        status: "failed",
+        failureItemOrdinal: 9,
+        failure,
+        threadDisposition: "reusable",
+      }),
+      undefined,
+      "codex",
+      active,
+    ),
+  ];
+};
 
 /** A turn that streams text, runs a command, asks approval, plans and ends. */
 const streamingSteps = (threadId: string): Array<Step> => [
@@ -2295,6 +2343,134 @@ export const scripts: ReadonlyArray<Script> = [
     })(),
   },
   {
+    // Moving a chat into a worktree mid-turn queues what comes next with the move.
+    name: "worktree-handoff",
+    steps: (() => {
+      const working = (threadId: string): Step[] => [
+        create(threadId),
+        send(threadId, "Work"),
+        codexSession(threadId),
+        beginRun(threadId),
+        codexTurn(threadId),
+      ];
+      const move = (threadId: string, messageId: string, continuation: Record<string, unknown>) =>
+        command("thread.metadata.update", threadId, {
+          branch: "topic",
+          worktreePath: OTHER_PROJECT_ROOT,
+          expectedWorktreePath: null,
+          continuation: { messageId, ...continuation },
+        });
+      return [
+        ...working("thread:resume"),
+        move("thread:resume", "message:ocmp:took", { resumeRunId: "run:other" }),
+        move("thread:resume", "message:ocmp:resume", {
+          resumeRunId: runIdOf("thread:resume", 1),
+        }),
+        ...working("thread:prompt"),
+        move("thread:prompt", "message:ocmp:prompt", { text: "Continue in the new folder." }),
+        create("thread:idle"),
+        move("thread:idle", "message:ocmp:idle", { resumeRunId: runIdOf("thread:idle", 1) }),
+      ];
+    })(),
+  },
+  {
+    // News a goal turn waits on joins it instead of queueing behind it.
+    name: "goal-notices",
+    steps: (() => {
+      const activeGoal: Step = {
+        write: (context) => ({
+          events: payloads(context, "provider_threads", "thread:goal").map((providerThread) =>
+            event(context, "goal", "provider-thread.updated", "thread:goal", {
+              ...providerThread,
+              goal: { objective: "Ship it", status: "active" },
+              updatedAt: context.now,
+            }),
+          ),
+        }),
+      };
+      const wake = {
+        kind: "monitor",
+        pullRequest: {
+          host: "github.com",
+          repository: "acme/tool",
+          number: 1,
+          watchStartedAt: "2026-06-01T11:00:00.000Z",
+          headSha: null,
+        },
+      };
+      const news = (source: Record<string, unknown>, summary: string) =>
+        send(
+          "thread:goal",
+          summary,
+          {
+            createdBy: "agent",
+            creationSource: "server",
+            notification: { source, outcome: "completed", summary },
+          },
+          queue,
+        );
+      return [
+        create("thread:goal"),
+        send("thread:goal", "Work"),
+        codexSession("thread:goal"),
+        beginRun("thread:goal"),
+        codexTurn("thread:goal"),
+        news(wake, "Checks passed"),
+        activeGoal,
+        news(wake, "Review came in"),
+        news({ kind: "monitor" }, "Something changed"),
+      ];
+    })(),
+  },
+  {
+    // Deleting a thread frees what its tools stored, once no fork shows it.
+    name: "delete-rendered",
+    steps: (() => {
+      const id = (digit: string, kind: string, thread = "thread-pages") =>
+        `${thread}-${digit.repeat(8)}-1111-2222-3333-444444444444-${kind}`;
+      const tool = (ordinal: number, toolName: string, output: unknown) =>
+        provider("thread:pages", (context, ids) => ({
+          type: "turn_item.updated",
+          turnItem: item(context, "thread:pages", ids, `tool${ordinal}`, ordinal, "completed", {
+            type: "dynamic_tool",
+            toolName,
+            input: {},
+            output,
+          }),
+        }));
+      const page = (attachmentId: string) => ({
+        htmlRender: { attachmentId, title: "A page", height: 120 },
+      });
+      return [
+        create("thread:pages"),
+        send("thread:pages", "Show me"),
+        ...streamingSteps("thread:pages"),
+        tool(20, "ocean.html_render", page(id("a", "html"))),
+        tool(21, "mcp__ocean__html_render", {
+          content: [{ type: "text", text: JSON.stringify(page(id("b", "html"))) }],
+        }),
+        tool(22, "execute", page(id("c", "html"))),
+        tool(23, "ocean.html_render", page(id("d", "html", "thread-other"))),
+        tool(24, "html_render", { isError: true, structuredContent: page(id("e", "html")) }),
+        tool(25, "shop.cart", {
+          oceanMcpApp: {
+            attachmentId: id("f", "json"),
+            server: "shop",
+            tool: "cart",
+            resourceUri: "ui://shop/cart",
+          },
+        }),
+        tool(26, "ocean.preview_recording_stop", {
+          structuredContent: { id: id("9", "webm") },
+        }),
+        finishRun("thread:pages"),
+        fork("thread:pages", "thread:kept", { type: "latest_stable" }),
+        command("thread.delete", "thread:pages"),
+        command("thread.delete", "thread:kept"),
+      ];
+    })(),
+  },
+  {
     // A long diff is cut short, and of the image bytes only those served are kept.
     name: "stored-tool-output",
     steps: (() => {
@@ -2508,6 +2684,13 @@ export const scripts: ReadonlyArray<Script> = [
       command("runtime-request.respond", "thread:missing", {
         requestId: "runtime-request:ocmp:2",
         decision: "accept",
+      }),
+      // An answer that never reached the agent is said in the chat.
+      command("runtime-request.delivery.fail", "thread:ask", {
+        requestId: "runtime-request:ocmp:1",
+      }),
+      command("runtime-request.delivery.fail", "thread:ask", {
+        requestId: "runtime-request:none",
       }),
     ],
   },
@@ -2988,6 +3171,55 @@ export const scripts: ReadonlyArray<Script> = [
     ],
   },
   {
+    // Side chats and subagents work in the thread's worktree: files go back only
+    // once what they did there is over.
+    name: "rewind-subagents",
+    steps: [
+      create("thread:chats", { worktreePath: WORKTREE, branch: "topic" }),
+      create("thread:kid"),
+      send("thread:chats", "Work"),
+      ...streamingSteps("thread:chats"),
+      spawnedAgent("thread:chats", "thread:kid", "scout"),
+      finishRun("thread:chats"),
+      checkpointed("thread:chats"),
+      patchThread("thread:kid", () => ({
+        worktreePath: WORKTREE,
+        creationSource: "provider",
+        lineage: {
+          parentThreadId: "thread:chats",
+          relationshipToParent: "subagent",
+          rootThreadId: "thread:chats",
+        },
+        forkedFrom: {
+          type: "node",
+          threadId: "thread:chats",
+          nodeId: "node:provider:codex:native-item:scout",
+        },
+      })),
+      rewind("thread:chats", { restoreFiles: true }),
+      command("thread.background-work.settle", "thread:chats", {
+        providerThreadId: "provider-thread:gone",
+        providerTurnId: TURN,
+        subagent: {
+          id: "node:provider:codex:native-item:scout",
+          stoppedAt: "2026-06-02T00:00:00.000Z",
+          outcome: {
+            status: "completed",
+            completedAt: "2026-06-01T12:30:00.000Z",
+            result: "Found it",
+          },
+        },
+      }),
+      rewind("thread:chats", { restoreFiles: true }),
+      // A side chat that only answered never touched the folder.
+      fork("thread:chats", "thread:aside", { type: "latest_stable" }, { sideChat: true }),
+      rewind("thread:chats", { restoreFiles: true }),
+      // One that is at work there does.
+      send("thread:aside", "Do it"),
+      rewind("thread:chats", { restoreFiles: true }),
+    ],
+  },
+  {
     name: "rewind-without-snapshot",
     steps: [
       ...rewindable("thread:lost", "missing"),
@@ -3132,6 +3364,28 @@ export const scripts: ReadonlyArray<Script> = [
       command("thread.delete", "thread:pr"),
       linkPull("thread:pr", 5),
     ],
+  },
+  {
+    // Old data: the single link's address names another pull request than it does.
+    name: "pull-legacy-address",
+    steps: (() => {
+      const stored = patchThread("thread:old", () => ({
+        linkedPullRequest: {
+          projectId: PROJECT_ID,
+          repository: "acme/tool",
+          number: 3,
+          url: pullUrl(9),
+        },
+      }));
+      return [
+        create("thread:old", { branch: "topic" }),
+        stored,
+        linkPull("thread:old", 4),
+        linkPull("thread:old", 3),
+        stored,
+        command("thread.pull-request.unlink", "thread:old", pull(3)),
+      ];
+    })(),
   },
   {
     name: "pull-watch",
@@ -3287,6 +3541,29 @@ export const scripts: ReadonlyArray<Script> = [
       // Nothing left to say: the queued wake is cancelled.
       resolveDelivery("thread:lead", "dispose", "node:task:three"),
       resolveDelivery("thread:lead", "dispose", "node:task:three"),
+    ],
+  },
+  {
+    name: "wait-over",
+    steps: [
+      create("thread:over"),
+      send("thread:over", "Work"),
+      delegatedTask("thread:over", "completed", () => ({
+        completionDelivery: pendingDelivery,
+        result: "Found it",
+      })),
+      finishRun("thread:over"),
+      // Nobody is woken for a run that was stopped, so the result is dropped.
+      patchRuns(
+        "thread:over",
+        () => true,
+        () => ({
+          delegatedCompletion: { disposition: "stopped", nextGeneration: 1, delivery: null },
+        }),
+      ),
+      resolveDelivery("thread:over", "acknowledge", "node:delegated:ocmp", {
+        observedByRunId: null,
+      }),
     ],
   },
   {
@@ -3648,6 +3925,86 @@ export const scripts: ReadonlyArray<Script> = [
         resume("thread:lost", 2),
       ];
     })(),
+  },
+  {
+    // A steer reaches an ended run before the queue started; it runs ahead.
+    name: "steer-past-a-waiting-queue",
+    steps: [
+      create("thread:past"),
+      send("thread:past", "Try it"),
+      send("thread:past", "Queued one", {}, queue),
+      finishRun("thread:past"),
+      send(
+        "thread:past",
+        "Too late to steer",
+        {},
+        { type: "steer_active", targetRunId: runIdOf("thread:past", 1) },
+      ),
+    ],
+  },
+  {
+    // A failure holds the queue except for news the provider buffered, which starts.
+    name: "held-queue-lets-buffered-news-through",
+    steps: [
+      create("thread:wake"),
+      send("thread:wake", "Try it"),
+      ...streamingSteps("thread:wake"),
+      send("thread:wake", "Queued one", {}, queue),
+      send(
+        "thread:wake",
+        "Background work finished.",
+        {
+          createdBy: "agent",
+          creationSource: "provider",
+          notification: {
+            source: { kind: "background_task" },
+            outcome: "updated",
+            summary: "Background activity updated",
+          },
+        },
+        queue,
+      ),
+      ...turnFailed("thread:wake", "provider_error"),
+      patchRuns(
+        "thread:wake",
+        (run) => run["status"] !== "queued",
+        (context) => ({ status: "failed", completedAt: context.now }),
+      ),
+      send("thread:wake", "Next"),
+    ],
+  },
+  {
+    // A fork still waiting for its parent's context starts at once, worktree or not.
+    name: "deferred-start-on-a-fork",
+    steps: [
+      create("thread:stem"),
+      send("thread:stem", "Work"),
+      finishRun("thread:stem"),
+      fork("thread:stem", "thread:leaf", { type: "run", runId: runIdOf("thread:stem", 1) }),
+      send("thread:leaf", "In a worktree", {}, deferred),
+    ],
+  },
+  {
+    // The fork's context was not delivered yet when its queue starts.
+    name: "queue-starts-on-a-fresh-fork",
+    steps: [
+      create("thread:base"),
+      send("thread:base", "Work"),
+      finishRun("thread:base"),
+      ...[
+        ["thread:offshoot", CODEX],
+        ["thread:elsewhere", CLAUDE],
+      ].flatMap(([threadId, modelSelection]) => [
+        fork("thread:base", threadId as string, {
+          type: "run",
+          runId: runIdOf("thread:base", 1),
+        }),
+        send(threadId as string, "First"),
+        send(threadId as string, "Second", { modelSelection }, queue),
+        finishRun(threadId as string),
+        send(threadId as string, "Third"),
+      ]),
+    ],
   },
   {
     name: "refusals",

@@ -200,6 +200,10 @@ pub struct Hooks {
     /// `{instanceId, nativeThreadId, nativeTurnId, model, serviceTier,
     /// response}`.
     pub sample_usage: Arc<dyn Fn(&Value) + Send + Sync>,
+    /// Stores the page of a tool that has an app and gives what its row keeps
+    /// of it: the app thread, MCP server, tool, `ui://` address and the
+    /// resource's contents.
+    pub capture_mcp_app: McpAppCapture,
     /// What a chat's agent session says about its provider: `{type: "started",
     /// initialize, configOptions, modes, commands, cwd, resumed}`,
     /// `{type: "commands", commands, cwd}` or `{type: "configOptions",
@@ -217,6 +221,8 @@ pub struct Hooks {
     pub text_timers: bool,
     pub limits: Limits,
 }
+
+pub type McpAppCapture = Arc<dyn Fn(&str, &str, &str, &str, &Value) -> Option<Value> + Send + Sync>;
 
 /// Node's `McpProviderSessions`, as far as the adapters use it.
 ///
@@ -341,6 +347,7 @@ impl Default for Hooks {
             substantive_reply: Arc::new(|text| text.trim().chars().count() >= 120),
             prompt_suggestions: Arc::new(|| false),
             sample_usage: Arc::new(|_| {}),
+            capture_mcp_app: Arc::new(|_, _, _, _, _| None),
             session_report: Arc::new(|_| {}),
             codex_refusal: None,
             approvals: Arc::new(NoApprovals),
@@ -447,6 +454,32 @@ pub enum SessionEvent {
 
 pub type LiveFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, LiveError>> + Send + 'a>>;
 
+/// Node's optional `mcpApps`: the MCP requests an app's own page may make of
+/// the server its tool came from.
+pub trait McpApps: Send + Sync {
+    /// The server's tools, as the program lists them.
+    fn list_tools<'a>(
+        &'a self,
+        provider_thread: &'a Value,
+        server: &'a str,
+    ) -> LiveFuture<'a, Vec<Value>>;
+    /// Node's `McpAppCallToolResult`.
+    fn call_tool<'a>(
+        &'a self,
+        provider_thread: &'a Value,
+        server: &'a str,
+        tool: &'a str,
+        arguments: &'a Value,
+    ) -> LiveFuture<'a, Value>;
+    /// `{contents}`.
+    fn read_resource<'a>(
+        &'a self,
+        provider_thread: &'a Value,
+        server: &'a str,
+        uri: &'a str,
+    ) -> LiveFuture<'a, Value>;
+}
+
 /// One open provider session: Node's `ProviderAdapterSessionRuntime`. Every
 /// provider implements this and [`LiveAdapter`]; the orchestrator and server
 /// use nothing else of them.
@@ -508,6 +541,10 @@ pub trait LiveSession: Send + Sync {
         false
     }
     fn interrupt_turn<'a>(&'a self, input: &'a Value) -> LiveFuture<'a, ()>;
+    /// None for an agent that cannot serve app pages.
+    fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        None
+    }
     /// Starts signing the MCP server `{providerThread, server}` in; gives
     /// `{authorizationUrl}`, null when it already is. An agent that cannot
     /// sign servers in refuses.
@@ -777,6 +814,7 @@ impl ProviderInstance {
                     .map(antigravity::install::managed_directory);
                 let (config, profile) = antigravity_launch(config).await?;
                 let mut flavor = AntigravityFlavor::default();
+                flavor.chat = true;
                 let managed = base.is_some_and(|base| {
                     std::path::Path::new(&config.binary_path).starts_with(base)
                 });

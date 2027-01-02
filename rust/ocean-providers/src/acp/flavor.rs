@@ -311,6 +311,12 @@ pub trait AcpFlavor: Send + Sync {
         None
     }
 
+    /// Whether a `/compact` prompt compacts the agent's history, so its next
+    /// prompt needs Ocean's instructions and notes again.
+    fn compacts_by_command(&self) -> bool {
+        false
+    }
+
     /// Whether the work a resumed session takes up by itself is cancelled before
     /// a restart's continuation prompt.
     fn cancels_resumed_work(&self, _session_id: &str) -> bool {

@@ -2506,6 +2506,17 @@ fn spawn_request(
     let fiber_id = socket.next_fiber.fetch_add(1, Ordering::Relaxed);
     let task_id = id.clone();
     let task = tokio::spawn(async move {
+        if tag.starts_with("mcpApps.")
+            && let Some(chat) = &state.chat
+        {
+            let reply = match chat.engine.mcp_app_request(&tag, &payload).await {
+                Some(Ok(value)) => Outgoing::success(task_id, value),
+                Some(Err(error)) => Outgoing::failure(task_id, error),
+                None => Outgoing::defect(task_id, json!("Invalid request payload.")),
+            };
+            output.send(encode(&reply)).await;
+            return;
+        }
         if tag == "server.checkOtlpEndpoint" {
             let reply = match check_otlp_endpoint(&state, &payload).await {
                 Ok(value) => Outgoing::success(task_id, value),

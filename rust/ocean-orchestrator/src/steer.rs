@@ -372,16 +372,32 @@ pub(crate) fn route(
             "Notifications must be server- or provider-created queued messages.",
         ));
     }
-    // A goal watch's news joins the turn working on the goal; not ported.
-    if set(command, "notification")
-        && text(command, "creationSource") == "server"
+    // News a goal waits on joins the turn working on it.
+    let goal_notice = text(command, "creationSource") == "server"
+        && match command["notification"]["source"]["kind"].as_str() {
+            Some("command" | "background_command") => true,
+            Some("monitor") => set(&command["notification"]["source"], "pullRequest"),
+            _ => false,
+        };
+    if mode == Mode::Queue
+        && goal_notice
+        && !flag(command, "freshContext")
+        && !set(command, "steerFollowUpOfRunId")
+        && !is_slash_command(command)
+        && let Some(run) = view.runs.iter().find(|run| text(run, "status") == "running")
+        && view.has_running_turn(run)
         && view.provider_threads.iter().any(|thread| {
-            thread
-                .get("goal")
-                .is_some_and(|g| text(g, "status") == "active")
+            thread["id"] == run["providerThreadId"]
+                && set(thread, "providerSessionId")
+                && thread["goal"]["status"] == "active"
         })
+        && let Some(turns) = view.session_turns(run)
+        && flag(turns, "supportsActiveSteering")
+        && !flag(turns, "activeSteeringInterruptsTools")
+        && !view.maintenance_turn(run)
+        && !stopped(text(run, "id"))?
     {
-        return Err(not_supported("a notification during an active goal"));
+        mode = Mode::Steer(text(run, "id").to_string());
     }
     // A launch result joins the running turn where the agent reports reading it.
     if mode == Mode::Queue
@@ -1158,23 +1174,24 @@ pub(crate) fn promote(
             "A message that asks for a result can't steer the current turn.",
         ));
     }
-    // Claude gives a message that names a skill a turn of its own.
-    if !slash
-        && let Some(target) = target
-        && matches!(text(target, "status"), "preparing" | "starting" | "running")
-    {
-        // Only Claude and Codex give a message a turn of its own.
-        let claude = env
-            .providers
-            .get(text(target, "providerInstanceId"))
-            .is_some_and(|info| info.driver == "claudeAgent");
-        if claude && text(message, "text").chars().any(is_currency) {
-            return Err(not_supported(
-                "promoting a message that may need its own turn",
-            ));
-        }
-    }
-    if slash {
+    // One the agent would decline as a steer runs next, like a command.
+    let own_turn = !slash
+        && target.is_some_and(|run| {
+            live(run)
+                && by_id(view.provider_threads, text(run, "providerThreadId")).is_some_and(
+                    |thread| {
+                        env.live_sessions.iter().any(|session| {
+                            session.id == text(thread, "providerSessionId")
+                                && session
+                                    .own_turn
+                                    .0
+                                    .as_ref()
+                                    .is_some_and(|asks| asks(text(message, "text")))
+                        })
+                    },
+                )
+        });
+    if slash || own_turn {
         if flag(command, "unattended") {
             return Err(rejected(
                 "The current turn can't take this message as is, so it stays queued.",
@@ -1201,9 +1218,11 @@ pub(crate) fn promote(
             .find(|run| !is_automatic_completion(by_id(&messages, text(run, "userMessageId"))))
             .is_some_and(|run| text(run, "id") == queued_id);
         if stop.is_none() && already_first {
-            return Err(rejected(
-                "Commands can't be sent into a running turn; it will run next.",
-            ));
+            return Err(rejected(if own_turn {
+                "Skills can't join a running turn; this message will run when the turn ends."
+            } else {
+                "Commands can't be sent into a running turn; it will run next."
+            }));
         }
         first_in_queue(emit, env);
         return stop_for_queued(
@@ -1262,33 +1281,6 @@ pub(crate) fn promote(
             promoted: true,
             asking_provider_thread_id: opt_text(message, "askingProviderThreadId"),
         },
-    )
-}
-
-fn is_currency(c: char) -> bool {
-    matches!(
-        c,
-        '$' | '\u{a2}'..='\u{a5}'
-            | '\u{58f}'
-            | '\u{60b}'
-            | '\u{7fe}'
-            | '\u{7ff}'
-            | '\u{9f2}'
-            | '\u{9f3}'
-            | '\u{9fb}'
-            | '\u{af1}'
-            | '\u{bf9}'
-            | '\u{e3f}'
-            | '\u{17db}'
-            | '\u{20a0}'..='\u{20c0}'
-            | '\u{a838}'
-            | '\u{fdfc}'
-            | '\u{fe69}'
-            | '\u{ff04}'
-            | '\u{ffe0}'
-            | '\u{ffe1}'
-            | '\u{ffe5}'
-            | '\u{ffe6}'
     )
 }
 

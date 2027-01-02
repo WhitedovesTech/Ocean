@@ -14,6 +14,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
 mod attachments;
+mod rendered_files;
 pub mod engine;
 pub mod recovery;
 pub mod restore;
@@ -454,7 +455,7 @@ impl State for SqlState<'_> {
         restore::isolation(self.0, thread_id, scope_cwd).map_err(state_error)
     }
 
-    fn attachment_ids(&self, thread_id: &str) -> Result<Option<Vec<String>>, StateError> {
+    fn attachment_ids(&self, thread_id: &str) -> Result<Vec<String>, StateError> {
         attachments::of_deleted_thread(self.0, thread_id).map_err(state_error)
     }
 
@@ -644,6 +645,10 @@ pub fn dispatch_cancelling(
             host,
         )?;
     }
+    // A finished task the parent must now hear of can reserve a wake.
+    let wakes_parent = kind == "delegated_task.wake-policy"
+        || (kind == "delegated_task.completion-delivery.acknowledge"
+            && command["observedByRunId"].is_null());
     // Lowering a mode can free a queue that waited under the ceiling.
     let mode_changed = kind == "thread.runtime-mode.set" && lock(host).settings.ceiling.is_some();
     // A steer follow-up takes its place first and starts the queue after it commits.
@@ -697,6 +702,17 @@ pub fn dispatch_cancelling(
             },
             host,
         )?;
+    }
+    if wakes_parent {
+        let runs = SqlState(reader)
+            .rows(&thread_id, Table::Runs)
+            .map_err(|error| DispatchError::Unrecorded(error.to_string()))?;
+        for run in runs {
+            if run["delegatedCompletion"]["delivery"].is_object() {
+                let run_id = run["id"].as_str().unwrap_or_default();
+                send_wake(writer, reader, &thread_id, run_id, host)?;
+            }
+        }
     }
     Ok(outcome)
 }
@@ -1193,6 +1209,21 @@ pub fn start_queue(
     options: &QueueStart<'_>,
     host: &Arc<Mutex<Host>>,
 ) -> Result<(), DispatchError> {
+    // A second pass starts the first run a hold let through.
+    if start_queue_once(writer, reader, thread_id, options, host)? {
+        start_queue_once(writer, reader, thread_id, &QueueStart::default(), host)?;
+    }
+    Ok(())
+}
+
+/// Whether the pass held runs back.
+fn start_queue_once(
+    writer: &WriterHandle,
+    reader: &Connection,
+    thread_id: &str,
+    options: &QueueStart<'_>,
+    host: &Arc<Mutex<Host>>,
+) -> Result<bool, DispatchError> {
     let tidied = {
         let mut host = lock(host);
         let mut env = host.env();
@@ -1214,11 +1245,15 @@ pub fn start_queue(
         ocean_orchestrator::start_next_queued_run(&SqlState(reader), thread_id, options, &mut env)
             .map_err(|refusal| DispatchError::Unrecorded(refusal.to_string()))?
     };
+    let held = plan
+        .events
+        .iter()
+        .any(|event| event.event_type == "run.updated" && event.payload["queueHeld"] == true);
     if !plan.events.is_empty() {
         let now_iso = ocean_orchestrator::time::format_iso_ms(lock(host).now_ms);
         writer.write(plan, now_iso)?;
     }
-    Ok(())
+    Ok(held)
 }
 
 fn commit(

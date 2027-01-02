@@ -10,6 +10,7 @@ mod cleanup;
 mod continuation;
 mod force_stop;
 mod handoff;
+mod mcp_apps;
 mod rewind;
 mod settle;
 mod signout;
@@ -151,6 +152,8 @@ enum Told {
     Retire(oneshot::Sender<()>, Option<String>),
     /// Answered once everything the provider has said so far is stored.
     CatchUp(oneshot::Sender<()>),
+    /// A thread let go of the session: its runs end now.
+    Detached(String, oneshot::Sender<()>),
     /// Keeps what the provider says about its runs until the sender is gone,
     /// so a record of the turn's start is stored ahead of it.
     Hold(oneshot::Receiver<()>),
@@ -342,6 +345,10 @@ impl Inner {
                     busy: session.has_pending_background_work(),
                     busy_threads,
                     applies_model_selection: session.applies_model_selection(),
+                    own_turn: ocean_orchestrator::OwnTurn(Some({
+                        let session = Arc::clone(&session);
+                        Arc::new(move |text: &str| session.needs_own_turn(text))
+                    })),
                 })
             })
             .collect();
@@ -1687,6 +1694,7 @@ impl Inner {
             },
         });
         carry_sender(&message, &mut input["message"]);
+        mcp_apps::add_app_context(&self.reader(), &effect.thread_id, &mut input);
         if set(payload, "modelSelection") {
             input["modelSelection"] = payload["modelSelection"].clone();
         }
@@ -1780,6 +1788,18 @@ impl Inner {
             .respond_to_request(payload)
             .await
             .map_err(|error| error.to_string())
+    }
+
+    fn answer_not_delivered(&self, effect: &Effect) {
+        let recorded = self.dispatch(json!({
+            "type": "runtime-request.delivery.fail",
+            "commandId": format!("{}:delivery-failed", effect.command_id),
+            "threadId": effect.thread_id,
+            "requestId": effect.payload["requestId"],
+        }));
+        if let Err(error) = recorded {
+            eprintln!("recording an answer delivery failure failed: {error:?}");
+        }
     }
 
     async fn checkpoint(&self, effect: &Effect) -> Result<(), String> {
@@ -2107,6 +2127,13 @@ impl Inner {
         let Some(unused) = attached else {
             return;
         };
+        let (done, ended) = oneshot::channel();
+        if self
+            .try_tell(session_id, Told::Detached(thread_id.to_string(), done))
+            .is_ok()
+        {
+            let _ = ended.await;
+        }
         let Some(session) = self.sessions.get(session_id) else {
             return;
         };
@@ -2179,6 +2206,16 @@ impl Inner {
     /// Fails runs no provider process will report the end of.
     fn fail_runs(&self, consumers: &mut Vec<RunConsumer>, message: &str) {
         self.end_runs(consumers, |run, server| run.stream_failed(server, message));
+    }
+
+    /// Ends the runs of a thread that let go of its session.
+    fn detached_runs(&self, consumers: &mut Vec<RunConsumer>, thread_id: &str) {
+        let (mut gone, kept): (Vec<_>, Vec<_>) = std::mem::take(consumers)
+            .into_iter()
+            .partition(|run| run.thread_id() == thread_id);
+        *consumers = kept;
+        let message = stream_failure(None, "");
+        self.end_runs(&mut gone, |run, server| run.detached(server, &message));
     }
 
     fn fail_start(&self, consumers: &mut Vec<RunConsumer>, run_id: &str, message: &str) {
@@ -2563,6 +2600,7 @@ fn turn_input(
         "modelSelection": run["modelSelection"],
         "runtimePolicy": policy,
     });
+    mcp_apps::add_app_context(reader, thread_id, &mut input);
     carry_sender(&message, &mut input["message"]);
     if matches!(resumption(&state, thread_id, &run)?, Resumption::Native) {
         input["resume"] = json!(true);
@@ -2705,6 +2743,16 @@ async fn pump(
                         break;
                     }
                     Told::Hold(release) => held = Some(release),
+                    Told::Detached(thread_id, done) => {
+                        while let Ok(next) = events.try_recv() {
+                            queued.push_back(next);
+                        }
+                        engine
+                            .handle_queued(&session_id, &mut consumers, &mut queued)
+                            .await;
+                        engine.detached_runs(&mut consumers, &thread_id);
+                        let _ = done.send(());
+                    }
                     Told::Step(done) => {
                         while let Ok(next) = events.try_recv() {
                             queued.push_back(next);
@@ -2753,6 +2801,13 @@ async fn pump(
                             return;
                         }
                         Told::Hold(release) => held = Some(release),
+                        Told::Detached(thread_id, done) => {
+                            engine
+                                .handle_queued(&session_id, &mut consumers, &mut queued)
+                                .await;
+                            engine.detached_runs(&mut consumers, &thread_id);
+                            let _ = done.send(());
+                        }
                         Told::Step(done) => {
                             let mut one: VecDeque<SessionEvent> =
                                 queued.pop_front().into_iter().collect();
@@ -2863,7 +2918,13 @@ impl Executor for Effects {
                 "provider-turn.restart" => engine.restart(&effect, will_retry).await,
                 "provider-session.apply-thread-title" => engine.rename(&effect).await,
                 "provider-session.apply-model-selection" => engine.apply_model(&effect).await,
-                "runtime-request.respond" => engine.respond(&effect).await,
+                "runtime-request.respond" => {
+                    let answered = engine.respond(&effect).await;
+                    if answered.is_err() && !will_retry {
+                        engine.answer_not_delivered(&effect);
+                    }
+                    answered
+                }
                 "checkpoint.capture" => engine.checkpoint(&effect).await,
                 "provider-runtime.continue" => engine.continue_run(&effect),
                 "provider-thread.rollback" => engine.rewind(&effect, will_retry).await,

@@ -646,7 +646,15 @@ fn project(item: &Value) -> Map<String, Value> {
     }
     row.insert("toolName".into(), json!(tool_name));
     row.insert("input".into(), arguments.clone());
-    let output = if mcp {
+    let app = item.get("oceanMcpApp").filter(|app| mcp && app.is_object());
+    let output = if let Some(app) = app {
+        // The app is given the call's result as the server sent it.
+        let mut result = item["result"].clone();
+        if item["status"] == "failed" {
+            result["isError"] = json!(true);
+        }
+        Some(json!({ "oceanMcpApp": app, "result": result }))
+    } else if mcp {
         mcp_output(item)
     } else {
         dynamic_output(item)
