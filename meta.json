@@ -1,0 +1,18 @@
+{
+  "sourceCommit": "e28cc53af877cff0d534a073459f9822ca7464b4",
+  "branch": "ci/rust-beta3",
+  "runId": "53256554906",
+  "runNumber": "148",
+  "url": "https://github.com/WhitedovesTech/Ocean/actions/runs/53256554906",
+  "shortRun": true,
+  "scriptCount": 9,
+  "checkResult": "success",
+  "buildResult": "success",
+  "status": "passed",
+  "failedScripts": [],
+  "unstableScripts": [
+    "compare-provider-auth-socket.ts"
+  ],
+  "notRunScripts": [],
+  "finishedAt": "2027-01-02T06:12:30.684Z"
+}
